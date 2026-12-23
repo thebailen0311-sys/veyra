@@ -1,6 +1,24 @@
 {
-  "updated": "2026-12-23T14:06:21Z",
+  "updated": "2026-12-23T14:06:33Z",
   "entries": [
+    {
+      "version": "1.5.2",
+      "title": "Christmas launcher, reach guards and spear reach",
+      "summary": "Veyra 1.5.2 adds a festive launcher that updates itself, with snow, lights and a daily present. Combat gets reach guards and a new Spear reach option, and the modules are cleaned up.",
+      "changes": [
+        "Launcher: festive theme with snow, lights, sounds and a daily present.",
+        "Launcher: auto-update says when a new version is out, shows what changed and restarts into it.",
+        "Combat: reach guards on mace hits and the lunge macro drop hits that are out of reach.",
+        "AutoMace: new Spear reach option swaps to the spear during a smash fall.",
+        "Modules: combat scan and rewrites for cleaner packets and rotations.",
+        "Rebuilt jars and launcher for Minecraft 1.21.11, 26.1.2, 26.2 and 26.3."
+      ],
+      "date": "2026-12-23",
+      "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/1d1401f",
+      "sha256": "ef782f62d649093c4558e1336b7f5bcfe0c79a82f0dfa21583da9d030bf75860",
+      "file_size": 27801600,
+      "is_latest": true
+    },
     {
       "version": "1.5.2",
       "title": "Christmas launcher, reach guards and spear reach",
@@ -17,7 +35,7 @@
       "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/8550448",
       "sha256": "ef782f62d649093c4558e1336b7f5bcfe0c79a82f0dfa21583da9d030bf75860",
       "file_size": 27801600,
-      "is_latest": true
+      "is_latest": false
     },
     {
       "version": "1.5.2",
