@@ -23,6 +23,7 @@ You need Java 21 for 1.21.11 and Java 25 for 26.x. `SHA256SUMS.txt` in every rel
 - **World Look**: neon rain, deep sea, storm, blood moon, matrix, void and more over the whole world. *Moods* set sky, world, colours and theme with one click.
 - **Armour Shader**: liquid metal, plasma, crystal, lava, galaxy or circuits on worn armour.
 - **Swing Style**: your own swing animations and light behind the blade.
+- **My Model**: your own rigged 3D model instead of the block figure. It is read from `config/veyra-person` and never leaves your computer.
 - **Emotes**: hold the Emotes key for the wheel. Take the L, Griddy, Twerk, Scuba, Floss, Dab, Wave, Sit.
 
 All of this shows only on your own screen.
