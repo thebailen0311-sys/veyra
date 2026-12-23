@@ -127,23 +127,34 @@ public final class Post {
 	}
 
 	/** Spreads the glow from a few pixels up to a good part of the screen and adds it to the main picture. */
-	static void endGlow(int strength, int levels) {
+	static void endGlow(int strength, int levels, int[] area) {
 		var main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
 		GpuTextureView from = GLOW.view;
 		GpuTextureView[] views = new GpuTextureView[levels];
 		for (int i = 0; i < levels; i++) {
 			views[i] = LEVELS[i].at(Math.max(1, main.width >> i + 1), Math.max(1, main.height >> i + 1));
-			pass(BLOOM_DOWN, views[i], from);
+			pass(BLOOM_DOWN, views[i], area, i + 1, from);
 			from = views[i];
 		}
-		for (int i = levels - 1; i > 0; i--) pass(BLOOM_UP, views[i - 1], views[i]);
-		pass(BLOOM_ADD[strength], main.getColorTextureView(), views[0], GLOW.view);
+		for (int i = levels - 1; i > 0; i--) pass(BLOOM_UP, views[i - 1], area, i, views[i]);
+		pass(BLOOM_ADD[strength], main.getColorTextureView(), area, 0, views[0], GLOW.view);
 	}
 
 	private static void pass(RenderPipeline pipeline, GpuTextureView to, GpuTextureView... from) {
-		try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Halcyon bloom", to, Optional.empty())) {
+		pass(pipeline, to, null, 0, from);
+	}
+
+	/** The area is in pixels of the main picture, from the lower left; the target is that much halved. */
+	private static void pass(RenderPipeline pipeline, GpuTextureView to, int[] area, int halved, GpuTextureView... from) {
+		// What is left outside the area from the last frame would bleed back in.
+		Optional<org.joml.Vector4fc> clear = area != null && pipeline == BLOOM_DOWN ? Optional.of(NOTHING) : Optional.empty();
+		try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Halcyon bloom", to, clear)) {
 			pass.setPipeline(pipeline);
 			for (int i = 0; i < from.length; i++) pass.bindTexture(i == 0 ? "InSampler" : "BlurSampler", from[i], RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+			if (area != null) {
+				int x = Math.min(area[0] >> halved, to.getWidth(0) - 1), y = Math.min(area[1] >> halved, to.getHeight(0) - 1);
+				pass.enableScissor(x, y, Math.min(to.getWidth(0) - x, (area[2] >> halved) + 2), Math.min(to.getHeight(0) - y, (area[3] >> halved) + 2));
+			}
 			pass.draw(3, 1, 0, 0);
 		}
 	}
@@ -186,7 +197,7 @@ public final class Post {
 	}
 
 	/** Redraws the finished world through one of the looks. */
-	public static void world(int style, int first, int second, float strength, float clear, float sky, float pace, boolean rain, double x, double y, double z) {
+	public static void world(int style, int first, int second, float strength, float clear, float sky, float pace, double x, double y, double z) {
 		var main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
 		var device = RenderSystem.getDevice();
 		long now = System.nanoTime();
@@ -196,7 +207,7 @@ public final class Post {
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			Std140Builder b = Std140Builder.onStack(stack, 192).putMat4f(Projection.inverse());
 			// Wrapped so the patterns stay sharp far out in the world.
-			color(color(b, first), second).putVec4((float) moved, strength, clear, sky).putVec4((float) Math.IEEEremainder(x, 512), (float) Math.IEEEremainder(y, 512), (float) Math.IEEEremainder(z, 512), rain ? 1 : 0).putMat4f(Projection.matrix());
+			color(color(b, first), second).putVec4((float) moved, strength, clear, sky).putVec4((float) Math.IEEEremainder(x, 512), (float) Math.IEEEremainder(y, 512), (float) Math.IEEEremainder(z, 512), 0).putMat4f(Projection.matrix());
 			device.createCommandEncoder().writeToBuffer(worldInfo.slice(), b.get());
 		}
 		GpuTextureView scene = SCENE.at(main.width, main.height);

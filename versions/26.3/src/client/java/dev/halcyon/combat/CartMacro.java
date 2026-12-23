@@ -60,18 +60,18 @@ public final class CartMacro extends Module {
 		this.crossbow = crossbow;
 		bold();
 		if (!crossbow) when = choice("Runs on", "On shoot lays the rail as you draw your Flame bow and drops the cart when you let go; short draws work best", 1, "Trigger key", "On shoot", "Both");
-		if (crossbow) fireDelay = range("Fire delay", "", 1, 0, 10, 1, " ticks");
+		if (crossbow) fireDelay = delay("Fire delay", "", 50, 0, 500);
 		else draw = when(range("Extra draw", "The macro picks a draw that fits the distance; this adds to it", 0, 0, 5, 1, " ticks"), () -> !when.is("On shoot"));
 		if (crossbow) {
-			railDelay = range("Rail delay", "", 0, 0, 10, 1, " ticks");
-			cartDelay = range("Cart delay", "", 0, 0, 10, 1, " ticks");
+			railDelay = delay("Rail delay", "", 0, 0, 500);
+			cartDelay = delay("Cart delay", "", 0, 0, 500);
 		}
-		hold = range("Hold before click", "How long an item is in your hand before it is used", 1, 1, 5, 1, " ticks");
+		hold = delay("Hold before click", "How long an item is in your hand before it is used", 50, 50, 250);
 		refill = toggle("Fetch from inventory", "Opens your inventory for a TNT cart or rail that is not in the hotbar", true);
 		refillSlot = when(range("Fetch into slot", "When no hotbar slot is empty", 8, 1, 9, 1, ""), () -> refill.on);
 		String[] names = {"Smooth", "Balanced", "Fast"};
 		if (crossbow) {
-			shotDelay = range("Shot delay", "", 1, 0, 10, 1, " ticks");
+			shotDelay = delay("Shot delay", "", 50, 0, 500);
 			presets(2, names, new double[][] {{4, 5, 4, 4, 4, 4}, {8, 2, 1, 1, 1, 1}, {10, 1, 0, 0, 0, 0}}, speed, smoothing, fireDelay, railDelay, cartDelay, shotDelay);
 		} else {
 			presets(2, names, new double[][] {{4, 5, 2}, {8, 2, 1}, {10, 1, 0}}, speed, smoothing, draw);
@@ -346,6 +346,7 @@ public final class CartMacro extends Module {
 	private boolean click(LocalPlayer self, int slot) {
 		if (!held(self, slot) || Combat.acted()) return false;
 		mc.hitResult = Look.pick();
+		if (mc.hitResult instanceof BlockHitResult bhr && bhr.getLocation().distanceTo(self.getEyePosition()) > self.blockInteractionRange()) return false;
 		((ClickBridge) mc).halcyon$use();
 		return true;
 	}

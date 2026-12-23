@@ -188,18 +188,29 @@ public final class World3D {
 		try {
 			// Glowing things are drawn once, on their own picture; that picture then gives both itself and its bloom.
 			draw(!(glowing && bloom >= 0), true);
-			if (glowing && bloom >= 0) {
+			int[] area = glowing && bloom >= 0 ? reach() : null;
+			if (area != null) {
 				Post.beginGlow();
 				try {
 					draw(true, false);
 				} finally {
-					Post.endGlow(bloom, spread);
+					Post.endGlow(bloom, spread, area);
 				}
 			}
 		} finally {
 			for (Layer l : LAYERS) l.size = 0;
 			RenderSystem.getModelViewStack().popMatrix();
 		}
+	}
+
+	/** Where on the screen there can be any glow, its bloom included, or null for nowhere. */
+	private static int[] reach() {
+		Projection.gather();
+		for (Layer l : LAYERS) {
+			if (!l.glows()) continue;
+			for (int i = 0, k = 0; i < l.size; i++, k += 5) if (!Projection.gather(l.data[k], l.data[k + 1], l.data[k + 2])) return Projection.gathered(0);
+		}
+		return Projection.gathered(6 << spread);
 	}
 
 	private static void draw(boolean glowing, boolean plain) {

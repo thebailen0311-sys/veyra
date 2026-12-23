@@ -4,7 +4,6 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "MinecraftMixin",
-    "ClientLevelMixin",
     "LevelRendererAccessor",
     "ContainerScreenAccessor",
     "LevelRendererMixin",

@@ -14,7 +14,7 @@ import org.joml.Matrix4f;
 /** The few moments the mixins report, fanned out to the features that care. */
 public final class Events {
 	/** Time spent in our own drawing, for the tests. */
-	public static long worldNanos, hudNanos, menuNanos, frames;
+	public static long worldNanos, hudNanos, frames;
 
 	private Events() {
 	}
@@ -24,7 +24,6 @@ public final class Events {
 	}
 
 	public static void afterTick() {
-		dev.halcyon.render.Type.warm();
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player == null || mc.level == null) {
 			VisualModules.reset();
@@ -56,7 +55,7 @@ public final class Events {
 			VisualModules.render(partial);
 		} finally {
 			World3D.end(view);
-			dev.halcyon.render.Post.frost(dev.halcyon.hud.Frost.wanted());
+			dev.halcyon.render.Post.frost(dev.halcyon.hud.Frost.wanted() || dev.halcyon.gui.Menu.glass());
 		}
 		worldNanos += System.nanoTime() - start;
 	}

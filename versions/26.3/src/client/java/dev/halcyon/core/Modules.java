@@ -19,7 +19,6 @@ public final class Modules {
 	private static final List<Module> ALL = new ArrayList<>();
 
 	public static TriggerBot trigger;
-	public static dev.halcyon.combat.HitFix hitFix;
 	public static AimAssist aim;
 	public static SpearAim spear;
 	public static dev.halcyon.combat.Rotations rotations;
@@ -27,17 +26,14 @@ public final class Modules {
 	public static HitSwap.AttributeSwap swap;
 	public static Movement.JumpReset jumpReset;
 	public static Movement.SprintReset sprintReset;
-	public static Movement.AutoTotem totem;
 	public static CartMacro crossbowCart, instantCart;
 	public static dev.halcyon.combat.MaceModules.AutoMace mace;
 	public static dev.halcyon.combat.MaceModules.LungeMacro lunge;
 	public static dev.halcyon.combat.CrystalModules.HitCrystal hitCrystal;
 	public static dev.halcyon.combat.CrystalModules.AutoCrystal autoCrystal;
-	public static dev.halcyon.combat.CrystalModules.AnchorMacro anchor;
+	public static dev.halcyon.combat.CrystalModules.AnchorMacro anchor, safeAnchor;
 	public static dev.halcyon.combat.CrystalModules.AutoHeal heal;
-	public static dev.halcyon.combat.CrystalModules.InventoryTotem inventoryTotem;
-	public static dev.halcyon.combat.AutoDrain drain;
-	public static dev.halcyon.combat.AutoTrap trap;
+	public static dev.halcyon.combat.TotemModule inventoryTotem, hoverTotem;
 	public static SparModule spar;
 	public static Pilot pilot;
 
@@ -61,7 +57,6 @@ public final class Modules {
 
 	public static void init() {
 		trigger = add(new TriggerBot());
-		hitFix = add(new dev.halcyon.combat.HitFix());
 		aim = add(new AimAssist());
 		spear = add(new SpearAim());
 		rotations = add(new dev.halcyon.combat.Rotations());
@@ -77,14 +72,13 @@ public final class Modules {
 		instantCart = add(new CartMacro(false));
 		hitCrystal = add(new dev.halcyon.combat.CrystalModules.HitCrystal());
 		autoCrystal = add(new dev.halcyon.combat.CrystalModules.AutoCrystal());
-		anchor = add(new dev.halcyon.combat.CrystalModules.AnchorMacro());
-		totem = add(new Movement.AutoTotem());
-		inventoryTotem = add(new dev.halcyon.combat.CrystalModules.InventoryTotem());
+		anchor = add(new dev.halcyon.combat.CrystalModules.AnchorMacro(false));
+		safeAnchor = add(new dev.halcyon.combat.CrystalModules.AnchorMacro(true));
+		inventoryTotem = add(new dev.halcyon.combat.TotemModule(false));
+		hoverTotem = add(new dev.halcyon.combat.TotemModule(true));
 		heal = add(new dev.halcyon.combat.CrystalModules.AutoHeal());
-		drain = add(new dev.halcyon.combat.AutoDrain());
-		trap = add(new dev.halcyon.combat.AutoTrap());
 		VisualModules.register();
-		dev.halcyon.visual.Guide.register(trigger, aim, spear, rotations, pilot, rocket, breaker, swap, mace, lunge, crossbowCart, instantCart, hitCrystal, autoCrystal, anchor, heal, drain, trap);
+		dev.halcyon.visual.Guide.register(trigger, aim, spear, rotations, pilot, rocket, breaker, swap, mace, lunge, crossbowCart, instantCart, hitCrystal, autoCrystal, anchor, safeAnchor, heal);
 		dev.halcyon.visual.Extras.register();
 		dev.halcyon.visual.Esp.register();
 		Ambience.register();

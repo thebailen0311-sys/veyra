@@ -120,13 +120,14 @@ void main() {
 
 #ifdef SHOCK
     // The ring sits at radius 1; the quad reaches to 1.4.
-    float r = length(uv), ang = atan(uv.y, uv.x);
-    vec2 round = vec2(cos(ang), sin(ang));
+    float r = length(uv);
+    if (r >= 1.4) discard;
+    vec2 round = r > 0.0 ? uv / r : vec2(1.0, 0.0);
     float rough = fbm(round * 3.2 + time * 0.8) - 0.5;
     float rr = r + rough * 0.16;
     float front = exp(-pow((rr - 1.0) * 20.0, 2.0));
-    float streak = fbm(vec2(fbm(round * 9.0) * 14.0, r * 2.4 - time * 1.5));
-    float wake = smoothstep(0.1, 1.0, rr) * (1.0 - smoothstep(0.98, 1.05, rr)) * (0.12 + streak * 0.75);
+    float wake = smoothstep(0.1, 1.0, rr) * (1.0 - smoothstep(0.98, 1.05, rr));
+    if (wake > 0.0) wake *= 0.12 + fbm(vec2(fbm(round * 9.0) * 14.0, r * 2.4 - time * 1.5)) * 0.75;
     a = front * 1.1 + exp(-abs(rr - 1.0) * 9.0) * 0.45 + wake * 0.65;
     white = front * 0.7;
     a *= 1.0 - smoothstep(1.25, 1.4, r);
@@ -155,6 +156,8 @@ void main() {
     float bend = fbm(vec2(x * 1.1, y * 1.7) + drift) - 0.47;
     x += bend * y * 1.7;
     float body = 0.62 * pow(1.0 - y, 0.75) * smoothstep(-0.02, 0.14, y);
+    // Even the strongest flicker does not reach this far out.
+    if ((body - abs(x)) / 0.62 + 0.39 * (0.5 + y * 1.4) <= 0.0) discard;
     float tear = fbm(vec2(x * 2.6, y * 2.3) + drift * 1.45);
     float heat = (body - abs(x)) / 0.62 + (tear - 0.55) * (0.5 + y * 1.4);
     float fire = smoothstep(0.0, 0.42, heat);

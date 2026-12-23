@@ -19,11 +19,11 @@ public final class Frost extends Module {
 
 	/** Whether the world has to be blurred for this frame at all. */
 	public static boolean wanted() {
-		return self != null && self.enabled() && !Simple.on() && (self.overlays.on || self.menu.on);
+		return self != null && self.enabled() && (self.overlays.on || self.menu.on);
 	}
 
 	static boolean here() {
-		return wanted() && (Minecraft.getInstance().screen instanceof dev.halcyon.gui.UiScreen ? self.menu.on : self.overlays.on);
+		return wanted() && (dev.halcyon.gui.Menu.hides(Minecraft.getInstance().screen) ? self.menu.on : self.overlays.on);
 	}
 
 	static float dark() {

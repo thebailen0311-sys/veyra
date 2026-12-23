@@ -6,14 +6,14 @@ import java.util.Objects;
 
 /** The ways to play, each with an icon and the modules that belong to it. A module can be in several. */
 public enum Gamemode {
-	SWORD("Sword", "Trigger Bot", "Hit Fix", "Aim Assist", "W-Tap / S-Tap", "Jump Reset", "Shield Breaker", "Auto Drain", "Rotations"),
-	CRYSTAL("Crystal", "Hit Crystal", "Auto Crystal", "Anchor Macro", "Auto Totem", "Inventory Totem", "Auto Drain", "Rotations"),
-	MACE("Mace", "Auto Mace", "Hit Fix", "Mace Bot", "Auto Rocket Mace", "Attribute Swap", "Shield Breaker", "Lunge Macro", "Spear Aim", "Sparring Bot", "Auto Drain", "Rotations"),
-	CART("Cart", "Crossbow Cart", "Instant Cart", "Auto Totem", "Auto Drain", "Rotations"),
-	AXE("Axe", "Shield Breaker", "Trigger Bot", "Hit Fix", "Aim Assist", "Attribute Swap", "Jump Reset", "Auto Drain"),
-	POT("Pot", "Auto Heal", "Trigger Bot", "Hit Fix", "Aim Assist", "W-Tap / S-Tap", "Auto Totem", "Auto Drain"),
-	UHC("UHC", "Auto Trap", "Trigger Bot", "Hit Fix", "Aim Assist", "Shield Breaker", "W-Tap / S-Tap", "Jump Reset", "Auto Drain"),
-	SMP("SMP", "Auto Totem", "Hit Fix", "Auto Mace", "Shield Breaker", "Attribute Swap", "Auto Crystal", "Anchor Macro", "Auto Heal", "Crossbow Cart", "Auto Drain", "Auto Trap");
+	SWORD("Sword", "Trigger Bot", "Aim Assist", "W-Tap / S-Tap", "Jump Reset", "Shield Breaker", "Rotations"),
+	CRYSTAL("Crystal", "Hit Crystal", "Auto Crystal", "Anchor Macro", "Safe Anchor", "Inventory Totem", "Hover Totem", "Rotations"),
+	MACE("Mace", "Auto Mace", "Mace Bot", "Auto Rocket Mace", "Attribute Swap", "Shield Breaker", "Lunge Macro", "Spear Aim", "Sparring Bot", "Rotations"),
+	CART("Cart", "Crossbow Cart", "Instant Cart", "Inventory Totem", "Hover Totem", "Rotations"),
+	AXE("Axe", "Shield Breaker", "Trigger Bot", "Aim Assist", "Attribute Swap", "Jump Reset"),
+	POT("Pot", "Auto Heal", "Trigger Bot", "Aim Assist", "W-Tap / S-Tap", "Inventory Totem"),
+	UHC("UHC", "Trigger Bot", "Aim Assist", "Shield Breaker", "W-Tap / S-Tap", "Jump Reset"),
+	SMP("SMP", "Inventory Totem", "Hover Totem", "Auto Mace", "Shield Breaker", "Attribute Swap", "Auto Crystal", "Anchor Macro", "Safe Anchor", "Auto Heal", "Crossbow Cart");
 
 	public final String title, icon;
 	private final String[] names;

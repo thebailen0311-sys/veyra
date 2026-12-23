@@ -115,26 +115,26 @@ public final class Toasts extends HudElement {
 		}
 		long now = System.currentTimeMillis();
 		float life = (float) (stay.get() * 1000);
-		LIST.removeIf(t -> now - t.born > life + (Simple.on() ? 0 : 320));
-		boolean plain = Simple.on(), right = onRight(), up = y > d.height() / 2;
+		LIST.removeIf(t -> now - t.born > life + 320);
+		boolean right = onRight(), up = y > d.height() / 2;
 		float base = d.fade(), step = 0;
 		for (int i = shown.size() - 1; i >= 0; i--) {
 			Toast t = shown.get(i);
-			float age = now - t.born, in = plain ? 1 : spring(Math.min(1, age / 620F)), out = plain ? 0 : Math.max(0, Math.min(1, (age - life) / 300F));
+			float age = now - t.born, in = spring(Math.min(1, age / 620F)), out = Math.max(0, Math.min(1, (age - life) / 300F));
 			out = out * out;
 			float goal = up ? -step : step;
-			t.y = plain || t.y == -1 ? goal : t.y + (goal - t.y) * (1 - (float) Math.exp(-14 * anim.dt()));
+			t.y = t.y == -1 ? goal : t.y + (goal - t.y) * (1 - (float) Math.exp(-14 * anim.dt()));
 			if (t.y == -1) t.y = -1.01F;
 			float slide = ((1 - in) * (W + 14) + out * (W + 14)) * (right ? 1 : -1), tx = x + slide, ty = y + t.y;
-			d.fade(plain ? base : base * Math.min(1, age / 140F) * (1 - out));
+			d.fade(base * Math.min(1, age / 140F) * (1 - out));
 			card(d, tx, ty, W, H, 8);
 			// The badge pops a moment after the card, and its ring runs out with the time.
-			float pop = plain ? 1 : spring(Math.max(0, Math.min(1, (age - 130) / 520F))), cx = tx + 17, cy = ty + H / 2;
-			if (!plain) d.circle(cx, cy, 8.6F * pop, Theme.alpha(t.kind.color, 0.18F));
+			float pop = spring(Math.max(0, Math.min(1, (age - 130) / 520F))), cx = tx + 17, cy = ty + H / 2;
+			d.circle(cx, cy, 8.6F * pop, Theme.alpha(t.kind.color, 0.18F));
 			d.circle(cx, cy, 7 * pop, t.kind.color);
 			if (pop > 0.4F) Svg.draw(d, t.kind.icon, cx - 5 * pop, cy - 5 * pop, 10 * pop, 0xFFFFFFFF);
 			float left = Math.max(0, 1 - age / life);
-			if (left > 0.01F && !plain) d.arc(cx, cy, 10, 1.1F, 0, left, (u, v) -> Theme.alpha(t.kind.color, 0.75F));
+			if (left > 0.01F) d.arc(cx, cy, 10, 1.1F, 0, left, (u, v) -> Theme.alpha(t.kind.color, 0.75F));
 			d.text(Type.STRONG, Type.STRONG.fit(t.title, W - 40), tx + 32, ty + 7, Palette.TEXT);
 			d.text(Type.SMALL, Type.SMALL.fit(t.text, W - 40), tx + 32, ty + 18, Palette.SOFT);
 			step += (H + 5) * (1 - out);

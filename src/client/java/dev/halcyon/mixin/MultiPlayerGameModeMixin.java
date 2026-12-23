@@ -16,9 +16,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(MultiPlayerGameMode.class)
 abstract class MultiPlayerGameModeMixin {
+	/** Attack packets must carry the silent aim rotation so the server sees us facing the target. */
 	@Inject(method = "attack", at = @At("HEAD"))
 	private void halcyon$attack(Player player, Entity target, CallbackInfo ci) {
+		if (player instanceof LocalPlayer self) Look.push(self, false);
 		Events.attack(player, target);
+	}
+
+	@Inject(method = "attack", at = @At("RETURN"))
+	private void halcyon$attackDone(Player player, Entity target, CallbackInfo ci) {
+		if (player instanceof LocalPlayer self) Look.pop(self);
 	}
 
 	/** Lowering the spear reports a direction too; it has to be the same one the movement packets carry. */

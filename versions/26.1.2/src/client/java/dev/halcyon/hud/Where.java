@@ -22,6 +22,8 @@ final class Where {
 	static final Place UNKNOWN = new Place("", "Unknown region", ""), HOME = new Place("", "Singleplayer", "");
 	private static final Pattern WRITTEN = Pattern.compile("(?<![a-z])(eu|europe|na|us|usa|north america|as|asia|oce|oceania|au|australia|sa|south america)[\\s_-]*(central|east|west|north|south|southeast)?(?![a-z])[\\s_-]*(#\\s?\\d+|\\d{1,3})?", Pattern.CASE_INSENSITIVE);
 	private static final Pattern LABEL = Pattern.compile("(?:region|location|server|shard|proxy|node)\\W{0,4}([a-z ]{2,20}#?\\d*)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern SHORT = Pattern.compile("(?<![A-Za-z])(EU|NA|OCE|AU|ASIA)(?![A-Za-z])[\\s_-]*(#\\s?\\d+|\\d{1,3}(?!\\d))?"), PLACES = Pattern.compile("(?i)(?<![a-z])(frankfurt|germany|nuremberg|falkenstein|amsterdam|netherlands|london|paris|france|warsaw|poland|helsinki|finland|stockholm|sweden|new york|virginia|ashburn|miami|dallas|texas|chicago|los angeles|california|seattle|singapore|tokyo|japan|sydney|australia|melbourne|sao paulo|brazil)(?![a-z])");
+	private static final String SMALL = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ";
 	private static String host = "";
 	private static volatile Place found;
 	private static Place now = HOME;
@@ -50,7 +52,43 @@ final class Where {
 			if (found == null) lookUp(mc);
 		}
 		Place told = written(mc);
-		now = told != null ? told : found != null ? found : UNKNOWN;
+		now = told != null ? told : found != null ? found : near(mc);
+	}
+
+	/** Nobody says where it is: your time zone tells where you are, your ping how far away the server is. */
+	private static Place near(Minecraft mc) {
+		var info = mc.getConnection() == null || mc.player == null ? null : mc.getConnection().getPlayerInfo(mc.player.getUUID());
+		if (info == null || info.getLatency() <= 0) return UNKNOWN;
+		return near(java.time.ZoneId.systemDefault().getId(), java.util.TimeZone.getDefault().getRawOffset() / 3600000.0, info.getLatency());
+	}
+
+	private static Place near(String zone, double hours, int ping) {
+		String[] by;
+		int[] upTo;
+		if (zone.startsWith("Australia") || zone.startsWith("Pacific/A") || hours >= 9.5) {
+			by = new String[] {"oce", "asia", "us west", "us east", "eu"};
+			upTo = new int[] {80, 145, 195, 245};
+		} else if (hours >= 5) {
+			by = new String[] {"asia", "oce", "eu", "us west"};
+			upTo = new int[] {90, 140, 200};
+		} else if (hours >= -1) {
+			by = new String[] {"eu", "us east", "us west", "asia", "oce"};
+			upTo = new int[] {70, 125, 170, 240};
+		} else if (hours > -5.5 && hours < -4.5) {
+			by = new String[] {"us east", "us west", "eu", "asia"};
+			upTo = new int[] {50, 80, 150};
+		} else if (hours >= -4.5) {
+			by = new String[] {"sa", "us east", "eu"};
+			upTo = new int[] {70, 170};
+		} else {
+			by = new String[] {"us west", "us east", "eu", "asia"};
+			upTo = new int[] {45, 90, 160};
+		}
+		int i = 0;
+		while (i < upTo.length && ping > upTo[i]) i++;
+		String[] p = by[i].split(" ");
+		Place at = named(p[0], p.length > 1 ? p[1] : "", "");
+		return new Place(at.flag(), "≈ " + at.name(), "");
 	}
 
 	/** The name the machine behind the address goes by; big hosts put the city into it. */
@@ -72,18 +110,18 @@ final class Where {
 		if (p != null) return p;
 		var board = mc.level.getScoreboard();
 		var side = board.getDisplayObjective(DisplaySlot.SIDEBAR);
-		if (side == null) return null;
-		for (var line : board.listPlayerScores(side)) {
+		if (side != null) for (var line : board.listPlayerScores(side)) {
 			Component text = line.display() != null ? line.display() : PlayerTeam.formatNameForTeam(board.getPlayersTeam(line.owner()), Component.literal(line.owner()));
 			p = read(text);
 			if (p != null) return p;
 		}
-		return null;
+		return read(mc.getCurrentServer().motd);
 	}
 
 	private static Place read(Component text) {
 		if (text == null) return null;
-		for (String line : text.getString().split("\n")) {
+		for (String raw : text.getString().split("\n")) {
+			String line = plain(raw);
 			// Two letters mean little by themselves: they count behind "Region:" or with a direction or number.
 			Matcher label = LABEL.matcher(line), m = WRITTEN.matcher(line);
 			if (label.find()) {
@@ -91,8 +129,23 @@ final class Where {
 				if (in.find()) return place(in);
 			}
 			while (m.find()) if (m.group(2) != null || m.group(3) != null && m.group(3).startsWith("#") || m.group(1).length() > 4) return place(m);
+			Matcher city = PLACES.matcher(line);
+			if (city.find()) return address(city.group(1).toLowerCase(Locale.ROOT).replace(' ', '~'));
+			Matcher two = SHORT.matcher(line);
+			// In a whole sentence two capitals can be anything.
+			if (line.strip().length() <= 40 && two.find()) return named(two.group(1).toLowerCase(Locale.ROOT), "", two.group(2) == null ? "" : "#" + two.group(2).replaceAll("\\D", ""));
 		}
 		return null;
+	}
+
+	/** Many servers write in small capitals. */
+	private static String plain(String s) {
+		StringBuilder b = new StringBuilder(s.length());
+		for (char c : s.toCharArray()) {
+			int i = SMALL.indexOf(c);
+			b.append(i < 0 || c == 'x' ? c : (char) ('A' + i));
+		}
+		return b.toString();
 	}
 
 	private static Place place(Matcher m) {
@@ -119,27 +172,30 @@ final class Where {
 			if (a.equals("ap")) return s.equals("northeast") ? named("asia", "east", "") : named("asia", "southeast", "");
 			return named(a.equals("ca") ? "na" : a, s, "");
 		}
+		Place wide = name.contains("oceania") || name.contains("australia") || name.startsWith("auc") ? named("oce", "", "") : null;
 		for (String part : name.split("[.\\-_0-9]+")) {
 			Place p = switch (part) {
-				case "fra", "frankfurt", "de", "fsn", "nbg", "nuremberg", "falkenstein", "dus", "muc", "ber" -> named("eu", "central", "");
-				case "ams", "amsterdam", "nl" -> named("eu", "west", "");
+				case "fra", "frankfurt", "de", "fsn", "nbg", "nuremberg", "falkenstein", "dus", "muc", "ber", "germany" -> named("eu", "central", "");
+				case "ams", "amsterdam", "nl", "netherlands" -> named("eu", "west", "");
 				case "lon", "london", "lhr", "uk" -> new Place("gb", "EU West", "");
-				case "par", "paris", "cdg", "gra", "rbx", "sbg", "fr" -> new Place("fr", "EU West", "");
-				case "waw", "warsaw", "pl" -> named("eu", "east", "");
-				case "hel", "helsinki", "fi", "sto" -> named("eu", "north", "");
+				case "par", "paris", "cdg", "gra", "rbx", "sbg", "fr", "france" -> new Place("fr", "EU West", "");
+				case "waw", "warsaw", "pl", "poland" -> named("eu", "east", "");
+				case "hel", "helsinki", "fi", "sto", "finland", "stockholm", "sweden" -> named("eu", "north", "");
 				case "eu", "europe" -> named("eu", "", "");
-				case "nyc", "ewr", "ash", "iad", "atl", "mia", "bhs", "east" -> named("us", "east", "");
-				case "dal", "dallas", "dfw", "chi", "ord", "chicago", "stl" -> named("us", "central", "");
-				case "lax", "sjc", "sea", "sfo", "pdx", "west" -> named("us", "west", "");
+				case "nyc", "ewr", "ash", "iad", "atl", "mia", "bhs", "east", "new~york", "virginia", "ashburn", "miami" -> named("us", "east", "");
+				case "dal", "dallas", "dfw", "chi", "ord", "chicago", "stl", "texas" -> named("us", "central", "");
+				case "lax", "sjc", "sea", "sfo", "pdx", "west", "los~angeles", "california", "seattle" -> named("us", "west", "");
 				case "na", "us", "usa" -> named("na", "", "");
 				case "sin", "sg", "singapore", "hkg", "asia", "as" -> named("asia", "", "");
-				case "tyo", "nrt", "tokyo", "jp" -> named("asia", "east", "");
-				case "syd", "sydney", "mel", "oce", "au" -> named("oce", "", "");
-				case "gru", "br", "sao" -> named("sa", "", "");
+				case "tyo", "nrt", "tokyo", "jp", "japan" -> named("asia", "east", "");
+				case "syd", "sydney", "mel", "oce", "au", "australia", "melbourne", "oceania" -> named("oce", "", "");
+				case "gru", "br", "sao", "brazil", "sao~paulo" -> named("sa", "", "");
 				default -> null;
 			};
-			if (p != null) return p;
+			// "eu" is good, "poland" behind it is better.
+			if (p != null && !part.equals("eu") && !part.equals("europe") && !part.equals("na") && !part.equals("us") && !part.equals("usa")) return p;
+			if (p != null && wide == null) wide = p;
 		}
-		return null;
+		return wide;
 	}
 }

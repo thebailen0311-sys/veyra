@@ -280,6 +280,8 @@ static class Web {
 
 static class Store {
 	public static string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VeyraLauncher");
+	/// Accounts stay on this computer; the roaming folder can be copied to others.
+	public static string Local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VeyraLauncher");
 	public static string Minecraft = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft");
 	/// Game versions Veyra itself is built for.
 	public static readonly string[] Builds = { "26.3", "26.2", "26.1.2", "1.21.11" };
@@ -447,63 +449,6 @@ static class Store {
 	}
 }
 
-/// Mod folders of other launchers on this computer, so Veyra can go into a game you already have there.
-static class Others {
-	public class Place { public string App, Name, Folder; /** Empty when that launcher does not say. */ public string Game = ""; }
-
-	/// Those that run Fabric on this Minecraft version, or do not say what they run.
-	public static List<Place> Find(string game) {
-		var list = new List<Place>();
-		string roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-		if (Directory.Exists(Store.Minecraft)) list.Add(new Place { App = "Minecraft Launcher", Name = ".minecraft", Folder = Path.Combine(Store.Minecraft, "mods") });
-		foreach (string app in new[] { "ModrinthApp", "com.modrinth.theseus" })
-			foreach (string dir in Folders(Path.Combine(roaming, app, "profiles"))) list.Add(new Place { App = "Modrinth", Name = Path.GetFileName(dir), Folder = Path.Combine(dir, "mods") });
-		foreach (string dir in Folders(Path.Combine(roaming, "PrismLauncher", "instances"))) {
-			string pack = Path.Combine(dir, "mmc-pack.json");
-			if (!File.Exists(pack)) continue;
-			try {
-				string version = ""; bool fabric = false;
-				foreach (var c in Json.Map(File.ReadAllText(pack)).Maps("components")) {
-					if (c.Text("uid") == "net.minecraft") version = c.Text("version");
-					fabric |= c.Text("uid") == "net.fabricmc.fabric-loader";
-				}
-				if (!fabric || version != game) continue;
-				string inside = Directory.Exists(Path.Combine(dir, "minecraft")) ? "minecraft" : ".minecraft";
-				list.Add(new Place { App = "Prism", Name = Path.GetFileName(dir), Folder = Path.Combine(dir, inside, "mods"), Game = version });
-			} catch (Exception) { }
-		}
-		foreach (string dir in Folders(Path.Combine(home, "curseforge", "minecraft", "Instances"))) {
-			string info = Path.Combine(dir, "minecraftinstance.json");
-			if (!File.Exists(info)) continue;
-			try {
-				var d = Json.Map(File.ReadAllText(info));
-				object loader;
-				d.TryGetValue("baseModLoader", out loader);
-				var l = loader as Dictionary<string, object>;
-				if (d.Text("gameVersion") != game || l == null || !l.Text("name").StartsWith("fabric")) continue;
-				list.Add(new Place { App = "CurseForge", Name = Path.GetFileName(dir), Folder = Path.Combine(dir, "mods"), Game = game });
-			} catch (Exception) { }
-		}
-		return list;
-	}
-
-	static string[] Folders(string dir) {
-		return Directory.Exists(dir) ? Directory.GetDirectories(dir) : new string[0];
-	}
-
-	/// Puts Veyra there, in place of an older one. Brings Fabric API along when that folder has none.
-	public static void Install(Place to, Instance from) {
-		Directory.CreateDirectory(to.Folder);
-		string name = "veyra-client-" + from.Game + ".jar", file = Path.Combine(to.Folder, name), fresh = file + ".new";
-		using (Stream a = Store.Resource("veyra-" + from.Game + ".jar")) using (Stream b = File.Create(fresh)) a.CopyTo(b);
-		foreach (string old in Directory.GetFiles(to.Folder, "veyra-client-*.jar")) File.Delete(old);
-		File.Move(fresh, file);
-		if (Directory.GetFiles(to.Folder, "*fabric-api*.jar").Length > 0 || !Directory.Exists(from.ModFolder)) return;
-		string api = Directory.GetFiles(from.ModFolder, "fabric-api*.jar").FirstOrDefault();
-		if (api != null) File.Copy(api, Path.Combine(to.Folder, Path.GetFileName(api)));
-	}
-}
-
 class Account {
 	public string Id, Kind, Name, Uuid, Access, Refresh;
 	public long Expires;
@@ -514,14 +459,21 @@ class Account {
 static class Accounts {
 	public static List<Account> All = new List<Account>();
 	public static Account Current;
-	static string FilePath { get { return Path.Combine(Store.Root, "accounts.json"); } }
+	static string FilePath { get { return Path.Combine(Store.Local, "accounts.json"); } }
+	static string Before { get { return Path.Combine(Store.Root, "accounts.json"); } }
 
 	public static long Now() { return (long) (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds; }
 
 	public static void Load() {
 		All.Clear(); Current = null;
 		try {
-			if (!File.Exists(FilePath)) return;
+			if (!File.Exists(FilePath)) {
+				// Up to 1.4 they were kept next to the instances.
+				if (!File.Exists(Before)) return;
+				Directory.CreateDirectory(Store.Local);
+				File.Copy(Before, FilePath);
+				if (File.ReadAllText(FilePath) == File.ReadAllText(Before)) File.Delete(Before);
+			}
 			var d = Json.Map(File.ReadAllText(FilePath));
 			foreach (var m in d.Maps("accounts")) {
 				long exp = 0; long.TryParse(m.Text("expires"), out exp);
@@ -536,7 +488,7 @@ static class Accounts {
 
 	public static void Save() {
 		try {
-			Directory.CreateDirectory(Store.Root);
+			Directory.CreateDirectory(Store.Local);
 			Store.Write(FilePath, Json.Write(new Dictionary<string, object> {
 				{ "current", Current != null ? Current.Id : "" },
 				{ "accounts", All.Select(a => new Dictionary<string, object> { { "id", a.Id }, { "kind", a.Kind }, { "name", a.Name }, { "uuid", a.Uuid }, { "access", a.Access }, { "refresh", a.Refresh }, { "expires", a.Expires } }).ToList() }
@@ -595,7 +547,13 @@ static class Prefs {
 	public static bool Sound = true, Ambience = true, Calm = false;
 	/// 0 to 100, for the clicks and the music alike.
 	public static int Volume = 100;
-	public static string Theme = "Mono";
+	public static string Theme = "";
+	static bool? festive;
+	/// Snow, lights and carols: by the calendar until somebody chooses.
+	public static bool Festive {
+		get { return festive ?? global::Festive.Season; }
+		set { festive = value; }
+	}
 	static string FilePath { get { return Path.Combine(Store.Root, "settings.json"); } }
 
 	public static void Load() {
@@ -604,7 +562,16 @@ static class Prefs {
 			var d = Json.Map(File.ReadAllText(FilePath));
 			if (d.ContainsKey("sound")) Sound = d.Flag("sound");
 			if (d.ContainsKey("ambience")) Ambience = d.Flag("ambience");
-			if (d.ContainsKey("theme")) Theme = d.Text("theme");
+			// "theme" is from before the new design, where Mono was simply what everybody started with.
+			if (d.ContainsKey("look")) Theme = d.Text("look");
+			else if (d.ContainsKey("theme") && d.Text("theme") != "Mono") Theme = d.Text("theme");
+			Gift.Day = d.Text("giftday");
+			Gift.Snow = d.Text("giftsnow");
+			Gift.Block = d.Text("giftblock");
+			Gift.Click = d.Text("giftclick");
+			Gift.Mine.Clear();
+			Gift.Mine.AddRange(d.Text("gifts").Split('|').Where(x => x != ""));
+			if (d.ContainsKey("festive")) festive = d.Flag("festive");
 			if (d.ContainsKey("calm")) Calm = d.Flag("calm");
 			int v;
 			if (int.TryParse(d.Text("volume"), out v)) Volume = Math.Max(0, Math.Min(100, v));
@@ -614,7 +581,9 @@ static class Prefs {
 	public static void Save() {
 		try {
 			Directory.CreateDirectory(Store.Root);
-			Store.Write(FilePath, Json.Write(new Dictionary<string, object> { { "sound", Sound }, { "ambience", Ambience }, { "calm", Calm }, { "volume", Volume.ToString() }, { "theme", Theme } }));
+			var all = new Dictionary<string, object> { { "sound", Sound }, { "ambience", Ambience }, { "calm", Calm }, { "volume", Volume.ToString() }, { "look", Theme }, { "giftday", Gift.Day }, { "gifts", string.Join("|", Gift.Mine) }, { "giftsnow", Gift.Snow }, { "giftblock", Gift.Block }, { "giftclick", Gift.Click } };
+			if (festive != null) all["festive"] = festive.Value;
+			Store.Write(FilePath, Json.Write(all));
 		} catch (Exception) { }
 	}
 }

@@ -19,8 +19,6 @@ public final class WorldLook extends Module {
 	private final Setting.Range sky = range("Tint the sky", "", 35, 0, 100, 5, "%");
 	private final Setting.Range pace = range("Movement", "", 1, 0, 3, 0.1, "×");
 
-	private final Setting.Toggle rain = when(toggle("Falling rain", "Rain coming down from the sky in the rainy worlds. Off leaves the wet ground and the puddles", false), () -> style.index == 0 || style.index == 7);
-
 	private WorldLook() {
 		super("World Look", "Neon, ice, fire, ink, storm, matrix and more over the whole world", Category.AMBIENCE, false);
 	}
@@ -44,6 +42,6 @@ public final class WorldLook extends Module {
 		if (self == null || !self.enabled()) return;
 		WorldLook w = self;
 		int first = w.own.on ? PALETTE[w.style.index][0] : w.tint.a(), second = w.own.on ? PALETTE[w.style.index][1] : w.tint.b();
-		Post.world(w.style.index, first, second, w.strength.f() / 100, w.clear.f(), w.sky.f() / 100, w.pace.f(), w.rain.on, World3D.eyeX(), World3D.eyeY(), World3D.eyeZ());
+		Post.world(w.style.index, first, second, w.strength.f() / 100, w.clear.f(), w.sky.f() / 100, w.pace.f(), World3D.eyeX(), World3D.eyeY(), World3D.eyeZ());
 	}
 }

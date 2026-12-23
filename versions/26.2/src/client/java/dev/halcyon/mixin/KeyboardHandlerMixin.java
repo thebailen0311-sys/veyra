@@ -1,7 +1,7 @@
 package dev.halcyon.mixin;
 
 import dev.halcyon.core.Modules;
-import dev.halcyon.gui.HalcyonScreen;
+import dev.halcyon.gui.Menu;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.KeyEvent;
@@ -24,7 +24,7 @@ abstract class KeyboardHandlerMixin {
 		if (action != 2) Modules.track(GLFW.fromGame(event.key()), action == GLFW.GLFW_PRESS);
 		if (action != GLFW.GLFW_PRESS || minecraft.gui.screen() != null || minecraft.player == null || minecraft.gui.overlay() != null) return;
 		if (GLFW.fromGame(event.key()) == GLFW.GLFW_KEY_RIGHT_SHIFT) {
-			minecraft.gui.setScreen(new HalcyonScreen());
+			minecraft.gui.setScreen(Menu.create());
 			ci.cancel();
 		} else {
 			Modules.onKey(GLFW.fromGame(event.key()));

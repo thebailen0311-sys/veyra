@@ -52,20 +52,17 @@ public final class Combat {
 		Modules.jumpReset.tick(self);
 		Modules.sprintReset.tick(self);
 		HitSwap.tick();
-		Modules.totem.tick(self);
 		Modules.lunge.tick(self);
 		Modules.mace.tick(self);
 		Modules.spear.beforeInput();
 		Modules.trigger.beforeInput();
-		Modules.hitFix.tick(self);
 		Modules.crossbowCart.tick(self);
 		Modules.instantCart.tick(self);
 		Modules.hitCrystal.tick(self);
 		Modules.autoCrystal.tick(self);
 		Modules.anchor.tick(self);
+		Modules.safeAnchor.tick(self);
 		Modules.heal.tick(self);
-		Modules.trap.tick(self);
-		Modules.drain.tick(self);
 		Look.tick();
 	}
 
@@ -79,6 +76,7 @@ public final class Combat {
 		// A silent turn has to find its way back here too, or it would stay frozen behind the open screen.
 		if (Minecraft.getInstance().screen != null) Look.tick();
 		Modules.inventoryTotem.tick(self);
+		Modules.hoverTotem.tick(self);
 		Refill.tick(self);
 		if (Minecraft.getInstance().screen != null) Modules.pilot.whileOpen(self);
 	}

@@ -1,6 +1,5 @@
 package dev.halcyon.render;
 
-import dev.halcyon.hud.Simple;
 import com.mojang.blaze3d.GpuFormat;
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.ColorTargetState;
@@ -19,8 +18,6 @@ import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
-import org.joml.Matrix3x2f;
-import org.joml.Vector2f;
 
 /**
  * Anti-aliased 2D shapes built from plain coloured quads. Coordinates are "design units",
@@ -56,7 +53,28 @@ public final class Draw {
 	/** Quarter steps keep hairlines even; 1080p gives two pixels per unit. */
 	public static float unitPixels() {
 		int height = Minecraft.getInstance().getWindow().getHeight();
-		return Math.max(1, Math.round(height / 540F * 4) / 4F);
+		return Math.max(1, Math.round(height / 540F * 4) / 4F) * factor;
+	}
+
+	private static float factor = 1;
+
+	/** A menu that is drawn larger or smaller sets this around its frame, so letters stay as sharp as ever. */
+	public static void size(float by) {
+		factor = by;
+	}
+
+	private float zoom = 1, zoomX, zoomY, blur;
+
+	/** Grows or shrinks everything drawn after this around a point; 1 puts it back. */
+	public void zoom(float x, float y, float by) {
+		zoom = by;
+		zoomX = x * (1 - by);
+		zoomY = y * (1 - by);
+	}
+
+	/** Letters and icons drawn after this are out of focus by so many pixels, up to 2. */
+	public void blur(float pixels) {
+		blur = Math.max(0, Math.min(2, pixels));
 	}
 
 	/** The screen in design units. */
@@ -76,6 +94,7 @@ public final class Draw {
 		return graphics.guiHeight() / scale;
 	}
 
+	/** For what only the game can draw. Everything of ours up to here goes out first, so the order stays. */
 	public GuiGraphicsExtractor graphics() {
 		flush();
 		return graphics;
@@ -90,8 +109,8 @@ public final class Draw {
 	}
 
 	public void clip(float x, float y, float w, float h) {
-		int x0 = (int) Math.floor(x * scale), y0 = (int) Math.floor(y * scale);
-		int x1 = (int) Math.ceil((x + w) * scale), y1 = (int) Math.ceil((y + h) * scale);
+		float ax = (x * zoom + zoomX) * scale, ay = (y * zoom + zoomY) * scale;
+		int x0 = (int) Math.floor(ax), y0 = (int) Math.floor(ay), x1 = (int) Math.ceil(ax + w * zoom * scale), y1 = (int) Math.ceil(ay + h * zoom * scale);
 		ScreenRectangle rect = new ScreenRectangle(x0, y0, x1 - x0, y1 - y0).transformAxisAligned(graphics.pose());
 		if (!clips.isEmpty()) {
 			ScreenRectangle both = rect.intersection(clips.getLast());
@@ -116,12 +135,15 @@ public final class Draw {
 			.withFragmentShader(Identifier.fromNamespaceAndPath("halcyon", "core/shape"))
 			.withVertexBinding(0, BOX)
 			.withPrimitiveTopology(PrimitiveTopology.QUADS)
-			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT));
-		if (glass) b.withShaderDefine("GLASS").withBindGroupLayout(Pipe.samplers("Sampler0"));
+			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+			.withBindGroupLayout(Pipe.samplers("Sampler0"));
+		if (glass) b.withShaderDefine("GLASS").withBindGroupLayout(Pipe.samplers("Sampler1"));
 		return RenderPipelines.register(b.build());
 	}
 
 	private static final float SILK = 1000, PANEL = 1100, FLOW = 1200;
+	/** Modes past the shapes: a piece of the sheet, and plain triangles whose colours carry the soft edges. */
+	private static final int INK = 1400 * 16 << 16, FLAT = 1500 * 16 << 16;
 	private float lightX = Float.NaN, lightY;
 
 	/** The pointer shines on every panel drawn after this, in the colour of the panel. */
@@ -137,41 +159,30 @@ public final class Draw {
 		return x <= 0 || y <= 0 || x > 4095 || y > 4095 ? 0 : y * 4096F + x;
 	}
 
-	private float snap(float v) {
-		return Math.round(v * pixels) / pixels;
-	}
-
-	private boolean round;
-
-	/** A circle that stays one in Simple Mode, for pictures such as flags. */
-	public void disc(float cx, float cy, float r, int color) {
-		round = true;
-		circle(cx, cy, r, color);
-		round = false;
-	}
-
 	/** One quad; the shader finds the edge. Mode is 0 for a filled box, a border width, or minus a shadow size. */
-	private Mesh box(float x, float y, float w, float h, float r, float mode, Paint paint) {
-		if (Simple.on() && !round) {
-			// Whole pixels and square corners, so every edge is sharp.
-			float x1 = snap(x + w), y1 = snap(y + h);
-			x = snap(x);
-			y = snap(y);
-			w = Math.max(1 / pixels, x1 - x);
-			h = Math.max(1 / pixels, y1 - y);
-			r = 0;
-			if (mode == PANEL) paint = (u, v) -> 0xFF000000;
-			if (mode == PANEL || mode == FLOW) mode = 0;
-		}
-		float pad = mode == PANEL ? 15 : 2 * soft + Math.max(0, -mode), hw = w / 2, hh = h / 2;
-		Mesh m = mesh();
-		if (mode == PANEL || mode == SILK || mode >= 500 && mode <= 600) m.lit = lit(x + hw, y + hh);
-		m.box = new int[] {Math.round(hw * 16), Math.round(hh * 16), Math.round(Math.min(r, Math.min(hw, hh)) * 16), Math.round(mode * 16)};
-		m.vertex(x - pad, y - pad, -hw - pad, -hh - pad, paint.at(0, 0));
-		m.vertex(x - pad, y + h + pad, -hw - pad, hh + pad, paint.at(0, 1));
-		m.vertex(x + w + pad, y + h + pad, hw + pad, hh + pad, paint.at(1, 1));
-		m.vertex(x + w + pad, y - pad, hw + pad, -hh - pad, paint.at(1, 0));
-		return m;
+	private void box(float x, float y, float w, float h, float r, float mode, int c00, int c01, int c11, int c10) {
+		float pad = 2 * soft + Math.max(0, -mode), hw = w / 2, hh = h / 2, x0 = x - pad, y0 = y - pad, x1 = x + w + pad, y1 = y + h + pad;
+		boolean glass = mode >= 500 && mode <= 750;
+		if (!open(x0, y0, x1, y1, null, glass, 4)) return;
+		float lit = mode == PANEL || mode == SILK || glass ? lit(x + hw, y + hh) : 0;
+		int half = pack(Math.round(hw * 16), Math.round(hh * 16)), kind = pack(Math.round(Math.min(r, Math.min(hw, hh)) * 16), Math.round(mode * 16));
+		float u = hw + pad, v = hh + pad;
+		vertex(x0, y0, lit, c00, -u, -v, half, kind);
+		vertex(x0, y1, lit, c01, -u, v, half, kind);
+		vertex(x1, y1, lit, c11, u, v, half, kind);
+		vertex(x1, y0, lit, c10, u, -v, half, kind);
+	}
+
+	private void box(float x, float y, float w, float h, float r, float mode, Paint paint) {
+		box(x, y, w, h, r, mode, paint.at(0, 0), paint.at(0, 1), paint.at(1, 1), paint.at(1, 0));
+	}
+
+	private void box(float x, float y, float w, float h, float r, float mode, int color) {
+		box(x, y, w, h, r, mode, color, color, color, color);
+	}
+
+	private static int pack(int a, int b) {
+		return a & 0xFFFF | b << 16;
 	}
 
 	/** A place on the outline for a height. */
@@ -189,46 +200,50 @@ public final class Draw {
 
 	/** With a darkness of 0 or more the shape is frosted glass. */
 	public void silhouette(float top, float bottom, Side left, Side right, int color, float dark) {
-		TextureSetup behind = dark >= 0 ? Post.frosted() : null;
+		boolean glass = dark >= 0 && Post.frosted() != null;
 		float unit = 1 / pixels;
-		int rows = Math.round((bottom - top) * pixels);
-		if (rows < 1) return;
-		int solid = color;
-		Mesh m = mesh();
-		m.box = new int[] {32000, 32000, 0, behind == null ? 0 : Math.round((500 + dark * 100) * 16)};
-		// Rows with the same outline become one piece.
-		float from = top, p0 = 0, p1 = 0, p2 = 0, p3 = 0;
+		int rows = Math.round((bottom - top) * pixels), kind = glass ? pack(0, Math.round((500 + dark * 100) * 16)) : 0;
+		// Rows alike become one piece; only the curves need theirs one by one.
+		float a0 = 0, a1 = 0, b0 = 0, b1 = 0, from = 0;
 		boolean any = false;
 		for (int i = 0; i <= rows; i++) {
 			float y0 = top + i * unit, l0 = Float.MAX_VALUE, l1 = -Float.MAX_VALUE, r0 = Float.MAX_VALUE, r1 = -Float.MAX_VALUE;
-			for (int k = 0; i < rows && k < 4; k++) {
-				float y = y0 + unit * (k + 0.5F) / 4, l = left.at(y), r = right.at(y);
-				l0 = Math.min(l0, l);
-				l1 = Math.max(l1, l);
-				r0 = Math.min(r0, r);
-				r1 = Math.max(r1, r);
+			boolean solid = false;
+			if (i < rows) {
+				for (int k = 0; k < 4; k++) {
+					float y = y0 + unit * (k + 0.5F) / 4, l = left.at(y), r = right.at(y);
+					l0 = Math.min(l0, l);
+					l1 = Math.max(l1, l);
+					r0 = Math.min(r0, r);
+					r1 = Math.max(r1, r);
+				}
+				l0 -= soft;
+				l1 += soft;
+				r0 -= soft;
+				r1 += soft;
+				solid = l1 < r0;
 			}
-			if (any && l0 == p0 && l1 == p1 && r0 == p2 && r1 == p3) continue;
-			if (any && p1 + soft < p2 - soft) {
-				strip(m, p0 - soft, p1 + soft, from, y0, solid & 0xFFFFFF, solid);
-				strip(m, p1 + soft, p2 - soft, from, y0, solid, solid);
-				strip(m, p2 - soft, p3 + soft, from, y0, solid, solid & 0xFFFFFF);
+			if (any && solid && l0 == a0 && l1 == a1 && r0 == b0 && r1 == b1) continue;
+			if (any && open(a0, from, b1, y0, null, glass, 12)) {
+				strip(a0, a1, from, y0, color & 0xFFFFFF, color, kind);
+				strip(a1, b0, from, y0, color, color, kind);
+				strip(b0, b1, from, y0, color, color & 0xFFFFFF, kind);
 			}
-			any = true;
+			any = solid;
+			a0 = l0;
+			a1 = l1;
+			b0 = r0;
+			b1 = r1;
 			from = y0;
-			p0 = l0;
-			p1 = l1;
-			p2 = r0;
-			p3 = r1;
 		}
-		submit(m, behind == null ? SHAPE : GLASS, behind == null ? TextureSetup.noTexture() : behind);
 	}
 
-	private static void strip(Mesh m, float x0, float x1, float y0, float y1, int a, int b) {
-		m.vertex(x0, y0, x0, y0, a);
-		m.vertex(x0, y1, x0, y1, a);
-		m.vertex(x1, y1, x1, y1, b);
-		m.vertex(x1, y0, x1, y0, b);
+	private void strip(float x0, float x1, float y0, float y1, int a, int b, int kind) {
+		int half = pack(32000, 32000);
+		vertex(x0, y0, 0, a, x0, y0, half, kind);
+		vertex(x0, y1, 0, a, x0, y1, half, kind);
+		vertex(x1, y1, 0, b, x1, y1, half, kind);
+		vertex(x1, y0, 0, b, x1, y0, half, kind);
 	}
 
 	/** Builds the pipelines early, while the game loads its shaders. */
@@ -238,48 +253,54 @@ public final class Draw {
 	// ---- shapes ----
 
 	public void rect(float x, float y, float w, float h, float r, int color) {
-		rect(x, y, w, h, r, (u, v) -> color);
+		if (w > 0 && h > 0) box(x, y, w, h, r, 0, color);
 	}
 
 	public void rect(float x, float y, float w, float h, float r, Paint paint) {
-		if (w > 0 && h > 0) submit(box(x, y, w, h, r, 0, paint), SHAPE, TextureSetup.noTexture());
+		if (w > 0 && h > 0) box(x, y, w, h, r, 0, paint);
 	}
 
 	public void border(float x, float y, float w, float h, float r, float width, int color) {
-		border(x, y, w, h, r, width, (u, v) -> color);
+		box(x, y, w, h, r, width, color);
 	}
 
 	/** Black satin in the given colours, folding slowly; the background of every screen. */
 	public void silk(float x, float y, float w, float h, Paint paint) {
-		submit(box(x, y, w, h, 0, SILK, paint), SHAPE, TextureSetup.noTexture());
+		box(x, y, w, h, 0, SILK, paint);
 	}
 
 	/** A matte black panel with its hairline and its shadow in a single quad; the paint is the light that falls on it. */
 	public void panel(float x, float y, float w, float h, float r, Paint paint) {
-		if (w > 0 && h > 0) submit(box(x, y, w, h, r, PANEL, paint), SHAPE, TextureSetup.noTexture());
+		if (w > 0 && h > 0) box(x, y, w, h, r, PANEL, paint);
 	}
 
 	/** A fill with a slow band of light running through it. */
 	public void flow(float x, float y, float w, float h, float r, Paint paint) {
-		if (w > 0 && h > 0) submit(box(x, y, w, h, r, FLOW, paint), SHAPE, TextureSetup.noTexture());
+		if (w > 0 && h > 0) box(x, y, w, h, r, FLOW, paint);
 	}
 
 	/** A pane of frosted glass, or false when there is no blurred picture of the world to show through it. */
 	public boolean glass(float x, float y, float w, float h, float r, float dark, Paint paint) {
-		TextureSetup behind = Simple.on() ? null : Post.frosted();
-		if (behind == null) return false;
-		submit(box(x, y, w, h, r, 500 + dark * 100, paint), GLASS, behind);
+		if (Post.frosted() == null) return false;
+		box(x, y, w, h, r, 500 + dark * 100, paint);
 		return true;
+	}
+
+	/** Smoked glass without any rim: the blurred world, darkened. A plain dark panel when there is no blurred picture. */
+	public void smoke(float x, float y, float w, float h, float r, float dark) {
+		if (w <= 0 || h <= 0) return;
+		if (Post.frosted() == null) box(x, y, w, h, r, 0, dark > 0.8F ? 0xFF100F12 : 0xFF161418);
+		else box(x, y, w, h, r, 650 + dark * 100, -1);
 	}
 
 	/** Stroke that sits just inside the shape. */
 	public void border(float x, float y, float w, float h, float r, float width, Paint paint) {
-		submit(box(x, y, w, h, r, width, paint), SHAPE, TextureSetup.noTexture());
+		box(x, y, w, h, r, width, paint);
 	}
 
 	/** Soft shadow or glow around a rounded box. */
 	public void glow(float x, float y, float w, float h, float r, float size, int color) {
-		if (!Simple.on()) submit(box(x, y, w, h, r, -size, (u, v) -> color), SHAPE, TextureSetup.noTexture());
+		box(x, y, w, h, r, -size, color);
 	}
 
 	public void circle(float cx, float cy, float r, int color) {
@@ -289,7 +310,7 @@ public final class Draw {
 	/** Part of a ring; angles in turns, 0 at the top, clockwise. */
 	public void arc(float cx, float cy, float r, float width, float from, float to, Paint paint) {
 		int n = Math.max(2, (int) Math.ceil(Math.abs(to - from) * 48));
-		Mesh m = mesh();
+		if (!open(cx - r - soft, cy - r - soft, cx + r + soft, cy + r + soft, null, false, n * 12)) return;
 		float[] radii = {r + soft, r - soft, r - width + soft, r - width - soft};
 		float[] alpha = {0, 1, 1, 0};
 		for (int i = 0; i < n; i++) {
@@ -299,17 +320,23 @@ public final class Draw {
 			int ca = paint.at(ta, 0), cb = paint.at(tb, 0);
 			for (int k = 0; k < 3; k++) {
 				float o = radii[k], in = radii[k + 1];
-				m.quad(cx + sb * o, cy + kb * o, dim(cb, alpha[k]), cx + sa * o, cy + ka * o, dim(ca, alpha[k]),
+				quad(cx + sb * o, cy + kb * o, dim(cb, alpha[k]), cx + sa * o, cy + ka * o, dim(ca, alpha[k]),
 					cx + sa * in, cy + ka * in, dim(ca, alpha[k + 1]), cx + sb * in, cy + kb * in, dim(cb, alpha[k + 1]));
 			}
 		}
-		submit(m);
 	}
 
 	/** Connected strokes with soft edges; used for icons and check marks. */
 	public void path(float width, int color, float... points) {
-		Mesh m = mesh();
-		float half = width / 2;
+		float half = width / 2, minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+		for (int i = 0; i + 1 < points.length; i += 2) {
+			minX = Math.min(minX, points[i]);
+			maxX = Math.max(maxX, points[i]);
+			minY = Math.min(minY, points[i + 1]);
+			maxY = Math.max(maxY, points[i + 1]);
+		}
+		float grow = width + soft;
+		if (!open(minX - grow, minY - grow, maxX + grow, maxY + grow, null, false, points.length * 6)) return;
 		float[] off = {half + soft, half - soft, -half + soft, -half - soft};
 		float[] alpha = {0, 1, 1, 0};
 		for (int i = 0; i + 3 < points.length; i += 2) {
@@ -322,11 +349,10 @@ public final class Draw {
 			x1 += ex;
 			y1 += ey;
 			for (int k = 0; k < 3; k++) {
-				m.quad(x0 + nx * off[k + 1], y0 + ny * off[k + 1], dim(color, alpha[k + 1]), x0 + nx * off[k], y0 + ny * off[k], dim(color, alpha[k]),
+				quad(x0 + nx * off[k + 1], y0 + ny * off[k + 1], dim(color, alpha[k + 1]), x0 + nx * off[k], y0 + ny * off[k], dim(color, alpha[k]),
 					x1 + nx * off[k], y1 + ny * off[k], dim(color, alpha[k]), x1 + nx * off[k + 1], y1 + ny * off[k + 1], dim(color, alpha[k + 1]));
 			}
 		}
-		submit(m);
 	}
 
 	private static int dim(int color, float k) {
@@ -336,11 +362,11 @@ public final class Draw {
 	// ---- text ----
 
 	public float text(Type type, String s, float x, float y, int color) {
-		return type.draw(this, s, x, y, (u, v) -> color);
+		return type.draw(this, s, x, y, null, color);
 	}
 
 	public float text(Type type, String s, float x, float y, Paint paint) {
-		return type.draw(this, s, x, y, paint);
+		return type.draw(this, s, x, y, paint, 0);
 	}
 
 	public void textRight(Type type, String s, float right, float y, int color) {
@@ -357,237 +383,122 @@ public final class Draw {
 
 	// ---- submission ----
 
-	private void submit(Mesh mesh) {
-		submit(mesh, RenderPipelines.GUI, TextureSetup.noTexture());
-	}
-
-	private final Mesh scratch = new Mesh(256);
-
-	/** An empty mesh; it only lives until it is submitted. */
-	Mesh mesh() {
-		scratch.clear();
-		return scratch;
-	}
-
-	/** What is waiting, in the order it will be drawn: shapes, then lines, then letters and icons. */
-	private final List<Batch> waiting = new ArrayList<>();
-
-	private static int rank(RenderPipeline p) {
-		return p == SHAPE || p == GLASS ? 0 : p == RenderPipelines.GUI ? 1 : 2;
-	}
+	/** Eight numbers a vertex: place, light, colour, place inside, half size, kind. */
+	private int[] data;
+	private int size;
+	/** Lent to whoever is drawing; what goes out is a copy of the right size. */
+	private static int[] spare;
+	private Sheet sheet;
+	private boolean glass;
+	private ScreenRectangle cut;
+	private float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+	private float m00, m01, m10, m11, m20, m21;
 
 	/**
-	 * Everything that can share a draw call is collected in one piece. A shape that has to lie on top of something
-	 * drawn later in that order starts a new round, so the picture is the same as drawing one by one.
+	 * Gets ready for vertices inside the given box; false when nothing of it would show. Everything lands in one piece
+	 * for as long as it can: only another sheet, or an edge that has to be cut off, starts a new one.
 	 */
-	void submit(Mesh mesh, RenderPipeline pipeline, TextureSetup texture) {
-		if (mesh.size == 0 || fade <= 0.003F) return;
+	boolean open(float x0, float y0, float x1, float y1, Sheet from, boolean frosted, int vertices) {
+		if (fade <= 0.003F) return false;
 		var pose = graphics.pose();
-		float a = pose.m00() * scale, b = pose.m01() * scale, c = pose.m10() * scale, d = pose.m11() * scale, e = pose.m20(), f = pose.m21();
-		float x0 = Float.MAX_VALUE, y0 = Float.MAX_VALUE, x1 = -Float.MAX_VALUE, y1 = -Float.MAX_VALUE;
-		for (int i = 0; i < mesh.size; i++) {
-			float x = mesh.pos[i * 2], y = mesh.pos[i * 2 + 1], px = a * x + c * y + e, py = b * x + d * y + f;
-			mesh.pos[i * 2] = px;
-			mesh.pos[i * 2 + 1] = py;
-			x0 = Math.min(x0, px);
-			y0 = Math.min(y0, py);
-			x1 = Math.max(x1, px);
-			y1 = Math.max(y1, py);
-		}
-		ScreenRectangle clip = clips.isEmpty() ? null : clips.getLast();
-		if (clip != null) {
-			x0 = Math.max(x0, clip.left());
-			y0 = Math.max(y0, clip.top());
-			x1 = Math.min(x1, clip.right());
-			y1 = Math.min(y1, clip.bottom());
-		}
-		if (x1 <= x0 || y1 <= y0) return;
-		int rank = rank(pipeline), at = waiting.size();
-		Batch into = null;
-		for (int i = waiting.size() - 1; i >= 0; i--) {
-			Batch w = waiting.get(i);
-			if (w.pipeline == pipeline && w.texture.equals(texture) && java.util.Objects.equals(w.clip, clip)) {
-				into = w;
-				at = i;
-				break;
+		float by = scale * zoom;
+		m00 = pose.m00 * by;
+		m01 = pose.m01 * by;
+		m10 = pose.m10 * by;
+		m11 = pose.m11 * by;
+		m20 = pose.m20 + (pose.m00 * zoomX + pose.m10 * zoomY) * scale;
+		m21 = pose.m21 + (pose.m01 * zoomX + pose.m11 * zoomY) * scale;
+		float ax = m00 * x0 + m20 + Math.min(m10 * y0, m10 * y1), bx = m00 * x1 + m20 + Math.max(m10 * y0, m10 * y1);
+		float ay = m11 * y0 + m21 + Math.min(m01 * x0, m01 * x1), end = m11 * y1 + m21 + Math.max(m01 * x0, m01 * x1);
+		if (!clips.isEmpty()) {
+			ScreenRectangle c = clips.getLast();
+			if (bx <= c.left() || ax >= c.right() || end <= c.top() || ay >= c.bottom()) return false;
+			if ((ax < c.left() || bx > c.right() || ay < c.top() || end > c.bottom()) && !c.equals(cut)) {
+				flush();
+				cut = c;
 			}
-			if (w.rank > rank) at = i;
 		}
-		for (int i = into == null ? at : at + 1; i < waiting.size(); i++) if (waiting.get(i).touches(x0, y0, x1, y1)) {
+		if (cut != null && (ax < cut.left() || bx > cut.right() || ay < cut.top() || end > cut.bottom()) && (clips.isEmpty() || !cut.equals(clips.getLast()))) flush();
+		if (from != null && sheet != null && from != sheet) {
+			ScreenRectangle keep = cut;
 			flush();
-			into = null;
-			at = 0;
-			break;
+			cut = keep;
 		}
-		if (into == null) waiting.add(at, into = new Batch(pipeline, texture, clip, rank));
-		into.add(mesh, fade, x0, y0, x1, y1);
+		if (from != null) sheet = from;
+		glass |= frosted;
+		if (data == null) {
+			data = spare == null ? new int[4096 * 8] : spare;
+			spare = null;
+		}
+		if ((size + vertices) * 8 > data.length) data = Arrays.copyOf(data, Math.max(data.length * 2, (size + vertices) * 8));
+		minX = Math.min(minX, ax);
+		minY = Math.min(minY, ay);
+		maxX = Math.max(maxX, bx);
+		maxY = Math.max(maxY, end);
+		return true;
 	}
 
-	/** Hands over what has been drawn so far; needed at the end of a frame and before the game draws something itself. */
+	private void vertex(float x, float y, float lit, int color, float u, float v, int half, int kind) {
+		int at = size++ * 8;
+		int[] to = data;
+		to[at] = Float.floatToRawIntBits(m00 * x + m10 * y + m20);
+		to[at + 1] = Float.floatToRawIntBits(m01 * x + m11 * y + m21);
+		to[at + 2] = Float.floatToRawIntBits(lit);
+		to[at + 3] = fade >= 1 ? color : dim(color, fade);
+		to[at + 4] = Float.floatToRawIntBits(u);
+		to[at + 5] = Float.floatToRawIntBits(v);
+		to[at + 6] = half;
+		to[at + 7] = kind;
+	}
+
+	/** A piece of the sheet; colours for its left and right edge. */
+	void ink(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, int c00, int c01, int c11, int c10) {
+		int soft = Math.round(Math.max(blur, zoom == 1 ? 0 : 0.7F) * 16);
+		vertex(x0, y0, 0, c00, u0, v0, soft, INK);
+		vertex(x0, y1, 0, c01, u0, v1, soft, INK);
+		vertex(x1, y1, 0, c11, u1, v1, soft, INK);
+		vertex(x1, y0, 0, c10, u1, v0, soft, INK);
+	}
+
+	private void quad(float ax, float ay, int ca, float bx, float by, int cb, float cx, float cy, int cc, float dx, float dy, int cd) {
+		vertex(ax, ay, 0, ca, 0, 0, 0, FLAT);
+		vertex(bx, by, 0, cb, 0, 0, 0, FLAT);
+		vertex(cx, cy, 0, cc, 0, 0, 0, FLAT);
+		vertex(dx, dy, 0, cd, 0, 0, 0, FLAT);
+	}
+
+	/** Hands over what has been collected. Has to be called once after the last shape of a frame. */
 	public void flush() {
-		if (waiting.isEmpty()) return;
-		Sheet.send();
-		for (Batch b : waiting) graphics.guiRenderState.addGuiElement(b);
-		waiting.clear();
+		if (size > 0) {
+			int x0 = (int) Math.floor(minX), y0 = (int) Math.floor(minY);
+			ScreenRectangle bounds = new ScreenRectangle(x0, y0, Math.max(1, (int) Math.ceil(maxX) - x0), Math.max(1, (int) Math.ceil(maxY) - y0));
+			if (cut != null) bounds = bounds.intersection(cut);
+			if (bounds != null) {
+				Sheet on = sheet == null ? Sheet.current() : sheet;
+				TextureSetup behind = glass ? Post.frosted() : null;
+				graphics.guiRenderState.addGuiElement(new Element(Arrays.copyOf(data, size * 8), behind == null ? SHAPE : GLASS, behind == null ? on.setup : on.with(behind), cut, bounds));
+			}
+			size = 0;
+		}
+		if (data != null) spare = data;
+		data = null;
+		sheet = null;
+		glass = false;
+		cut = null;
+		minX = minY = Float.MAX_VALUE;
+		maxX = maxY = -Float.MAX_VALUE;
 	}
 
-	private static final class Batch implements GuiElementRenderState {
-		/** How big they were last time, so the lists seldom have to grow. */
-		private static final int[] USUAL = {256, 64, 1024};
-		private static final Matrix3x2f STILL = new Matrix3x2f();
-		private final RenderPipeline pipeline;
-		private final TextureSetup texture;
-		private final ScreenRectangle clip;
-		private final int rank;
-		private float[] data;
-		private int[] ints;
-		private float[] places = new float[64];
-		private int size, count;
-		private float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
-
-		private Batch(RenderPipeline pipeline, TextureSetup texture, ScreenRectangle clip, int rank) {
-			this.pipeline = pipeline;
-			this.texture = texture;
-			this.clip = clip;
-			this.rank = rank;
-			data = new float[USUAL[rank] * 4];
-			ints = new int[USUAL[rank] * 3];
-		}
-
-		private boolean touches(float x0, float y0, float x1, float y1) {
-			if (x0 >= maxX || x1 <= minX || y0 >= maxY || y1 <= minY) return false;
-			for (int i = 0; i < count * 4; i += 4) if (x0 < places[i + 2] && x1 > places[i] && y0 < places[i + 3] && y1 > places[i + 1]) return true;
-			return false;
-		}
-
-		private void add(Mesh m, float fade, float x0, float y0, float x1, float y1) {
-			int need = size + m.size;
-			if (need * 4 > data.length) {
-				data = Arrays.copyOf(data, Math.max(need * 4, data.length * 2));
-				ints = Arrays.copyOf(ints, data.length / 4 * 3);
-			}
-			int a = m.box == null ? 0 : m.box[0] & 0xFFFF | m.box[1] << 16, b = m.box == null ? 0 : m.box[2] & 0xFFFF | m.box[3] << 16;
-			for (int i = 0; i < m.size; i++, size++) {
-				data[size * 4] = m.pos[i * 2];
-				data[size * 4 + 1] = m.pos[i * 2 + 1];
-				data[size * 4 + 2] = m.box != null || m.textured ? m.uv[i * 2] : 0;
-				data[size * 4 + 3] = m.box != null || m.textured ? m.uv[i * 2 + 1] : 0;
-				ints[size * 3] = fade < 1 ? dim(m.color[i], fade) : m.color[i];
-				ints[size * 3 + 1] = a;
-				ints[size * 3 + 2] = b;
-			}
-			if (m.lit > 0) {
-				if (lit == null) lit = new float[8];
-				if (lights + 2 > lit.length) lit = Arrays.copyOf(lit, lit.length * 2);
-				lit[lights++] = size - m.size;
-				lit[lights++] = m.lit;
-			}
-			if (count * 4 == places.length) places = Arrays.copyOf(places, places.length * 2);
-			places[count * 4] = x0;
-			places[count * 4 + 1] = y0;
-			places[count * 4 + 2] = x1;
-			places[count++ * 4 + 3] = y1;
-			minX = Math.min(minX, x0);
-			minY = Math.min(minY, y0);
-			maxX = Math.max(maxX, x1);
-			maxY = Math.max(maxY, y1);
-		}
-
-		/** Start of a panel and where the light is on it; goes out as the depth, which flat shapes have no use for. */
-		private float[] lit;
-		private int lights;
-
+	private record Element(int[] data, RenderPipeline pipeline, TextureSetup textureSetup, ScreenRectangle scissorArea, ScreenRectangle bounds)
+		implements GuiElementRenderState {
 		@Override
 		public void buildVertices(VertexConsumer out) {
-			int next = 0;
-			float light = 0;
-			for (int i = 0; i < size; i++) {
-				if (rank == 0 && (i & 3) == 0) {
-					light = 0;
-					if (next < lights && lit[next] == i) {
-						light = lit[next + 1];
-						next += 2;
-					}
-				}
-				VertexConsumer v = light > 0 ? out.addVertex(data[i * 4], data[i * 4 + 1], light) : out.addVertexWith2DPose(STILL, data[i * 4], data[i * 4 + 1]);
-				if (rank != 1) v.setUv(data[i * 4 + 2], data[i * 4 + 3]);
-				if (rank == 0) {
-					int a = ints[i * 3 + 1], b = ints[i * 3 + 2];
-					v.setUv1((short) a, a >> 16).setUv2((short) b, b >> 16);
-				}
-				v.setColor(ints[i * 3]);
+			for (int i = 0; i < data.length; i += 8) {
+				int half = data[i + 6], kind = data[i + 7];
+				out.addVertex(Float.intBitsToFloat(data[i]), Float.intBitsToFloat(data[i + 1]), Float.intBitsToFloat(data[i + 2]))
+					.setUv(Float.intBitsToFloat(data[i + 4]), Float.intBitsToFloat(data[i + 5])).setUv1((short) half, half >> 16).setUv2((short) kind, kind >> 16)
+					.setColor(data[i + 3]);
 			}
-			USUAL[rank] = Math.min(4096, Math.max(64, size));
-		}
-
-		@Override
-		public RenderPipeline pipeline() {
-			return pipeline;
-		}
-
-		@Override
-		public TextureSetup textureSetup() {
-			return texture;
-		}
-
-		@Override
-		public ScreenRectangle scissorArea() {
-			return clip;
-		}
-
-		@Override
-		public ScreenRectangle bounds() {
-			int x = (int) Math.floor(minX), y = (int) Math.floor(minY);
-			return new ScreenRectangle(x, y, Math.max(1, (int) Math.ceil(maxX) - x), Math.max(1, (int) Math.ceil(maxY) - y));
-		}
-	}
-
-	static final class Mesh {
-		private float[] pos;
-		private float[] uv;
-		private int[] box;
-		private int[] color;
-		private int size;
-		/** Goes out as the depth, which flat shapes have no use for. */
-		private float lit;
-		private boolean textured;
-
-		Mesh(int vertices) {
-			pos = new float[vertices * 2];
-			uv = new float[vertices * 2];
-			color = new int[vertices];
-		}
-
-		void clear() {
-			size = 0;
-			box = null;
-			lit = 0;
-			textured = false;
-		}
-
-		void vertex(float x, float y, int c) {
-			if (size == color.length) {
-				pos = Arrays.copyOf(pos, pos.length * 2);
-				color = Arrays.copyOf(color, color.length * 2);
-				uv = Arrays.copyOf(uv, uv.length * 2);
-			}
-			pos[size * 2] = x;
-			pos[size * 2 + 1] = y;
-			color[size++] = c;
-		}
-
-		void vertex(float x, float y, float u, float v, int c) {
-			textured = true;
-			vertex(x, y, c);
-			uv[size * 2 - 2] = u;
-			uv[size * 2 - 1] = v;
-		}
-
-		void quad(float ax, float ay, int ca, float bx, float by, int cb, float cx, float cy, int cc, float dx, float dy, int cd) {
-			vertex(ax, ay, ca);
-			vertex(bx, by, cb);
-			vertex(cx, cy, cc);
-			vertex(dx, dy, cd);
 		}
 	}
 }

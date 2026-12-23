@@ -200,15 +200,26 @@ public final class World3D {
 			STAGED.upload();
 			var main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
 			draw(draws, main.getColorTextureView(), main.getDepthTextureView(), !(glowing && bloom >= 0), true);
-			if (glowing && bloom >= 0) {
+			int[] area = glowing && bloom >= 0 ? reach() : null;
+			if (area != null) {
 				draw(draws, Post.beginGlow(), main.getDepthTextureView(), true, false);
-				Post.endGlow(bloom, spread);
+				Post.endGlow(bloom, spread, area);
 			}
 		} finally {
 			STAGED.endFrame();
 			for (Layer l : LAYERS) l.size = 0;
 			RenderSystem.getModelViewStack().popMatrix();
 		}
+	}
+
+	/** Where on the screen there can be any glow, its bloom included, or null for nowhere. */
+	private static int[] reach() {
+		Projection.gather();
+		for (Layer l : LAYERS) {
+			if (!l.glows()) continue;
+			for (int i = 0, k = 0; i < l.size; i++, k += 5) if (!Projection.gather(l.data[k], l.data[k + 1], l.data[k + 2])) return Projection.gathered(0);
+		}
+		return Projection.gathered(6 << spread);
 	}
 
 	private static void draw(StagedVertexBuffer.Draw[] draws, GpuTextureView color, GpuTextureView depth, boolean glowing, boolean plain) {

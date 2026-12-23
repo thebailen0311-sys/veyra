@@ -25,6 +25,7 @@ public final class Theme {
 		new Theme("Heatwave", 0xFF3D6E, 0xFF9A3D),
 		new Theme("Glacier", 0x1B6FA8, 0xB8F2FF),
 		new Theme("Copper", 0xC2552B, 0x4FC2A8),
+		new Theme("Violet", 0x9A45FF, 0xC79BFF),
 		new Theme("Custom", 0xF4F4F6, 0x9C9CA6)
 	);
 
@@ -65,11 +66,14 @@ public final class Theme {
 	}
 
 	public static int primary() {
-		return mix(previous.first, current.first, fade());
+		if (previous == current) return current.first;
+		float k = fade();
+		if (k >= 1) previous = current;
+		return mix(previous.first, current.first, k);
 	}
 
 	public static int secondary() {
-		return mix(previous.second, current.second, fade());
+		return previous == current ? current.second : mix(previous.second, current.second, fade());
 	}
 
 	/** Position 0..1 on the accent gradient. */
@@ -84,6 +88,7 @@ public final class Theme {
 	}
 
 	public static int mix(int a, int b, float t) {
+		if (t == 0 || a == b) return a;
 		int out = 0;
 		for (int shift = 0; shift < 32; shift += 8) {
 			int x = a >>> shift & 255, y = b >>> shift & 255;

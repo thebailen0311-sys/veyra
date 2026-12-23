@@ -38,10 +38,10 @@ public final class HudModules {
 	}
 
 	public static void register() {
+		Modules.add(new dev.halcyon.gui.Menu());
 		Modules.add(new Frost());
-		Modules.add(new Simple());
 		element(new Watermark());
-		element(new Pill("Time", "The clock on your wall", "clock", 0.0735, 0, () -> java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"))));
+		element(new Pill("Time", "The clock on your wall", "clock", 0.0735, 0, HudModules::clock));
 		element(new Pill("FPS", "Frames per second", "fps", 0, 0.05, () -> mc.getFps() + " fps"));
 		element(new Pill("Latency", "How long the server takes to answer", "ping", 0.0745, 0.05, () -> ping() + " ms"));
 		element(new Pill("TPS", "How fast the server runs; 20 is full speed", "server", 0.5, 0.05, () -> Tps.text()));
@@ -74,14 +74,12 @@ public final class HudModules {
 		Draw d = Draw.on(graphics);
 		if (crosshair.enabled() && mc.options.getCameraType().isFirstPerson() && mc.gui.screen() == null) crosshair.draw(d);
 		VisualModules.overlay(d, partial);
-		if (mc.gui.screen() instanceof dev.halcyon.gui.UiScreen || mc.debugEntries.isOverlayVisible()) {
-			d.flush();
-			return;
-		}
-		for (HudElement e : ELEMENTS) {
-			if (!e.enabled()) continue;
-			e.frame();
-			e.draw(d, e.x(d.width()), e.y(d.height()), false);
+		if (!dev.halcyon.gui.Menu.hides(mc.gui.screen()) && !mc.debugEntries.isOverlayVisible()) {
+			for (HudElement e : ELEMENTS) {
+				if (!e.enabled()) continue;
+				e.frame();
+				e.draw(d, e.x(d.width()), e.y(d.height()), false);
+			}
 		}
 		d.flush();
 	}
@@ -91,6 +89,28 @@ public final class HudModules {
 	private static int ping() {
 		PlayerInfo self = mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(mc.player.getUUID());
 		return mc.isLocalServer() || self == null ? 0 : self.getLatency();
+	}
+
+	private static final java.time.format.DateTimeFormatter CLOCK = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss");
+	private static long second;
+	private static String clock = "";
+
+	/** Written out once a second, not once a frame. */
+	private static String clock() {
+		long now = System.currentTimeMillis() / 1000;
+		if (now != second) clock = java.time.LocalTime.now().format(CLOCK);
+		second = now;
+		return clock;
+	}
+
+	/** One digit after the point. */
+	private static String tenth(float v) {
+		int t = Math.round(v * 10);
+		return t / 10 + "." + t % 10;
+	}
+
+	private static String two(int n) {
+		return n < 10 ? "0" + n : Integer.toString(n);
 	}
 
 	private static float mid(float center, Type type) {
@@ -117,7 +137,7 @@ public final class HudModules {
 			d.text(Type.STRONG, Halcyon.NAME, x + 20, mid(y + 10, Type.STRONG), 0xFF0C0C0D);
 			float cx = x + logo + 13;
 			if (you.on) {
-				d.disc(cx + 3.5F, y + 7.6F, 2.1F, 0xFFE8E8EC);
+				d.circle(cx + 3.5F, y + 7.6F, 2.1F, 0xFFE8E8EC);
 				d.rect(cx, y + 10.6F, 7, 4, 2, 0xFFE8E8EC);
 				d.text(Type.BODY, who, cx + 11, mid(y + 10, Type.BODY), 0xFFFFFFFF);
 				cx += name;
@@ -221,11 +241,11 @@ public final class HudModules {
 					d.rect(x, y + 3.4F, w, 2.2F, 0, 0xFF1F4C9A);
 					d.rect(x + 3.6F, y, 2.2F, h, 0, 0xFF1F4C9A);
 				}
-				case "jp" -> d.disc(x + w / 2, y + h / 2, 2.5F, 0xFFD0203A);
-				case "sg" -> d.disc(x + 3.2F, y + 2.4F, 1.3F, 0xFFF6F6F8);
+				case "jp" -> d.circle(x + w / 2, y + h / 2, 2.5F, 0xFFD0203A);
+				case "sg" -> d.circle(x + 3.2F, y + 2.4F, 1.3F, 0xFFF6F6F8);
 				case "br" -> {
-					d.disc(x + w / 2, y + h / 2, 3.4F, 0xFFFFD61E);
-					d.disc(x + w / 2, y + h / 2, 2, 0xFF1F3F94);
+					d.circle(x + w / 2, y + h / 2, 3.4F, 0xFFFFD61E);
+					d.circle(x + w / 2, y + h / 2, 2, 0xFF1F3F94);
 				}
 				case "gb" -> {
 					d.rect(x, y + 3, w, 3, 0, 0xFFF6F6F8);
@@ -234,12 +254,12 @@ public final class HudModules {
 					d.rect(x + 5.7F, y, 1.6F, h, 0, 0xFFD0203A);
 				}
 				case "eu" -> {
-					for (int i = 0; i < 8; i++) d.disc(x + w / 2 + (float) Math.sin(i * Math.PI / 4) * 2.8F, y + h / 2 + (float) Math.cos(i * Math.PI / 4) * 2.8F, 0.6F, 0xFFFFD83D);
+					for (int i = 0; i < 8; i++) d.circle(x + w / 2 + (float) Math.sin(i * Math.PI / 4) * 2.8F, y + h / 2 + (float) Math.cos(i * Math.PI / 4) * 2.8F, 0.6F, 0xFFFFD83D);
 				}
 				case "au" -> {
-					d.disc(x + 3.6F, y + 6, 1, 0xFFFFFFFF);
-					d.disc(x + 9.6F, y + 2.4F, 0.7F, 0xFFFFFFFF);
-					d.disc(x + 9.6F, y + 6.4F, 0.7F, 0xFFFFFFFF);
+					d.circle(x + 3.6F, y + 6, 1, 0xFFFFFFFF);
+					d.circle(x + 9.6F, y + 2.4F, 0.7F, 0xFFFFFFFF);
+					d.circle(x + 9.6F, y + 6.4F, 0.7F, 0xFFFFFFFF);
 				}
 				default -> {
 				}
@@ -251,6 +271,9 @@ public final class HudModules {
 	private abstract static class Table extends HudElement {
 		private final String title, icon;
 		private final java.util.LinkedHashMap<String, String[]> rows = new java.util.LinkedHashMap<>();
+		private final java.util.Map<String, String[]> now = new java.util.LinkedHashMap<>();
+		private final dev.halcyon.gui.Anim lines = new dev.halcyon.gui.Anim();
+		private long filled;
 
 		Table(String name, String about, String title, String icon, double x, double y) {
 			super(name, about, true, x, y);
@@ -268,12 +291,18 @@ public final class HudModules {
 
 		@Override
 		public void draw(Draw d, float x, float y, boolean preview) {
-			java.util.Map<String, String[]> now = new java.util.LinkedHashMap<>();
-			fill(now, preview);
-			rows.putAll(now);
+			// What it lists changes with the game's ticks, so asking more often than that is wasted.
+			long time = System.nanoTime();
+			if (preview || time - filled > 25_000_000L) {
+				filled = time;
+				now.clear();
+				fill(now, preview);
+				rows.putAll(now);
+			}
+			lines.frame();
 			float base = d.fade(), all = anim.to("all", now.isEmpty() && !preview ? 0 : 1, 14), h = 22, wide = 104;
 			for (var r : rows.entrySet()) {
-				h += 15 * anim.from("r" + r.getKey(), 0, now.containsKey(r.getKey()) ? 1 : 0, 15);
+				h += 15 * lines.from(r.getKey(), 0, now.containsKey(r.getKey()) ? 1 : 0, 15);
 				wide = Math.max(wide, Type.STRONG.width(r.getValue()[0]) + Type.SMALL.width(r.getValue()[1]) + 40);
 			}
 			width = anim.to("w", wide, 14);
@@ -287,9 +316,9 @@ public final class HudModules {
 			float cy = y + 21;
 			for (var it = rows.entrySet().iterator(); it.hasNext();) {
 				var r = it.next();
-				float k = anim.from("r" + r.getKey(), 0, now.containsKey(r.getKey()) ? 1 : 0, 0);
+				float k = lines.now(r.getKey());
 				if (k < 0.02F && !now.containsKey(r.getKey())) {
-					anim.forget("r" + r.getKey());
+					lines.forget(r.getKey());
 					it.remove();
 					continue;
 				}
@@ -327,7 +356,7 @@ public final class HudModules {
 		void fill(java.util.Map<String, String[]> into, boolean preview) {
 			for (var e : mc.player.getActiveEffects()) {
 				int s = e.getDuration() / 20;
-				String time = e.isInfiniteDuration() ? "∞" : String.format("%02d:%02d", s / 60, s % 60);
+				String time = e.isInfiniteDuration() ? "∞" : two(s / 60) + ":" + two(s % 60);
 				into.put(e.getEffect().getRegisteredName(), new String[] {e.getEffect().value().getDisplayName().getString() + (e.getAmplifier() > 0 ? " " + (e.getAmplifier() + 1) : ""), time});
 			}
 			if (into.isEmpty() && preview) into.put("x", new String[] {"Strength 2", "01:09"});
@@ -359,8 +388,15 @@ public final class HudModules {
 
 		Active() {
 			super("Array List", "Everything that is switched on, in a moving gradient", true, 1, 0);
-			anim.always = true;
 		}
+
+		/** One line, measured once a frame. */
+		private record Row(Module module, String status, float span) {
+		}
+
+		private static final Comparator<Row> WIDEST = (a, b) -> Float.compare(b.span, a.span);
+		private final List<Row> shown = new ArrayList<>();
+		private final dev.halcyon.gui.Anim edges = new dev.halcyon.gui.Anim();
 
 		private Type type() {
 			return switch (size.index) {
@@ -372,48 +408,57 @@ public final class HudModules {
 
 		@Override
 		public void draw(Draw d, float x, float y, boolean preview) {
-			Type type = type();
-			List<Module> shown = new ArrayList<>();
+			Type type = type(), plain = plain();
+			shown.clear();
 			for (Module m : Modules.all()) {
 				if (m.category == Category.HUD || m == Modules.spar || !looks.on && (m.category == Category.VISUALS || m.category == Category.AMBIENCE || m.category == Category.SPEED || m.category == Category.COSMETICS)) continue;
-				if (m.enabled() && m.remembered() || anim.from(m.name, 0, 0, 11) > 0.01F || preview && shown.size() < 5) shown.add(m);
+				boolean on = m.enabled() && m.remembered();
+				// Twice as fast on the way out.
+				if (!on && anim.now(m.name) != 0) anim.from(m.name, 0, 0, 11);
+				if (!on && anim.now(m.name) <= 0.01F && !(preview && shown.size() < 5)) continue;
+				String status = m.status();
+				shown.add(new Row(m, status, type.width(m.name) + (status.isEmpty() ? 0 : plain.width(status) + 4)));
 			}
-			shown.sort(Comparator.comparingDouble(m -> -span(m, type)));
+			shown.sort(WIDEST);
 			boolean right = onRight();
 			int n = shown.size();
 			float row = type.cap() + 6.5F, pad = 6, edge = right ? x + width : x, top = y, widest = 60, base = d.fade();
 			float[] ends = new float[n + 1], wide = new float[n], show = new float[n];
 			ends[0] = y;
+			edges.frame();
+			float shared = 0;
 			for (int i = 0; i < n; i++) {
-				Module m = shown.get(i);
+				Row at = shown.get(i);
+				Module m = at.module;
 				float k = anim.from(m.name, 0, m.enabled() && m.remembered() || preview ? 1 : 0, 11), room = k * k * (3 - 2 * k);
 				show[i] = k;
 				// A row grows out of the edge while it opens, so the outline flows instead of jumping.
-				wide[i] = (span(m, type) + pad * 2) * (0.55F + 0.45F * room);
+				// Names of almost the same length share one edge: a step is a whole one or none, never a ridge.
+				if (i == 0 || shared - at.span > row * 0.7F) shared = at.span;
+				wide[i] = (edges.to(m.name, shared, 14) + pad * 2) * (0.55F + 0.45F * room);
 				ends[i + 1] = ends[i] + row * room;
 				widest = Math.max(widest, wide[i]);
 			}
 			float end = ends[n];
 			if (n > 0 && end - top > 1) {
-				boolean plain = Simple.on();
-				float r = plain ? 0 : Math.min(round.f(), (end - top) / 2);
+				float r = Math.min(round.f(), (end - top) / 2);
 				Draw.Side near = v -> corner(v, top, end, r), far = v -> outline(v, ends, wide, r) - corner(v, top, end, r);
 				if (back.on) {
 					boolean glass = Frost.here();
-					int black = plain ? 0xFF000000 : glass ? 0xFF08080A : 0xF80C0C0D;
-					if (right) d.silhouette(top, end, v -> edge - far.at(v), v -> edge - near.at(v), black, glass ? Frost.dark() : -1);
-					else d.silhouette(top, end, v -> edge + near.at(v), v -> edge + far.at(v), black, glass ? Frost.dark() : -1);
+					if (right) d.silhouette(top, end, v -> edge - far.at(v), v -> edge - near.at(v), glass ? 0xFF08080A : 0xF80C0C0D, glass ? Frost.dark() : -1);
+					else d.silhouette(top, end, v -> edge + near.at(v), v -> edge + far.at(v), glass ? 0xFF08080A : 0xF80C0C0D, glass ? Frost.dark() : -1);
 				}
 			}
 			for (int i = 0; i < n; i++) {
-				Module m = shown.get(i);
+				Row line = shown.get(i);
+				Module m = line.module;
 				float in = Math.max(0, show[i] * 1.6F - 0.6F), mid = (ends[i] + ends[i + 1]) / 2, at = (mid - top) / 130 * spread.f(), side = pad;
 				in = in * in * (3 - 2 * in);
-				float left = (right ? edge - side - span(m, type) : edge + side) + (1 - in) * 12 * (right ? 1 : -1);
+				float left = (right ? edge - side - line.span : edge + side) + (1 - in) * 12 * (right ? 1 : -1);
 				d.fade(base * in);
 				if (!back.on) d.text(type, m.name, left + 0.6F, mid(mid, type) + 0.8F, 0x80000000);
 				d.text(type, m.name, left, mid(mid, type), (u, v) -> tint.at(at + u * 0.20F * spread.f()));
-				if (!m.status().isEmpty()) d.text(plain(), m.status(), left + type.width(m.name) + 4, mid(mid, plain()), 0xFFFFFFFF);
+				if (!line.status.isEmpty()) d.text(plain, line.status, left + type.width(m.name) + 4, mid(mid, plain), 0xFFFFFFFF);
 			}
 			d.fade(base);
 			width = widest;
@@ -444,11 +489,7 @@ public final class HudModules {
 		}
 
 		private Type plain() {
-			return new Type[] {Type.BODY, Type.LIST_PLAIN, Type.LIST_LARGE}[size.index];
-		}
-
-		private float span(Module m, Type type) {
-			return type.width(m.name) + (m.status().isEmpty() ? 0 : plain().width(m.status()) + 4);
+			return size.index == 0 ? Type.BODY : size.index == 1 ? Type.LIST_PLAIN : Type.LIST_LARGE;
 		}
 
 	}
@@ -507,7 +548,7 @@ public final class HudModules {
 				}
 				ix += 14;
 			}
-			String hp = String.format(java.util.Locale.ROOT, "%.1f", health);
+			String hp = tenth(health);
 			float bw = width - 52 - Type.SMALL_STRONG.width("20.0");
 			d.rect(x + 40, y + 30.5F, bw, 3.5F, 1.75F, Palette.CONTROL);
 			if (trail > now + 0.004F) d.rect(x + 40, y + 30.5F, bw * trail, 3.5F, 1.75F, 0x80FFFFFF);
@@ -519,6 +560,7 @@ public final class HudModules {
 
 	static final class Supplies extends HudElement {
 		private static final Item[] ITEMS = {Items.TOTEM_OF_UNDYING, Items.ENDER_PEARL, Items.WIND_CHARGE, Items.GOLDEN_APPLE};
+		private final ItemStack[] stacks = new ItemStack[ITEMS.length];
 
 		Supplies() {
 			super("Supplies", "Totems, pearls, wind charges and apples", true, 0.79, 1);
@@ -543,13 +585,9 @@ public final class HudModules {
 				pose.pushMatrix();
 				pose.scale(d.scale);
 				pose.translate(cx, y + 4);
-				d.graphics().item(new ItemStack(ITEMS[i]), 0, 0);
+				if (stacks[i] == null) stacks[i] = new ItemStack(ITEMS[i]);
+				d.graphics().item(stacks[i], 0, 0);
 				pose.popMatrix();
-				cx += 38;
-			}
-			cx = x + 6;
-			for (int i = 0; i < ITEMS.length; i++) {
-				if (counts[i] == 0 && !preview) continue;
 				d.text(Type.STRONG, Integer.toString(counts[i]), cx + 18, y + 12 - Type.STRONG.cap() / 2, Palette.TEXT);
 				cx += 38;
 			}
@@ -633,11 +671,7 @@ public final class HudModules {
 			for (float[] a : arms) d.rect(a[0] - 0.75F, a[1] - 0.75F, a[2] + 1.5F, a[3] + 1.5F, 0.75F, 0x70000000);
 			for (float[] a : arms) d.rect(a[0], a[1], a[2], a[3], 0, c);
 			float ring = anim.to("ring", meter.on && charge < 1 ? 1 : 0, 20);
-			if (ring > 0.02F && Simple.on()) {
-				float w = (gap.f() + s) * 2, x = cx - w / 2, y = cy + gap.f() + s + 5;
-				d.rect(x - 0.5F, y - 0.5F, w + 1, 2.5F, 0, 0xFF000000);
-				d.rect(x, y, w * charge, 1.5F, 0, 0xFFFFFFFF);
-			} else if (ring > 0.02F) {
+			if (ring > 0.02F) {
 				float r = gap.f() + s + 6;
 				d.arc(cx, cy, r, 1.6F, 0, 1, (u, v) -> Theme.alpha(0x40FFFFFF, ring));
 				d.arc(cx, cy, r, 1.6F, 0, Math.max(0.01F, charge), (u, v) -> Theme.alpha(Theme.at(u), ring));

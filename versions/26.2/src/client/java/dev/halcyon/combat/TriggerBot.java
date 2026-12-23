@@ -28,8 +28,7 @@ public final class TriggerBot extends Module {
 	private final Setting.Choice crits = choice("Crits", "Smart waits for a crit only when it is close and useful", 0, "Smart", "Always", "Off");
 	private final Setting.Range maxWait = when(range("Longest wait", "Ticks a ready hit is held for a crit; 0 always hits at once", 2, 0, 12, 1, " ticks"), () -> crits.is("Smart"));
 	private final Setting.Range charge = range("Charge", "How full the attack meter must be", 95, 85, 100, 1, "%");
-	private final Setting.Range reaction = range("Reaction", "Time on target before the first hit", 0, 0, 300, 10, " ms");
-	private final Setting.Toggle early = toggle("Ignore early clicks", "Your own clicks in a fight would empty the attack meter before it is full", true);
+	private final Setting.Range reaction = reaction("Time on target before the first hit");
 	private final Setting.Toggle shields = toggle("Respect shields", "Hold hits a shield would eat, unless you hold an axe", true);
 	private final Setting.Toggle weapons = toggle("Weapons only", "Do nothing with other items in hand", true);
 	private final Setting.Toggle players = toggle("Players", "", true);
@@ -90,7 +89,6 @@ public final class TriggerBot extends Module {
 		if (aimed == null) {
 			// Slipping off for a moment does not restart the reaction timer for the same opponent.
 			if (System.currentTimeMillis() - lastSeen > 400) target = null;
-			else if (!weapons.on || Targets.isWeapon(self.getMainHandItem())) spare(self);
 			return;
 		}
 		lastSeen = System.currentTimeMillis();
@@ -101,10 +99,9 @@ public final class TriggerBot extends Module {
 
 		ItemStack held = self.getMainHandItem();
 		// Spear Aim stabs along its own line, and carts need the hands free.
-		if (Modules.spear.target() != null || Modules.crossbowCart.running() || Modules.instantCart.running() || Modules.trap.running()) return;
+		if (Modules.spear.target() != null || Modules.crossbowCart.running() || Modules.instantCart.running()) return;
 		if (weapons.on && !Targets.isWeapon(held)) return;
-		spare(self);
-		if (lastSeen - acquired < Legit.atLeast(reaction.get(), 150)) return;
+		if (lastSeen - acquired < Legit.atLeast(reaction.roll(acquired), 150)) return;
 		if (shields.on && !Modules.breaker.applies(self, aimed) && !held.is(ItemTags.AXES) && Targets.blocksFrom(aimed, self)) {
 			state = "shield";
 			return;
@@ -114,28 +111,10 @@ public final class TriggerBot extends Module {
 			mc.hitResult = seen;
 			((ClickBridge) mc).halcyon$attack();
 			state = "hit";
-			struck = aimed;
-			struckAt = self.tickCount;
-			// A click of yours in the same tick would only follow with an empty meter.
-			spare(self);
 		}
 	}
 
 	private long lastSeen;
-	private LivingEntity struck;
-	private int struckAt;
-
-	/** Drops clicks of yours that would land with a meter that is not full yet, and start it from zero. */
-	private void spare(LocalPlayer self) {
-		if (!early.on || self.getAttackStrengthScale(0.5F) >= charge.get() / 100.0) return;
-		while (mc.options.keyAttack.consumeClick()) {
-		}
-	}
-
-	/** Whether they still flash from a hit of ours. Fire or somebody else's hit is no reason to stand and wait. */
-	private boolean ours(LocalPlayer self, LivingEntity aimed) {
-		return aimed == struck && self.tickCount >= struckAt && self.tickCount - struckAt < 10;
-	}
 
 	private boolean decide(LocalPlayer self, LivingEntity aimed, ItemStack held) {
 		boolean airborne = !self.onGround() && !self.onClimbable() && !self.isInWater() && !self.isPassenger();
@@ -152,7 +131,7 @@ public final class TriggerBot extends Module {
 		// Hits inside the hurt window only deal the difference, so wait it out.
 		// The flash you see is as old as your ping, and your hit takes as long to arrive.
 		int window = 1 + late();
-		boolean fresh = aimed.hurtTime <= window || !ours(self, aimed), ready = meter >= charge.get() / 100.0 && fresh;
+		boolean ready = meter >= charge.get() / 100.0 && aimed.hurtTime <= window;
 
 		boolean stab = held.has(DataComponents.PIERCING_WEAPON);
 		if (crits.is("Off") || stab || !critPossible(self)) return ready;
@@ -160,7 +139,7 @@ public final class TriggerBot extends Module {
 		if (crits.is("Smart") && maxWait.i() == 0) return ready;
 
 		if (airborne && self.fallDistance > 0) {
-			boolean lastChance = ticksToLand(self) <= 1 && meter > 0.9F && fresh;
+			boolean lastChance = ticksToLand(self) <= 1 && meter > 0.9F && aimed.hurtTime <= window;
 			if (self.isSprinting()) {
 				// The server must see the sprint end a tick before the hit, or it will not be a crit.
 				if (ready || self.getAttackStrengthScale(1.5F) >= charge.get() / 100.0) {

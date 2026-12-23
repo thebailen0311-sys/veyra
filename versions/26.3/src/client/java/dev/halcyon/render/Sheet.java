@@ -3,65 +3,62 @@ package dev.halcyon.render;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
-import java.util.ArrayList;
-import java.util.List;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 
-/** All letters and icons share a few big pictures, so the whole interface goes to the graphics card in a handful of pieces. */
+/** One big picture that every letter and icon lives on, so a whole interface goes out in a single draw. */
 final class Sheet {
-	/** Where a picture ended up, with the texture coordinates of its corner. */
-	record Spot(TextureSetup setup, float u, float v, float one) {
+	/** A place on a sheet, in pixels. */
+	record Spot(Sheet sheet, int x, int y) {
 	}
 
-	private static final List<Sheet> ALL = new ArrayList<>();
-	private final int side;
-	private final NativeImage image;
-	private final DynamicTexture texture;
-	private final TextureSetup setup;
-	private int x, y, shelf;
-	private boolean fresh;
+	private static Sheet current;
 
-	private Sheet(int side) {
-		this.side = side;
-		image = new NativeImage(side, side, true);
-		texture = new DynamicTexture(() -> "Veyra letters and icons", image);
+	final int size;
+	private final DynamicTexture texture;
+	final TextureSetup setup;
+	private TextureSetup behind, both;
+	private int x, y, tall;
+
+	private Sheet(int size) {
+		this.size = size;
+		texture = new DynamicTexture(() -> "Halcyon sheet", new NativeImage(size, size, true));
 		setup = TextureSetup.singleTexture(texture.getTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
 	}
 
-	static Spot put(byte[] alpha, int w, int h) {
-		for (Sheet s : ALL) {
-			Spot at = s.place(alpha, w, h);
-			if (at != null) return at;
-		}
-		int side = 1024;
-		while (side <= Math.max(w, h)) side *= 2;
-		Sheet s = new Sheet(side);
-		ALL.add(s);
-		return s.place(alpha, w, h);
+	static Sheet current() {
+		return current == null ? current = new Sheet(Draw.unitPixels() > 2.5F ? 2048 : 1024) : current;
 	}
 
-	private Spot place(byte[] alpha, int w, int h) {
-		int left = x, top = y;
-		if (left + w > side) {
-			left = 0;
-			top = y + shelf + 1;
+	/** Together with the blurred world, for batches that hold frosted glass. */
+	TextureSetup with(TextureSetup frosted) {
+		if (frosted != behind) {
+			behind = frosted;
+			both = TextureSetup.doubleTexture(setup.texure0(), setup.sampler0(), frosted.texure0(), frosted.sampler0());
 		}
-		if (left + w > side || top + h > side) return null;
-		if (top != y) shelf = 0;
-		x = left + w + 1;
-		y = top;
-		shelf = Math.max(shelf, h);
-		for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) image.setPixel(left + i, top + j, (alpha[j * w + i] & 255) << 24 | 0xFFFFFF);
-		fresh = true;
-		return new Spot(setup, (float) left / side, (float) top / side, 1F / side);
+		return both;
 	}
 
-	/** Sends what was added since the last time. */
-	static void send() {
-		for (Sheet s : ALL) if (s.fresh) {
-			s.fresh = false;
-			s.texture.upload();
+	/** Puts a picture on the sheet, or on a fresh one when this is full. Rows as tall as their tallest picture. */
+	static Spot place(NativeImage image, int w, int h) {
+		Sheet s = current();
+		if (!s.fits(w, h)) {
+			current = s = new Sheet(Math.max(s.size, Integer.highestOneBit(Math.max(w, h)) * 2));
+			s.fits(w, h);
 		}
+		Spot spot = new Spot(s, s.x, s.y);
+		RenderSystem.getDevice().createCommandEncoder().writeToTexture(s.texture.getTexture(), image, 0, 0, spot.x, spot.y);
+		s.x += w + 1;
+		s.tall = Math.max(s.tall, h);
+		return spot;
+	}
+
+	private boolean fits(int w, int h) {
+		if (x + w > size) {
+			x = 0;
+			y += tall + 1;
+			tall = 0;
+		}
+		return w <= size && y + h <= size;
 	}
 }

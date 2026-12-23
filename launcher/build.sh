@@ -29,7 +29,7 @@ F=C:/Windows/Microsoft.NET/Framework64/v4.0.30319
 MSYS2_ARG_CONV_EXCL='*' $F/csc.exe /nologo /target:winexe /optimize+ /platform:anycpu /out:dist\\\\VeyraLauncher.new.exe \
  /win32icon:launcher\\\\veyra.ico \
  /r:$F/WPF/PresentationFramework.dll /r:$F/WPF/PresentationCore.dll /r:$F/WPF/WindowsBase.dll /r:$F/System.Xaml.dll /r:$F/System.Web.Extensions.dll /r:$F/Microsoft.VisualBasic.dll /r:$F/System.IO.Compression.dll /r:$F/System.IO.Compression.FileSystem.dll \
- $IDRES $RES $SND /res:launcher\\\\veyra.ico,veyra.ico /res:src\\\\client\\\\resources\\\\assets\\\\halcyon\\\\font\\\\inter-bold.ttf,inter-bold.ttf launcher\\\\Launcher.cs launcher\\\\Core.cs launcher\\\\Look.cs /res:launcher\\\\repo.txt,repo.txt
+ $IDRES $RES $SND /res:launcher\\\\sounds\\\\christmas.mp3,christmas.mp3 /res:launcher\\\\veyra.ico,veyra.ico /res:src\\\\client\\\\resources\\\\assets\\\\halcyon\\\\font\\\\inter-bold.ttf,inter-bold.ttf launcher\\\\Launcher.cs launcher\\\\Core.cs launcher\\\\Look.cs launcher\\\\Crystal.cs launcher\\\\Festive.cs launcher\\\\Gifts.cs /res:launcher\\\\repo.txt,repo.txt
 # An open launcher keeps its file busy, but Windows lets it be moved out of the way.
 [ -f dist/VeyraLauncher.exe ] && mkdir -p build/old && mv dist/VeyraLauncher.exe build/old/VeyraLauncher-$(date +%s).exe
 mv dist/VeyraLauncher.new.exe dist/VeyraLauncher.exe

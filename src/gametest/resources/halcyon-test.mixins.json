@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.halcyon.test.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["TimeMixin", "FrameMixin", "MouseAccessor"],
+  "injectors": { "defaultRequire": 1 }
+}

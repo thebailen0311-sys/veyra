@@ -80,7 +80,7 @@ public final class Config {
 			if (root.has("theme")) Theme.select(root.get("theme").getAsString());
 			if (root.has("stars")) for (var e : root.getAsJsonArray("stars")) dev.halcyon.gui.HalcyonScreen.starred().add(e.getAsString());
 			if (root.has("panels")) {
-				for (var e : root.getAsJsonObject("panels").entrySet()) if (e.getKey().matches("panel")) dev.halcyon.gui.HalcyonScreen.places().put(e.getKey(), GSON.fromJson(e.getValue(), float[].class));
+				for (var e : root.getAsJsonObject("panels").entrySet()) dev.halcyon.gui.HalcyonScreen.places().put(e.getKey(), GSON.fromJson(e.getValue(), float[].class));
 			}
 			JsonObject modules = root.has("modules") ? root.getAsJsonObject("modules") : new JsonObject();
 			// Its name until 1.5.0.

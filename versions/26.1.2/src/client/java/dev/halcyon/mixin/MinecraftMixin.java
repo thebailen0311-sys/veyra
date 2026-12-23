@@ -23,35 +23,14 @@ abstract class MinecraftMixin implements ClickBridge {
 		throw new AssertionError();
 	}
 
-	@org.spongepowered.asm.mixin.Unique
-	private net.minecraft.world.item.ItemStack halcyon$main = net.minecraft.world.item.ItemStack.EMPTY, halcyon$off = net.minecraft.world.item.ItemStack.EMPTY;
-
-	/** Water and lava you place yourself is remembered as yours. */
-	@Inject(method = "startUseItem", at = @At("HEAD"))
-	private void halcyon$beforeUse(CallbackInfo ci) {
-		var self = ((net.minecraft.client.Minecraft) (Object) this).player;
-		if (self == null) return;
-		halcyon$main = self.getMainHandItem().copy();
-		halcyon$off = self.getOffhandItem().copy();
-	}
-
-	@Inject(method = "startUseItem", at = @At("RETURN"))
-	private void halcyon$afterUse(CallbackInfo ci) {
-		dev.halcyon.combat.AutoDrain.placed(halcyon$main, halcyon$off);
-	}
-
 	/** Runs where vanilla reads the mouse buttons, so our clicks land in the same slot of the tick. */
 	@Inject(method = "handleKeybinds", at = @At("HEAD"))
 	private void halcyon$beforeKeybinds(CallbackInfo ci) {
 		Events.beforeInput();
 	}
 
-	@Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "startAttack", at = @At("HEAD"))
 	private void halcyon$beforeClick(CallbackInfoReturnable<Boolean> cir) {
-		if (!halcyon$ours && dev.halcyon.core.Modules.hitFix.hold()) {
-			cir.setReturnValue(false);
-			return;
-		}
 		HitSwap.beforeClick();
 	}
 
@@ -65,24 +44,19 @@ abstract class MinecraftMixin implements ClickBridge {
 		Events.afterTick();
 	}
 
-	@Shadow
-	protected int missTime;
-
 	@Override
 	public boolean halcyon$attack() {
-		// Vanilla swallows clicks for ten ticks when you hold the button after a miss; this is a click of its own.
-		missTime = 0;
 		dev.halcyon.combat.Combat.clicked();
-		halcyon$ours = true;
-		try {
-			return startAttack();
-		} finally {
-			halcyon$ours = false;
-		}
+		return startAttack();
 	}
 
-	@org.spongepowered.asm.mixin.Unique
-	private boolean halcyon$ours;
+	@Shadow
+	private int rightClickDelay;
+
+	@Override
+	public void halcyon$rest(int ticks) {
+		rightClickDelay = Math.max(rightClickDelay, ticks);
+	}
 
 	@Override
 	public void halcyon$use() {
