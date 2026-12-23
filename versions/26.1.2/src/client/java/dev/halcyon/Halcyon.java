@@ -23,6 +23,13 @@ public final class Halcyon implements ClientModInitializer {
 		dev.halcyon.cosmetic.Cosmetics.layers();
 		Config.load();
 		SparManager.register();
+		dev.halcyon.misc.Social.packets();
+		// A way in from the title and the pause menu.
+		net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> {
+			if (!dev.halcyon.misc.Social.on() || !dev.halcyon.misc.Social.possible() || !(screen instanceof net.minecraft.client.gui.screens.TitleScreen || screen instanceof net.minecraft.client.gui.screens.PauseScreen)) return;
+			int news = dev.halcyon.misc.Social.waiting();
+			net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen).add(net.minecraft.client.gui.components.Button.builder(net.minecraft.network.chat.Component.literal(news > 0 ? "Friends (" + news + ")" : "Friends"), b -> mc.setScreen(new dev.halcyon.gui.FriendsScreen())).bounds(w - 86, 6, 80, 20).build());
+		});
 		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> Config.save());
 		LOG.info("{} ready with {} modules", NAME, Modules.all().size());
 	}

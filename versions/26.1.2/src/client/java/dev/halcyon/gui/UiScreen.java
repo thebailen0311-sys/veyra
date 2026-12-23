@@ -21,8 +21,8 @@ import dev.halcyon.core.GLFW;
 
 /** What all our screens share: the tab bar, mouse handling, controls, and one look. */
 public abstract class UiScreen extends Screen {
-	private static final String[] TABS = {"Modules", "Keybinds", "ESP Preview", "HUD Editor"};
-	private static final String[] TAB_ICONS = {"combat", "keys", "visuals", "hud"};
+	private static final String[] TABS = {"Modules", "Keybinds", "ESP Preview", "HUD Editor", "Friends"};
+	private static final String[] TAB_ICONS = {"combat", "keys", "visuals", "hud", "friends"};
 
 	protected final Anim anim = new Anim();
 	protected float mx, my, shown;
@@ -164,6 +164,7 @@ public abstract class UiScreen extends Screen {
 					case 0 -> Menu.create();
 					case 1 -> new KeysScreen();
 					case 2 -> new PreviewScreen();
+					case 4 -> new FriendsScreen();
 					default -> new LayoutScreen();
 				});
 			}

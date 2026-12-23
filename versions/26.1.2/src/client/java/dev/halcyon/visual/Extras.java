@@ -130,7 +130,7 @@ public final class Extras {
 				if (self ? !own.on || !outside || p.isInvisible() : !clear.contains(p.getId()) || Esp.flat.hidesTag(p.getId())) continue;
 				Vec3 at = new Vec3(Mth.lerp(partial, p.xo, p.getX()), Mth.lerp(partial, p.yo, p.getY()) + p.getBbHeight() + 0.42, Mth.lerp(partial, p.zo, p.getZ()));
 				float[] s = Projection.toScreen(at);
-				if (s != null) tag(d, p, s[0] / d.scale, s[1] / d.scale, s[2], self || dev.halcyon.misc.Presence.uses(p.getUUID()));
+				if (s != null) tag(d, p, s[0] / d.scale, s[1] / d.scale, s[2], self || dev.halcyon.misc.Social.uses(p.getUUID()));
 			}
 		}
 

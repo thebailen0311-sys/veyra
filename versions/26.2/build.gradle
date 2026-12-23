@@ -36,6 +36,12 @@ dependencies {
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 }
 
+// The heart of the server plugin, so the tests can stand it behind a world.
+sourceSets.gametest.java {
+	srcDir '../../plugin/src'
+	exclude 'dev/veyra/server/VeyraFriends.java'
+}
+
 processClientResources {
 	inputs.property 'version', project.version
 	filesMatching('fabric.mod.json') { expand 'version': project.version }

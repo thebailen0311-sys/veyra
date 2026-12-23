@@ -26,6 +26,12 @@ fabricApi {
 	}
 }
 
+// The heart of the server plugin, so the tests can stand it behind a world.
+sourceSets.gametest.java {
+	srcDir 'plugin/src'
+	exclude 'dev/veyra/server/VeyraFriends.java'
+}
+
 repositories {
 	exclusiveContent {
 		forRepository { maven { url = 'https://api.modrinth.com/maven' } }

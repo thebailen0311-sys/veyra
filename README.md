@@ -28,7 +28,11 @@ You need Java 21 for 1.21.11 and Java 25 for 26.x. `SHA256SUMS.txt` in every rel
 
 All of this shows only on your own screen.
 
-Other Veyra players can see your icon and emotes if both use the same relay. `relay/relay.py` is that server; it is off until you enter an address, and it gets your player id, a hash of the server address and the emote.
+**Friends** (O, or the button on the title and pause screen): works on the home server, the address in `assets/halcyon/home.txt`. There, players with Veyra see each other's icon in the player list and over the head, and each other's emotes. This needs nothing on the server: the client hides a sign in the skin layer settings it sends anyway. Every other server gets the normal settings. "Emotes on Tide MC" in the Friends module switches it off. Whoever runs the server could read the sign too.
+
+Friend lists, messages and sounds players put in themselves need the plugin: `sh plugin/build.sh` makes `dist/VeyraFriends-1.0.0.jar`; put it into the `plugins` folder of a Paper 1.21 or newer server and restart. It keeps names, a hash of each player's key, friend lists, the last 60 messages per pair and shared emote sounds in its own folder. Friends show as online only while both are on that server.
+
+`relay/` is an optional other way that covers all servers (Cloudflare Workers): run `npx wrangler deploy` there and put its address, as `wss://...`, into `assets/halcyon/relay.txt` of every version before building; `config/veyra-relay.txt` overrides it. While you are online the relay knows your name, id, server and emote. `node relay/test.js` tests it.
 
 ## Build
 

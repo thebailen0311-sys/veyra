@@ -98,6 +98,11 @@ public final class Emotes {
 		return mc.player != null && dancer == mc.player.getId() || v == 0 ? v : wheel.others.f() / 100;
 	}
 
+	/** Your own sound for an emote, or null. */
+	public static java.nio.file.Path file(Emote e) {
+		return EmoteMusic.own(e);
+	}
+
 	public static int heard() {
 		return EmoteMusic.heard();
 	}

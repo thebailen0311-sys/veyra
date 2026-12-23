@@ -25,6 +25,7 @@ public final class Events {
 
 	public static void afterTick() {
 		Minecraft mc = Minecraft.getInstance();
+		dev.halcyon.misc.Social.tick();
 		if (mc.player == null || mc.level == null) {
 			VisualModules.reset();
 			return;
@@ -34,7 +35,6 @@ public final class Events {
 		VisualModules.tick();
 		HudModules.tick();
 		dev.halcyon.cosmetic.Emotes.tick();
-		dev.halcyon.misc.Presence.tick();
 		dev.halcyon.visual.Tones.tick();
 		dev.halcyon.visual.Extras.tick();
 		dev.halcyon.misc.Speed.tick();

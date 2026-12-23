@@ -123,7 +123,13 @@ static class Tex {
 
 /// Minecraft's boxes and items as three-dimensional shapes.
 static class Blocks {
+	static readonly Dictionary<string, Material> Skins = new Dictionary<string, Material>();
+
+	/// Made once and shared: every new one would hold its own copy of the picture on the graphics card.
 	public static Material Skin(string name, double glow = 0) {
+		Material had;
+		string key = name + " " + glow;
+		if (Skins.TryGetValue(key, out had)) return had;
 		var b = new ImageBrush(Tex.Big(name)) { ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 1, 1) };
 		RenderOptions.SetBitmapScalingMode(b, BitmapScalingMode.HighQuality);
 		b.Freeze();
@@ -135,7 +141,8 @@ static class Blocks {
 			light.Freeze();
 			all.Children.Add(new EmissiveMaterial(light));
 		}
-		return all;
+		all.Freeze();
+		return Skins[key] = all;
 	}
 
 	static void Face(MeshGeometry3D m, Point3D a, Point3D b, Point3D c, Point3D d, double u0, double v0, double u1, double v1) {

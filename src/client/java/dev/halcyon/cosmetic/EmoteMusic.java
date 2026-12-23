@@ -54,7 +54,7 @@ final class EmoteMusic extends AbstractTickableSoundInstance {
 	}
 
 	/** A file of the user's with the name of the emote, or null. */
-	private static Path own(Emotes.Emote e) {
+	static Path own(Emotes.Emote e) {
 		for (String end : new String[] {".ogg", ".wav"}) {
 			Path p = folder().resolve(e.file() + end);
 			if (Files.isRegularFile(p)) return p;
@@ -63,7 +63,15 @@ final class EmoteMusic extends AbstractTickableSoundInstance {
 	}
 
 	static void start(int dancer, Emotes.Playing playing) {
-		if (Emotes.volume(dancer) > 0) Minecraft.getInstance().getSoundManager().play(last = new EmoteMusic(dancer, playing, own(playing.emote())));
+		if (Emotes.volume(dancer) > 0) Minecraft.getInstance().getSoundManager().play(last = new EmoteMusic(dancer, playing, file(dancer, playing.emote())));
+	}
+
+	/** Your own file for yourself; for others the one they dance to, if it is here. */
+	private static Path file(int dancer, Emotes.Emote e) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null || dancer == mc.player.getId()) return own(e);
+		Entity who = mc.level.getEntity(dancer);
+		return who == null ? null : dev.halcyon.misc.Social.sound(who.getUUID(), e.ordinal());
 	}
 
 	private void follow() {
@@ -81,6 +89,12 @@ final class EmoteMusic extends AbstractTickableSoundInstance {
 	@Override
 	public void tick() {
 		follow();
+		if (own == null && Emotes.of(dancer) == playing && file(dancer, playing.emote()) != null) {
+			// Their sound has just arrived.
+			stop();
+			start(dancer, playing);
+			return;
+		}
 		float want = Emotes.of(dancer) == playing ? Emotes.volume(dancer) : 0;
 		if (want > 0) {
 			volume = want;
