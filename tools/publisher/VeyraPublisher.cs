@@ -291,6 +291,130 @@ static class Changelog
     }
 }
 
+/// Builds the release files and puts them on GitHub as a release.
+static class Dist
+{
+    public static string ShPath()
+    {
+        string[] tries = { @"C:\Program Files\Git\bin\sh.exe", @"C:\Program Files\Git\usr\bin\sh.exe" };
+        foreach (string t in tries) if (File.Exists(t)) return t;
+        return "sh";
+    }
+
+    public static void PatchVersion(string pub, string ver)
+    {
+        string core = Path.Combine(pub, @"launcher\Core.cs");
+        string t = File.ReadAllText(core);
+        t = Regex.Replace(t, "(public const string Version = \")[^\"]+(\")", "$1" + ver + "$2");
+        File.WriteAllText(core, t, new UTF8Encoding(false));
+        string sh = Path.Combine(pub, @"launcher\build.sh");
+        t = File.ReadAllText(sh);
+        t = Regex.Replace(t, "(?m)^V=[0-9.]+", "V=" + ver);
+        File.WriteAllText(sh, t, new UTF8Encoding(false));
+    }
+
+    public static string GithubToken()
+    {
+        var r = Shell.Run("git.exe", "credential fill", null, 15000, "protocol=https\nhost=github.com\n\n");
+        foreach (string raw in r.Out.Split('\n'))
+        {
+            string l = raw.Trim();
+            if (l.StartsWith("password=")) return l.Substring(9);
+        }
+        return "";
+    }
+
+    static string Call(string url, string method, string token, string contentType, byte[] body, out int code)
+    {
+        code = 0;
+        try
+        {
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.Method = method;
+            req.UserAgent = "veyra-publisher";
+            req.Accept = "application/vnd.github+json";
+            req.Headers["X-GitHub-Api-Version"] = "2022-11-28";
+            if (token != "") req.Headers["Authorization"] = "Bearer " + token;
+            req.Timeout = 60000;
+            req.ReadWriteTimeout = 300000;
+            if (contentType != null) req.ContentType = contentType;
+            if (body != null) { req.ContentLength = body.Length; using (Stream s = req.GetRequestStream()) s.Write(body, 0, body.Length); }
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            using (var sr = new StreamReader(resp.GetResponseStream()))
+            {
+                code = (int)resp.StatusCode;
+                return sr.ReadToEnd();
+            }
+        }
+        catch (WebException ex)
+        {
+            string b = "";
+            try { if (ex.Response != null) { code = (int)((HttpWebResponse)ex.Response).StatusCode; using (var sr = new StreamReader(ex.Response.GetResponseStream())) b = sr.ReadToEnd(); } }
+            catch (Exception) { }
+            return b;
+        }
+        catch (Exception ex) { return ex.Message; }
+    }
+
+    /// Creates the GitHub release v<ver> and uploads the launcher, the four jars and SHA256SUMS.txt. Returns the launcher download link (or "").
+    public static string Publish(string pub, string ver, string sha, Summary sum, string token, out string log)
+    {
+        string repo = "thebailen0311-sys/veyra";
+        string dist = Path.Combine(pub, "dist");
+        string exe = Path.Combine(dist, "VeyraLauncher.exe");
+        if (!File.Exists(exe)) { log = "No VeyraLauncher.exe in the build output. Release skipped."; return ""; }
+        var payload = new Dictionary<string, object>();
+        payload["tag_name"] = "v" + ver;
+        payload["target_commitish"] = "main";
+        payload["name"] = "Veyra " + ver;
+        payload["body"] = sum.Text + "\n\n" + string.Join("\n", sum.Changes.Select(c => "- " + c).ToArray());
+        payload["draft"] = false;
+        payload["prerelease"] = false;
+        string json = new JavaScriptSerializer().Serialize(payload);
+        int code;
+        string resp = Call("https://api.github.com/repos/" + repo + "/releases", "POST", token, "application/json", Encoding.UTF8.GetBytes(json), out code);
+        if (code < 200 || code > 299) { log = "GitHub refused the release (" + code + "): " + Clip(resp, 180); return ""; }
+        var d = new JavaScriptSerializer().DeserializeObject(resp) as Dictionary<string, object>;
+        long id = 0;
+        object idv;
+        if (d != null && d.TryGetValue("id", out idv) && idv != null) long.TryParse(idv.ToString(), out id);
+        if (id == 0) { log = "GitHub did not return a release id."; return ""; }
+
+        string launcherUrl = "";
+        var files = new List<string>();
+        files.Add(exe);
+        files.Add(Path.Combine(dist, "veyra-" + ver + "-mc1.21.11.jar"));
+        files.Add(Path.Combine(dist, "veyra-" + ver + "-mc26.1.2.jar"));
+        files.Add(Path.Combine(dist, "veyra-" + ver + "-mc26.2.jar"));
+        files.Add(Path.Combine(dist, "veyra-" + ver + "-mc26.3.jar"));
+        files.Add(Path.Combine(dist, "SHA256SUMS.txt"));
+        int sent = 0;
+        foreach (string f in files)
+        {
+            if (!File.Exists(f)) { log = "Missing release file: " + Path.GetFileName(f); continue; }
+            string name = Path.GetFileName(f);
+            byte[] data = File.ReadAllBytes(f);
+            string up = Call("https://uploads.github.com/repos/" + repo + "/releases/" + id + "/assets?name=" + Uri.EscapeDataString(name), "POST", token, "application/octet-stream", data, out code);
+            if (code < 200 || code > 299) { log = "Upload failed for " + name + " (" + code + ")."; return launcherUrl; }
+            sent++;
+            if (name == "VeyraLauncher.exe")
+            {
+                var a = new JavaScriptSerializer().DeserializeObject(up) as Dictionary<string, object>;
+                launcherUrl = Settings.Str(a, "browser_download_url", "");
+            }
+        }
+        log = "Release v" + ver + " is live on GitHub with " + sent + " files.";
+        return launcherUrl;
+    }
+
+    static string Clip(string s, int max)
+    {
+        if (s == null) return "";
+        s = s.Replace("\r", " ").Replace("\n", " ").Trim();
+        return s.Length <= max ? s : s.Substring(0, max);
+    }
+}
+
 static class Program
 {
     public static string ProjectRoot()
@@ -741,7 +865,38 @@ class MainForm : Form
             string sha = Shell.Git(pub, "rev-parse --short HEAD", 10000).Out.Trim();
             string commitUrl = cfg.RepoUrl + "/commit/" + sha;
 
-            string newJson = Changelog.Build(oldJson, ver, sum, DateTime.Now.ToString("yyyy-MM-dd"), commitUrl, cfg.DownloadUrl, Path.Combine(root, @"dist\SHA256SUMS.txt"));
+            string downloadUrl = "";
+            Log("Building the new jars and launcher for v" + ver + " (this takes a few minutes)...");
+            try
+            {
+                Dist.PatchVersion(pub, ver);
+                string idFile = Path.Combine(root, @"launcher\clientid.txt"), idPub = Path.Combine(pub, @"launcher\clientid.txt");
+                if (File.Exists(idFile)) File.Copy(idFile, idPub, true);
+                var br = Shell.Run(Dist.ShPath(), "launcher/build.sh", pub, 1200000, null);
+                try { if (File.Exists(idPub)) File.Delete(idPub); } catch (Exception) { }
+                Shell.Git(pub, "checkout -- launcher/Core.cs launcher/build.sh", 20000);
+                if (br.Code != 0) Log("Build failed: " + Clean(br.Err + br.Out));
+                else
+                {
+                    Log("Build done. Uploading the release v" + ver + " to GitHub...");
+                    string token = Dist.GithubToken();
+                    if (token == "") Log("No GitHub sign-in found for the release. The release was skipped.");
+                    else
+                    {
+                        string rl;
+                        downloadUrl = Dist.Publish(pub, ver, sha, sum, token, out rl);
+                        Log(rl);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("Build or release error: " + ex.Message);
+                try { string ip = Path.Combine(pub, @"launcher\clientid.txt"); if (File.Exists(ip)) File.Delete(ip); } catch (Exception) { }
+                try { Shell.Git(pub, "checkout -- launcher/Core.cs launcher/build.sh", 20000); } catch (Exception) { }
+            }
+
+            string newJson = Changelog.Build(oldJson, ver, sum, DateTime.Now.ToString("yyyy-MM-dd"), commitUrl, downloadUrl != "" ? downloadUrl : cfg.DownloadUrl, Path.Combine(pub, @"dist\SHA256SUMS.txt"));
             File.WriteAllText(clPath, newJson, new UTF8Encoding(false));
             Shell.Git(pub, "add -A", 30000);
             File.WriteAllText(msg2, "changelog: v" + ver + "\r\n", Encoding.UTF8);
