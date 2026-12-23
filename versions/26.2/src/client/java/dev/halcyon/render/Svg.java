@@ -1,8 +1,6 @@
 package dev.halcyon.render;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
 import dev.halcyon.Halcyon;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -15,14 +13,16 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 
 /** The icons are real SVG files (assets/halcyon/icons), drawn at the exact pixel size they are shown at. */
 public final class Svg {
 	private static final Pattern PATH = Pattern.compile("<path([^>]*)/>"), TOKEN = Pattern.compile("[MLHVCZ]|-?\\d*\\.?\\d+");
-	private static final Map<String, TextureSetup> CACHE = new HashMap<>();
+	/** By name and pixel size, so that nothing has to be put together to look one up. */
+	private static final Map<String, Map<Integer, Icon>> CACHE = new HashMap<>();
+
+	private record Icon(Sheet sheet, float u0, float v0, float u1, float v1) {
+	}
+
 
 	private static final Map<String, String> NAMES = new HashMap<>();
 
@@ -32,18 +32,20 @@ public final class Svg {
 	/** Draws with the top left corner at x, y. Paint runs from 0 to 1 across the icon. */
 	public static void draw(Draw d, String name, float x, float y, float size, Draw.Paint paint) {
 		int px = Math.max(6, Math.round(size * d.pixels()));
-		TextureSetup setup = CACHE.computeIfAbsent(name + "@" + px, k -> bake(name, px));
-		float unit = 1 / d.pixels(), x0 = Math.round(x * d.pixels()) * unit, y0 = Math.round(y * d.pixels()) * unit, x1 = x0 + px * unit, y1 = y0 + px * unit;
-		Draw.Mesh m = new Draw.Mesh(4);
-		m.vertex(x0, y0, 0, 0, paint.at(0, 0));
-		m.vertex(x0, y1, 0, 1, paint.at(0, 1));
-		m.vertex(x1, y1, 1, 1, paint.at(1, 1));
-		m.vertex(x1, y0, 1, 0, paint.at(1, 0));
-		d.submit(m, RenderPipelines.GUI_TEXTURED, setup);
+		put(d, name, x, y, px, paint.at(0, 0), paint.at(0, 1), paint.at(1, 1), paint.at(1, 0));
 	}
 
 	public static void draw(Draw d, String name, float x, float y, float size, int color) {
-		draw(d, name, x, y, size, (u, v) -> color);
+		put(d, name, x, y, Math.max(6, Math.round(size * d.pixels())), color, color, color, color);
+	}
+
+	private static void put(Draw d, String name, float x, float y, int px, int c00, int c01, int c11, int c10) {
+		if (d.fade() <= 0.003F) return;
+		Map<Integer, Icon> sizes = CACHE.computeIfAbsent(name, k -> new HashMap<>());
+		Icon icon = sizes.get(px);
+		if (icon == null) sizes.put(px, icon = bake(name, px));
+		float unit = 1 / d.pixels(), x0 = Math.round(x * d.pixels()) * unit, y0 = Math.round(y * d.pixels()) * unit, x1 = x0 + px * unit, y1 = y0 + px * unit;
+		if (d.open(x0, y0, x1, y1, icon.sheet, false, 4)) d.ink(x0, y0, x1, y1, icon.u0, icon.v0, icon.u1, icon.v1, c00, c01, c11, c10);
 	}
 
 	/** The icon of a module, or the one given when it has none. */
@@ -54,7 +56,7 @@ public final class Svg {
 		}).isEmpty() ? other : NAMES.get(module);
 	}
 
-	private static TextureSetup bake(String name, int px) {
+	private static Icon bake(String name, int px) {
 		BufferedImage image = new BufferedImage(px * 4, px * 4, BufferedImage.TYPE_INT_ARGB);
 		try (var in = Svg.class.getResourceAsStream("/assets/halcyon/icons/" + name + ".svg")) {
 			String text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
@@ -80,11 +82,13 @@ public final class Svg {
 		} catch (Exception e) {
 			Halcyon.LOG.warn("Icon {} did not load", name, e);
 		}
-		return upload(image, px, px, name);
+		Sheet.Spot at = upload(image, px, px);
+		float all = at.sheet().size;
+		return new Icon(at.sheet(), at.x() / all, at.y() / all, (at.x() + px) / all, (at.y() + px) / all);
 	}
 
 	/** Averages four by four samples into each pixel, which gives finer edges than the rasteriser alone. */
-	static TextureSetup upload(BufferedImage big, int w, int h, String label) {
+	static Sheet.Spot upload(BufferedImage big, int w, int h) {
 		NativeImage out = new NativeImage(w, h, true);
 		for (int y = 0; y < h; y++) {
 			for (int x = 0; x < w; x++) {
@@ -93,8 +97,9 @@ public final class Svg {
 				out.setPixel(x, y, sum / 16 << 24 | 0xFFFFFF);
 			}
 		}
-		DynamicTexture texture = new DynamicTexture(() -> "Halcyon " + label, out);
-		return TextureSetup.singleTexture(texture.getTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+		Sheet.Spot at = Sheet.place(out, w, h);
+		out.close();
+		return at;
 	}
 
 	private static String value(String tag, String key) {

@@ -46,18 +46,31 @@ public abstract class Setting {
 		}
 	}
 
+	/** A number. A delay has a second dot: with it on, every use waits a random time between the two. */
 	public static final class Range extends Setting {
 		public final double min, max, step;
 		public final String unit;
-		private double value;
+		private double value, high;
+		/** What one unit was in older configs and presets, in milliseconds; 0 for everything that is no delay. */
+		public final int delay;
+		public boolean random;
+		/** What the mouse holds while it drags the second dot. */
+		public final Object upper = new Object();
 
 		Range(String name, String hint, double value, double min, double max, double step, String unit) {
+			this(name, hint, value, min, max, step, unit, 0);
+		}
+
+		Range(String name, String hint, double value, double min, double max, double step, String unit, int delay) {
 			super(name, hint);
+			this.delay = delay;
+			random = delay > 0;
 			this.min = min;
 			this.max = max;
 			this.step = step;
 			this.unit = unit;
 			set(value);
+			high = Math.min(max, this.value + 50);
 		}
 
 		public double get() {
@@ -68,32 +81,98 @@ public abstract class Setting {
 			return (float) value;
 		}
 
+		/** For a delay: how many ticks to wait this time. */
 		public int i() {
-			return (int) Math.round(value);
+			if (delay == 0) return (int) Math.round(value);
+			double ticks = roll() / 50;
+			return !spread() ? (int) Math.round(ticks) : (int) (ticks + java.util.concurrent.ThreadLocalRandom.current().nextDouble());
+		}
+
+		public double high() {
+			return high;
+		}
+
+		public boolean spread() {
+			return delay > 0 && random && high > value;
+		}
+
+		/** One wait in milliseconds. */
+		public double roll() {
+			return spread() ? java.util.concurrent.ThreadLocalRandom.current().nextDouble(value, high) : value;
+		}
+
+		private long token = Long.MIN_VALUE;
+		private double rolled;
+
+		/** The same wait for as long as it is asked about the same thing. */
+		public double roll(long about) {
+			if (about != token) {
+				token = about;
+				rolled = roll();
+			}
+			return rolled;
+		}
+
+		private double snap(double v) {
+			return Math.max(min, Math.min(max, min + Math.round((v - min) / step) * step));
+		}
+
+		/** Moves one dot; it cannot pass the other. */
+		public void dot(boolean second, double v) {
+			if (second) high = Math.max(value, snap(v));
+			else value = spreadable() ? Math.min(high, snap(v)) : snap(v);
+			if (high < value) high = value;
+		}
+
+		private boolean spreadable() {
+			return delay > 0 && random;
 		}
 
 		public void set(double v) {
-			double snapped = min + Math.round((v - min) / step) * step;
-			value = Math.max(min, Math.min(max, snapped));
+			double width = Math.max(0, high - value);
+			value = snap(v);
+			if (delay > 0) high = Math.min(max, value + width);
 		}
 
 		public double fraction() {
 			return (value - min) / (max - min);
 		}
 
+		public double fraction(boolean second) {
+			return ((second ? high : value) - min) / (max - min);
+		}
+
 		public String text() {
+			if (spread()) return i(value) + "–" + i(high) + unit;
 			String s = step >= 1 ? Integer.toString(i()) : String.format(java.util.Locale.ROOT, step >= 0.1 ? "%.1f" : "%.2f", value);
 			return unit.isEmpty() ? s : s.equals("1") && unit.equals(" ticks") ? "1 tick" : s + unit;
 		}
 
+		private static int i(double v) {
+			return (int) Math.round(v);
+		}
+
 		@Override
 		public JsonElement save() {
-			return new JsonPrimitive(value);
+			if (delay == 0) return new JsonPrimitive(value);
+			var o = new com.google.gson.JsonObject();
+			o.addProperty("from", value);
+			o.addProperty("to", high);
+			o.addProperty("random", random);
+			return o;
 		}
 
 		@Override
 		public void load(JsonElement json) {
-			set(json.getAsDouble());
+			if (delay > 0 && json.isJsonObject()) {
+				var o = json.getAsJsonObject();
+				value = snap(o.get("from").getAsDouble());
+				high = Math.max(value, snap(o.get("to").getAsDouble()));
+				random = o.get("random").getAsBoolean();
+				return;
+			}
+			// At first a delay was a plain number, mostly of ticks.
+			set(json.getAsDouble() * Math.max(1, delay));
 		}
 	}
 

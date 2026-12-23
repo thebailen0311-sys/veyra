@@ -26,15 +26,14 @@ public final class Modules {
 	public static HitSwap.AttributeSwap swap;
 	public static Movement.JumpReset jumpReset;
 	public static Movement.SprintReset sprintReset;
-	public static Movement.AutoTotem totem;
 	public static CartMacro crossbowCart, instantCart;
 	public static dev.halcyon.combat.MaceModules.AutoMace mace;
 	public static dev.halcyon.combat.MaceModules.LungeMacro lunge;
 	public static dev.halcyon.combat.CrystalModules.HitCrystal hitCrystal;
 	public static dev.halcyon.combat.CrystalModules.AutoCrystal autoCrystal;
-	public static dev.halcyon.combat.CrystalModules.AnchorMacro anchor;
+	public static dev.halcyon.combat.CrystalModules.AnchorMacro anchor, safeAnchor;
 	public static dev.halcyon.combat.CrystalModules.AutoHeal heal;
-	public static dev.halcyon.combat.CrystalModules.InventoryTotem inventoryTotem;
+	public static dev.halcyon.combat.TotemModule inventoryTotem, hoverTotem;
 	public static SparModule spar;
 	public static Pilot pilot;
 
@@ -73,12 +72,13 @@ public final class Modules {
 		instantCart = add(new CartMacro(false));
 		hitCrystal = add(new dev.halcyon.combat.CrystalModules.HitCrystal());
 		autoCrystal = add(new dev.halcyon.combat.CrystalModules.AutoCrystal());
-		anchor = add(new dev.halcyon.combat.CrystalModules.AnchorMacro());
-		totem = add(new Movement.AutoTotem());
-		inventoryTotem = add(new dev.halcyon.combat.CrystalModules.InventoryTotem());
+		anchor = add(new dev.halcyon.combat.CrystalModules.AnchorMacro(false));
+		safeAnchor = add(new dev.halcyon.combat.CrystalModules.AnchorMacro(true));
+		inventoryTotem = add(new dev.halcyon.combat.TotemModule(false));
+		hoverTotem = add(new dev.halcyon.combat.TotemModule(true));
 		heal = add(new dev.halcyon.combat.CrystalModules.AutoHeal());
 		VisualModules.register();
-		dev.halcyon.visual.Guide.register(trigger, aim, spear, rotations, pilot, rocket, breaker, swap, mace, lunge, crossbowCart, instantCart, hitCrystal, autoCrystal, anchor, heal);
+		dev.halcyon.visual.Guide.register(trigger, aim, spear, rotations, pilot, rocket, breaker, swap, mace, lunge, crossbowCart, instantCart, hitCrystal, autoCrystal, anchor, safeAnchor, heal);
 		dev.halcyon.visual.Extras.register();
 		dev.halcyon.visual.Esp.register();
 		Ambience.register();

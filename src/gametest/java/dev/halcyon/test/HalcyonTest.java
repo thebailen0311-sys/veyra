@@ -75,6 +75,10 @@ public final class HalcyonTest implements FabricClientGameTest {
 				crystals(ctx, world);
 				return;
 			}
+			if (only.equals("trailer")) {
+				new Trailer(ctx, world).shoot();
+				return;
+			}
 			if (only.equals("film")) {
 				new Film(ctx, world).shoot();
 				return;
@@ -99,8 +103,9 @@ public final class HalcyonTest implements FabricClientGameTest {
 				else world.getServer().runOnServer(sv -> dev.halcyon.bot.Trainer.train(sv, kit, at[0], at[1], at[2], Double.parseDouble(minutes), java.nio.file.Path.of("C:/Users/Trace/Desktop/Halcyon/build/train/tactics-" + new String[] {"spear", "mace", "rocket"}[kit] + ".json"), HalcyonTest::say));
 				return;
 			}
+
 			if (only.equals("rocket")) {
-				String[][] cases = {{"read", "Region: EU Central #53", "EU Central"}, {"read", "You are on NA East 12", "NA East"}, {"read", "Kills: 20 as usual", null}, {"read", "Join us today", null}, {"address", "ec2-3-4.eu-central-1.compute.amazonaws.com", "EU Central"}, {"address", "vps-1.fra.example.net", "EU Central"}, {"address", "play.example.net", null}};
+				String[][] cases = {{"address", "eu-poland.pvp.land", "EU East"}, {"address", "oce-australia.pvp.land", "Oceania"}, {"address", "play.syd-au.pvphq.com", "Oceania"}, {"address", "oceanias.net", "Oceania"}, {"read", "ʀᴇɢɪᴏɴ ᴇᴜ", "Europe"}, {"read", "Server: AU 2", "Oceania"}, {"read", "Sydney #3", "Oceania"}, {"read", "NA | 120 online", "North America"}, {"read", "Region: EU Central #53", "EU Central"}, {"read", "You are on NA East 12", "NA East"}, {"read", "Kills: 20 as usual", null}, {"read", "Join us today", null}, {"address", "ec2-3-4.eu-central-1.compute.amazonaws.com", "EU Central"}, {"address", "vps-1.fra.example.net", "EU Central"}, {"address", "play.example.net", null}};
 				for (String[] c : cases) {
 					Object got = null;
 					try {
@@ -113,8 +118,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 					}
 					check(c[2] == null ? got == null : got != null && got.toString().contains("name=" + c[2]), "region of \"" + c[1] + "\": " + got);
 				}
-			}
-			if (only.equals("swaps")) {
+			}			if (only.equals("swaps")) {
 				swaps(ctx, world);
 				return;
 			}
@@ -373,10 +377,10 @@ public final class HalcyonTest implements FabricClientGameTest {
 			Modules.aim.setEnabled(true);
 			dev.halcyon.hud.Toasts.success("Crossbow Cart", "Cart set off");
 		});
-		for (String m : new String[] {"W-Tap / S-Tap", "Jump Reset", "Auto Totem", "Attribute Swap", "Spear Aim"}) module(m).setEnabled(true);
+		for (String m : new String[] {"W-Tap / S-Tap", "Jump Reset", "Hover Totem", "Attribute Swap", "Spear Aim"}) module(m).setEnabled(true);
 		ctx.waitTicks(16);
 		ctx.takeScreenshot("hud");
-		for (String m : new String[] {"W-Tap / S-Tap", "Jump Reset", "Auto Totem", "Attribute Swap", "Spear Aim"}) module(m).setEnabled(false);
+		for (String m : new String[] {"W-Tap / S-Tap", "Jump Reset", "Hover Totem", "Attribute Swap", "Spear Aim"}) module(m).setEnabled(false);
 		ctx.runOnClient(mc -> {
 			HalcyonScreen.open(Category.VISUALS, module("3D ESP"));
 			mc.setScreen(new HalcyonScreen());
@@ -581,6 +585,21 @@ public final class HalcyonTest implements FabricClientGameTest {
 	}
 
 	private void menu(ClientGameTestContext ctx) {
+		ctx.runOnClient(mc -> dev.halcyon.gui.Menu.layout(0));
+		ctx.getInput().pressKey(GLFW.GLFW_KEY_RIGHT_SHIFT);
+		ctx.waitForScreen(dev.halcyon.gui.PanelScreen.class);
+		ctx.waitTicks(20);
+		ctx.takeScreenshot("menu-panel");
+		ctx.getInput().pressKey(GLFW.GLFW_KEY_RIGHT_SHIFT);
+		ctx.waitForScreen(null);
+		ctx.runOnClient(mc -> dev.halcyon.gui.Menu.layout(1));
+		ctx.getInput().pressKey(GLFW.GLFW_KEY_RIGHT_SHIFT);
+		ctx.waitForScreen(dev.halcyon.gui.DropScreen.class);
+		ctx.waitTicks(20);
+		ctx.takeScreenshot("menu-dropdown");
+		ctx.getInput().pressKey(GLFW.GLFW_KEY_RIGHT_SHIFT);
+		ctx.waitForScreen(null);
+		ctx.runOnClient(mc -> dev.halcyon.gui.Menu.layout(2));
 		ctx.getInput().pressKey(GLFW.GLFW_KEY_RIGHT_SHIFT);
 		ctx.waitForScreen(HalcyonScreen.class);
 		ctx.runOnClient(mc -> HalcyonScreen.open(Category.COMBAT, null));
@@ -612,7 +631,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 	private void swaps(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		var server = world.getServer();
 		server.runCommand("gamerule spawn_mobs false");
-		String[] what = {"Shield Breaker", "Auto Totem", "Attribute Swap"};
+		String[] what = {"Shield Breaker", "Hover Totem", "Attribute Swap"};
 		breaker(ctx, world);
 		for (int k = 1; k < 3; k++) {
 			int kind = k;
@@ -1099,8 +1118,8 @@ public final class HalcyonTest implements FabricClientGameTest {
 	/** The bar at the top, the menu, then tapping and how quickly the trigger bot clicks. */
 	private void gui(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		world.getServer().runCommand("effect give @a strength 90 1 true");
-		module("Auto Totem").key = GLFW.GLFW_KEY_Z;
-		module("Auto Totem").setEnabled(true);
+		module("Hover Totem").key = GLFW.GLFW_KEY_Z;
+		module("Hover Totem").setEnabled(true);
 		ctx.waitTicks(20);
 		ctx.takeScreenshot("bar");
 		Category[] pages = {Category.COMBAT, Category.VISUALS, Category.SPAR};
@@ -1467,36 +1486,126 @@ public final class HalcyonTest implements FabricClientGameTest {
 			mc.player.getInventory().setSelectedSlot(2);
 			Modules.autoCrystal.setEnabled(true);
 		});
-		choose("Auto Crystal", "Works while", 1);
+		((Setting.Toggle) Modules.autoCrystal.setting("Always")).on = true;
 		ctx.waitTicks(40);
 		int used = ctx.computeOnClient(mc -> 64 - mc.player.getInventory().getItem(2).getCount());
-		ctx.runOnClient(mc -> Modules.autoCrystal.setEnabled(false));
-		choose("Auto Crystal", "Works while", 0);
+		((Setting.Toggle) Modules.autoCrystal.setting("Always")).on = false;
 		check(used > 5, "auto crystal placed " + used + " in 40 ticks");
-		for (int k = 0; k < 4; k++) {
-			boolean place = k % 2 == 0, safe = k < 2;
+		// The way you play it: right click really held down, nothing else.
+		clean.run();
+		server.runCommand("execute as @p at @s run fill ~-1 ~-1 ~1 ~1 ~-1 ~3 obsidian");
+		ctx.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(2));
+		ctx.waitTicks(4);
+		dev.halcyon.combat.Combat.doubles = 0;
+		ctx.getInput().holdMouse(1);
+		ctx.waitTicks(40);
+		int held = ctx.computeOnClient(mc -> 64 - mc.player.getInventory().getItem(2).getCount());
+		ctx.getInput().releaseMouse(1);
+		ctx.waitTicks(10);
+		int after = ctx.computeOnClient(mc -> 64 - mc.player.getInventory().getItem(2).getCount());
+		ctx.waitTicks(15);
+		int later = ctx.computeOnClient(mc -> 64 - mc.player.getInventory().getItem(2).getCount());
+		check(held > 8 && later == after, "auto crystal with right click held placed " + held + " in 40 ticks, " + (later - after) + " after letting go, double clicks " + dev.halcyon.combat.Combat.doubles);
+		choose("Auto Crystal", "Key", 1);
+		((Setting.Bind) Modules.autoCrystal.setting("Trigger key")).key = mouse;
+		int start = later;
+		key(ctx, mouse, true);
+		key(ctx, mouse, false);
+		ctx.waitTicks(40);
+		int pressedOn = ctx.computeOnClient(mc -> 64 - mc.player.getInventory().getItem(2).getCount()) - start;
+		key(ctx, mouse, true);
+		key(ctx, mouse, false);
+		ctx.waitTicks(5);
+		int stopped = ctx.computeOnClient(mc -> 64 - mc.player.getInventory().getItem(2).getCount());
+		ctx.waitTicks(15);
+		check(pressedOn > 4 && ctx.computeOnClient(mc -> 64 - mc.player.getInventory().getItem(2).getCount()) == stopped, "auto crystal with a press: " + pressedOn + ", then off");
+		choose("Auto Crystal", "Key", 0);
+		((Setting.Bind) Modules.autoCrystal.setting("Trigger key")).key = Modules.MOUSE + 1;
+		ctx.runOnClient(mc -> Modules.autoCrystal.setEnabled(false));
+		// Eating and throwing a pearl while Hit Crystal keeps running.
+		clean.run();
+		server.runCommand("item replace entity @a hotbar.6 with golden_apple 8");
+		server.runCommand("item replace entity @a hotbar.7 with ender_pearl 8");
+		choose("Hit Crystal", "Aim", 0);
+		choose("Hit Crystal", "Crystals", 2);
+		ctx.runOnClient(mc -> Modules.hitCrystal.setEnabled(true));
+		key(ctx, mouse, true);
+		ctx.waitTicks(12);
+		ctx.runOnClient(mc -> {
+			mc.player.getInventory().setSelectedSlot(6);
+			mc.player.setXRot(-30);
+		});
+		ctx.getInput().holdMouse(1);
+		ctx.waitTicks(40);
+		ctx.getInput().releaseMouse(1);
+		int apples = ctx.computeOnClient(mc -> mc.player.getInventory().getItem(6).getCount());
+		ctx.waitTicks(3);
+		ctx.runOnClient(mc -> {
+			mc.player.getInventory().setSelectedSlot(7);
+			mc.player.setXRot(-80);
+		});
+		ctx.waitTicks(3);
+		ctx.getInput().pressMouse(1);
+		ctx.waitTicks(4);
+		int pearls = ctx.computeOnClient(mc -> mc.player.getInventory().getItem(7).getCount());
+		ctx.runOnClient(mc -> mc.player.setXRot(34));
+		int spent = ctx.computeOnClient(mc -> mc.player.getInventory().getItem(2).getCount());
+		ctx.waitTicks(20);
+		int again = spent - ctx.computeOnClient(mc -> mc.player.getInventory().getItem(2).getCount());
+		key(ctx, mouse, false);
+		ctx.waitTicks(3);
+		ctx.runOnClient(mc -> Modules.hitCrystal.setEnabled(false));
+		check(apples == 7 && pearls == 7 && again > 0, "hit crystal lets you eat (" + apples + " apples left), pearl (" + pearls + " left) and goes on (" + again + " crystals)");
+		((Setting.Bind) Modules.safeAnchor.setting("Trigger key")).key = press;
+		((Setting.Bind) Modules.safeAnchor.setting("Place key")).key = mouse;
+		for (int k = 0; k < 6; k++) {
+			boolean place = k % 2 == 0, safe = k < 2, crouch = k > 3;
+			var macro = safe ? Modules.safeAnchor : Modules.anchor;
 			clean.run();
-			((Setting.Toggle) Modules.anchor.setting("Safe anchor")).on = safe;
+			if (safe) choose(macro.name, "Aim", k);
 			if (!place) server.runCommand("execute as @p at @s run setblock ~ ~ ~2 respawn_anchor");
 			server.runCommand("execute as @p at @s run tp @s ~ ~ ~ 0 " + (place ? 32 : 28));
 			ctx.waitTicks(6);
-			ctx.runOnClient(mc -> Modules.anchor.setEnabled(true));
+			if (crouch) ctx.getInput().holdKey(o -> o.keyShift);
+			ctx.waitTicks(crouch ? 5 : 0);
+			ctx.runOnClient(mc -> macro.setEnabled(true));
 			key(ctx, place ? mouse : press, true);
 			boolean stood = false, cover = false;
-			for (int i = 0; i < 50; i++) {
+			int took = -1;
+			for (int i = 0; i < 40; i++) {
 				ctx.waitTick();
-				stood |= count(ctx, net.minecraft.world.level.block.Blocks.RESPAWN_ANCHOR) > 0;
+				boolean there = count(ctx, net.minecraft.world.level.block.Blocks.RESPAWN_ANCHOR) > 0;
+				if (stood && !there && took < 0) took = i;
+				stood |= there;
 				cover |= count(ctx, net.minecraft.world.level.block.Blocks.GLOWSTONE) > 0;
 			}
 			boolean gone = count(ctx, net.minecraft.world.level.block.Blocks.RESPAWN_ANCHOR) == 0;
 			int slot = ctx.computeOnClient(mc -> mc.player.getInventory().getSelectedSlot());
-			ctx.runOnClient(mc -> Modules.anchor.setEnabled(false));
-			check(stood && gone && cover == safe && slot == 0, "anchor " + (place ? "place key" : "trigger key") + (safe ? ", safe" : "") + ": stood " + stood + ", exploded " + gone + ", cover " + cover + ", slot " + slot);
+			ctx.runOnClient(mc -> macro.setEnabled(false));
+			if (crouch) ctx.getInput().releaseKey(o -> o.keyShift);
+			key(ctx, place ? mouse : press, false);
+			check(stood && gone && cover == safe && slot == 0, macro.name + (place ? " place key" : " trigger key") + (crouch ? ", crouching" : "") + ": stood " + stood + ", exploded " + gone + " after " + took + " ticks, cover " + cover + ", slot " + slot);
 		}
+		// Looking away: it gives up when you told it to.
+		clean.run();
+		((Setting.Range) Modules.anchor.setting("Give up after")).set(500);
+		server.runCommand("execute as @p at @s run setblock ~ ~ ~2 respawn_anchor");
+		server.runCommand("execute as @p at @s run tp @s ~ ~ ~ 0 28");
+		ctx.waitTicks(6);
+		ctx.runOnClient(mc -> Modules.anchor.setEnabled(true));
+		key(ctx, press, true);
+		ctx.runOnClient(mc -> mc.player.setXRot(-60));
+		ctx.waitTicks(14);
+		ctx.runOnClient(mc -> mc.player.setXRot(28));
+		ctx.waitTicks(15);
+		check(count(ctx, net.minecraft.world.level.block.Blocks.RESPAWN_ANCHOR) == 1, "anchor macro gave up after 500 ms");
+		ctx.runOnClient(mc -> Modules.anchor.setEnabled(false));
+		((Setting.Range) Modules.anchor.setting("Give up after")).set(1500);
+		key(ctx, press, false);
 		clean.run();
 		server.runCommand("item replace entity @a hotbar.6 with splash_potion[potion_contents={potion:strong_healing}]");
 		server.runCommand("item replace entity @a hotbar.7 with splash_potion[potion_contents={potion:strong_healing}]");
-		server.runCommand("effect clear @a resistance");
+		server.runCommand("effect clear @a");
 		ctx.waitTicks(3);
 		server.runCommand("damage @p 14");
 		ctx.waitTicks(4);
@@ -1511,17 +1620,56 @@ public final class HalcyonTest implements FabricClientGameTest {
 		server.runCommand("item replace entity @a hotbar.5 with air");
 		server.runCommand("item replace entity @a inventory.4 with totem_of_undying");
 		server.runCommand("item replace entity @a inventory.9 with totem_of_undying");
-		choose("Inventory Totem", "Mode", 1);
 		ctx.waitTicks(4);
 		ctx.runOnClient(mc -> {
 			Modules.inventoryTotem.setEnabled(true);
 			mc.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player));
 		});
 		ctx.waitTicks(20);
-		boolean off = ctx.computeOnClient(mc -> mc.player.getOffhandItem().is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING) && mc.player.getInventory().getItem(8).is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING));
-		check(off, "inventory totem filled the off hand and slot 9");
+		check(ctx.computeOnClient(mc -> totem(mc, 40) && totem(mc, 8) && mc.screen != null), "inventory totem filled the off hand and slot 9");
+		ctx.runOnClient(mc -> mc.player.closeContainer());
+		for (int round = 0; round < 3; round++) {
+			boolean dynamic = round == 1, hover = round == 2;
+			var m = hover ? Modules.hoverTotem : Modules.inventoryTotem;
+			ctx.runOnClient(mc -> {
+				Modules.inventoryTotem.setEnabled(!hover);
+				Modules.hoverTotem.setEnabled(hover);
+				((Setting.Toggle) m.setting("Auto open inventory")).on = true;
+				((Setting.Toggle) m.setting("Auto close")).on = true;
+				if (dynamic) ((Setting.Toggle) m.setting("Dynamic delay (Beta)")).on = true;
+			});
+			server.runCommand("clear @a");
+			server.runCommand("effect clear @a");
+			server.runCommand("item replace entity @a weapon.offhand with totem_of_undying");
+			for (int i = 2; i < 6; i++) server.runCommand("item replace entity @a inventory." + i + " with totem_of_undying");
+			ctx.waitTicks(25);
+			server.runCommand("damage @p 60");
+			int opened = -1, off2 = -1, bar = -1, closed = -1;
+			for (int i = 0; i < 80 && closed < 0; i++) {
+				ctx.waitTick();
+				int at = i;
+				int[] now = ctx.computeOnClient(mc -> {
+					if (hover && mc.screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen) {
+						// A hand moving from one totem to the next.
+						int column = at < 12 ? 2 : 3;
+						double k = mc.getWindow().getScreenWidth() / (double) mc.getWindow().getGuiScaledWidth(), side = (mc.screen.width - 176) / 2.0, top = (mc.screen.height - 166) / 2.0;
+						((dev.halcyon.test.mixin.MouseAccessor) mc.mouseHandler).veyra$x((side + 8 + column * 18 + 8) * k);
+						((dev.halcyon.test.mixin.MouseAccessor) mc.mouseHandler).veyra$y((top + 84 + 8) * k);
+					}
+					return new int[] {mc.screen != null ? 1 : 0, totem(mc, 40) ? 1 : 0, totem(mc, 8) ? 1 : 0};
+				});
+				if (now[0] == 1 && opened < 0) opened = i;
+				if (opened >= 0 && now[1] == 1 && off2 < 0) off2 = i;
+				if (now[2] == 1 && bar < 0) bar = i;
+				if (opened >= 0 && now[0] == 0) closed = i;
+			}
+			check(opened >= 0 && off2 >= opened && bar > off2 && closed >= bar, m.name + (dynamic ? ", dynamic" : "") + " after a pop: open at tick " + opened + ", off hand " + off2 + ", hotbar " + bar + ", closed " + closed);
+			ctx.runOnClient(mc -> {
+				if (mc.screen != null) mc.player.closeContainer();
+			});
+		}
 		ctx.runOnClient(mc -> {
-			Modules.inventoryTotem.setEnabled(false);
+			Modules.hoverTotem.setEnabled(false);
 			mc.setScreen(null);
 		});
 		module("Hit Crystal").setEnabled(true);
@@ -1542,6 +1690,10 @@ public final class HalcyonTest implements FabricClientGameTest {
 		});
 		ctx.waitTicks(25);
 		ctx.takeScreenshot("menu-2");
+	}
+
+	private static boolean totem(Minecraft mc, int slot) {
+		return mc.player.getInventory().getItem(slot).is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING);
 	}
 
 	private static Entity zombie(Minecraft mc) {

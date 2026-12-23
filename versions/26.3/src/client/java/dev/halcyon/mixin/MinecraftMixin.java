@@ -50,6 +50,14 @@ abstract class MinecraftMixin implements ClickBridge {
 		return startAttack();
 	}
 
+	@Shadow
+	private int rightClickDelay;
+
+	@Override
+	public void halcyon$rest(int ticks) {
+		rightClickDelay = Math.max(rightClickDelay, ticks);
+	}
+
 	@Override
 	public void halcyon$use() {
 		dev.halcyon.combat.Combat.clicked();

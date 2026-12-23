@@ -76,7 +76,7 @@ public final class Cosmetics {
 	}
 
 	static final class Walk extends Module {
-		final Setting.Choice style = choice("Style", "", 0, "Zombie", "Ninja run", "Robot", "Cartoon", "Hover");
+		final Setting.Choice style = choice("Style", "", 0, "Zombie", "Ninja run", "Robot", "Cartoon", "Hover", "Natural");
 
 		Walk() {
 			super("Walk Style", "Zombie arms, ninja run, robot and more", Category.COSMETICS, false);
@@ -194,11 +194,11 @@ public final class Cosmetics {
 				pose.translate(0, -0.5F, 0);
 				pose.scale(k, k, k);
 				if (head.style.index == 2) {
-					put(pose, out, GOLD, light, Parts::crown);
-					put(pose, out, GEM, light, Parts::gems);
+					put(pose, out, GOLD, light, b -> b.keep("crown", Parts::crown));
+					put(pose, out, GEM, light, b -> b.keep("gems", Parts::gems));
 				} else {
 					boolean ram = head.style.index == 1;
-					put(pose, out, HORN, light, b -> Parts.horns(b, ram));
+					put(pose, out, HORN, light, b -> b.keep(ram ? "ram" : "horns", g -> Parts.horns(g, ram)));
 				}
 				pose.popPose();
 			}

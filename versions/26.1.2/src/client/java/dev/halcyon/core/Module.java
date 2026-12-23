@@ -88,6 +88,16 @@ public abstract class Module {
 		return add(new Setting.Range(name, hint, value, min, max, step, unit));
 	}
 
+	/** A wait in milliseconds with two dots; every use picks a time between them. */
+	protected Setting.Range delay(String name, String hint, double value, double min, double max) {
+		return add(new Setting.Range(name, hint, value, min, max, 10, " ms", 50));
+	}
+
+	/** A reaction time; it was in milliseconds from the start. */
+	protected Setting.Range reaction(String hint) {
+		return add(new Setting.Range("Reaction", hint, 0, 0, 300, 10, " ms", 1));
+	}
+
 	protected Setting.Choice choice(String name, String hint, int index, String... options) {
 		return add(new Setting.Choice(name, hint, index, options));
 	}
@@ -97,7 +107,11 @@ public abstract class Module {
 	}
 
 	protected Setting.Bind bind(String name, String hint) {
-		return add(new Setting.Bind(name, hint, -1));
+		return bind(name, hint, -1);
+	}
+
+	protected Setting.Bind bind(String name, String hint, int key) {
+		return add(new Setting.Bind(name, hint, key));
 	}
 
 	/** A key went down while the module is on. */
@@ -161,14 +175,14 @@ public abstract class Module {
 		if (preset == null) return;
 		if (setting == preset) {
 			if (preset.index < presetValues.length) {
-				for (int i = 0; i < presetTargets.length; i++) presetTargets[i].set(presetValues[preset.index][i]);
+				for (int i = 0; i < presetTargets.length; i++) presetTargets[i].set(presetValues[preset.index][i] * Math.max(1, presetTargets[i].delay));
 			}
 			return;
 		}
 		preset.index = presetValues.length;
 		for (int p = 0; p < presetValues.length; p++) {
 			boolean same = true;
-			for (int i = 0; i < presetTargets.length; i++) same &= Math.abs(presetTargets[i].get() - presetValues[p][i]) < 1.0E-6;
+			for (int i = 0; i < presetTargets.length; i++) same &= Math.abs(presetTargets[i].get() - presetValues[p][i] * Math.max(1, presetTargets[i].delay)) < 1.0E-6;
 			if (same) preset.index = p;
 		}
 	}

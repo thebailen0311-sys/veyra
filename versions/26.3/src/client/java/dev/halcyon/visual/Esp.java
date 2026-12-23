@@ -203,7 +203,20 @@ public final class Esp {
 			for (int i = 0; i < row.size(); i++) row.get(i).order.set(i + 1);
 		}
 
+		/** The parts that are on, by side and in order. */
+		private List<List<Part>> sides() {
+			List<List<Part>> all = new ArrayList<>(4);
+			for (int side = 0; side < 4; side++) {
+				List<Part> row = new ArrayList<>();
+				for (Part p : parts) if (p.on.on && p.side() == side) row.add(p);
+				row.sort(Comparator.comparingDouble(q -> q.order.get()));
+				all.add(row);
+			}
+			return all;
+		}
+
 		void render(Draw d, float partial) {
+			List<List<Part>> sides = sides();
 			for (LivingEntity e : seen(players.on, mobs.on, range.get())) {
 				AABB b = box(e, partial).inflate(0.08, 0.05, 0.08);
 				float[] r = Projection.around(b);
@@ -211,12 +224,16 @@ public final class Esp {
 				float k = 1 / d.scale;
 				if (r[2] * k < 0 || r[0] * k > d.width() || r[3] * k < 0 || r[1] * k > d.height()) continue;
 				if (skeleton.on && e instanceof Player && !e.isVisuallySwimming()) bones(d, e, partial);
-				draw(d, r[0] * k, r[1] * k, r[2] * k, r[3] * k, e, false);
+				draw(d, r[0] * k, r[1] * k, r[2] * k, r[3] * k, e, false, sides);
 			}
 		}
 
 		/** Used in the world and in the preview alike. */
 		public void draw(Draw d, float x0, float y0, float x1, float y1, LivingEntity e, boolean preview) {
+			draw(d, x0, y0, x1, y1, e, preview, sides());
+		}
+
+		private void draw(Draw d, float x0, float y0, float x1, float y1, LivingEntity e, boolean preview, List<List<Part>> sides) {
 			float w = x1 - x0, h = y1 - y0;
 			// Far away there is only room for the essentials.
 			float small = preview ? 1 : Mth.clamp(h / 46, 0, 1), before = d.fade();
@@ -239,8 +256,7 @@ public final class Esp {
 			float[] edge = {x0 - 3, x1 + 3, y0 - 3, y1 + 3};
 			float[] text = {y0, y0};
 			for (int side = 0; side < 4; side++) {
-				int here = side;
-				for (Part p : parts.stream().filter(q -> q.on.on && q.side() == here).sorted(Comparator.comparingDouble(q -> q.order.get())).toList()) {
+				for (Part p : sides.get(side)) {
 					if (!p.bar() && small < 0.35F && p != name) continue;
 					part(d, p, x0, y0, x1, y1, edge, text, e, preview);
 				}

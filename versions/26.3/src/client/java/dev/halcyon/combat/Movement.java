@@ -48,9 +48,9 @@ public final class Movement {
 	 */
 	public static final class SprintReset extends Module {
 		private final Setting.Choice mode = choice("Tap", "W-tap lets go of forward, S-tap steps back as well and keeps you out of reach", 0, "W-tap", "S-tap", "Both in turn");
-		private final Setting.Range release = when(range("W-tap length", "How long forward is let go", 2, 1, 6, 1, " ticks"), () -> !mode.is("S-tap"));
-		private final Setting.Range back = when(range("S-tap length", "How long you step back", 2, 1, 6, 1, " ticks"), () -> !mode.is("W-tap"));
-		private final Setting.Range delay = range("Delay", "Ticks after the hit", 0, 0, 4, 1, " ticks");
+		private final Setting.Range release = when(delay("W-tap length", "How long forward is let go", 100, 50, 300), () -> !mode.is("S-tap"));
+		private final Setting.Range back = when(delay("S-tap length", "How long you step back", 100, 50, 300), () -> !mode.is("W-tap"));
+		private final Setting.Range delay = delay("Delay", "Ticks after the hit", 0, 0, 200);
 		private final Setting.Range chance = range("Chance", "", 100, 10, 100, 5, "%");
 		private final Setting.Range near = range("Closer than", "S-taps only when they are this close", 6, 1, 6, 0.1, " m");
 		private final Setting.Toggle ground = toggle("Only on the ground", "Leaves jumps and crits alone", true);
@@ -111,53 +111,6 @@ public final class Movement {
 		private void hold() {
 			mc.options.keyUp.setDown(false);
 			if (pull) mc.options.keyDown.setDown(true);
-		}
-	}
-
-	/** After a pop, moves a totem from the hotbar to the off hand with the normal swap key. */
-	public static final class AutoTotem extends Module {
-		private final Setting.Range delay = range("Delay", "Reaction before it swaps", 3, 1, 12, 1, " ticks");
-		private int wait;
-		private int back = -1, hold;
-
-		public AutoTotem() {
-			super("Auto Totem", "Refills the off hand from your hotbar", Category.COMBAT, false);
-			bold();
-			presets(1, new String[] {"Relaxed", "Balanced", "Fast"}, new double[][] {{8}, {4}, {1}}, delay);
-		}
-
-		void tick(LocalPlayer self) {
-			if (back >= 0) {
-				// The totem is in your hand for a tick, then goes over, then your own item comes back.
-				if (hold > 0 && !self.getInventory().getItem(self.getInventory().getSelectedSlot()).is(Items.TOTEM_OF_UNDYING) && hold > 1) {
-					// Another slot was chosen before the swap: nothing goes over, and that slot stays.
-					hold = 0;
-					back = -1;
-					return;
-				}
-				if (hold > 0 && --hold == 1 && mc.gui.screen() == null) Keys.press(mc.options.keySwapOffhand);
-				if (hold > 0) return;
-				self.getInventory().setSelectedSlot(back);
-				back = -1;
-				return;
-			}
-			int slot = HitSwap.slot(s -> s.is(Items.TOTEM_OF_UNDYING));
-			if (!enabled() || slot < 0 || self.getOffhandItem().is(Items.TOTEM_OF_UNDYING) || self.isUsingItem() || mc.gui.screen() != null) {
-				wait = delay.i();
-				return;
-			}
-			if (--wait > 0) return;
-			// One swap at a time.
-			if (HitSwap.pending() || dev.halcyon.core.Modules.mace.pending()) {
-				wait = 1;
-				return;
-			}
-			wait = delay.i();
-			int now = self.getInventory().getSelectedSlot();
-			self.getInventory().setSelectedSlot(slot);
-			hold = 3;
-			back = now;
-			dev.halcyon.hud.Toasts.success(name, "Totem back in your off hand");
 		}
 	}
 }

@@ -58,6 +58,8 @@ final class Sculpt {
 				normal[r * w + c].normalize();
 			}
 		}
+		// Every point is moved into the world once, though up to four faces share it.
+		for (int i = 0; i < (rows + 1) * w; i++) place(grid[i], normal[i]);
 		for (int r = 0; r < rows; r++) {
 			float va = Mth.lerp((float) r / rows, v0, v1), vb = Mth.lerp((r + 1F) / rows, v0, v1);
 			for (int c = 0; c < columns; c++) {
@@ -71,8 +73,49 @@ final class Sculpt {
 	}
 
 	private void vertex(int i, float u, float v) {
-		Vector3f p = grid[i], q = normal[i];
-		out.addVertex(pose, p.x, -p.y, p.z).setColor(color).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, q.x, -q.y, q.z);
+		vertex(grid[i], normal[i], u, v);
+	}
+
+	private void vertex(Vector3f p, Vector3f q, float u, float v) {
+		if (kept == null) {
+			out.addVertex(p.x, p.y, p.z, color, u, v, OverlayTexture.NO_OVERLAY, light, q.x, q.y, q.z);
+			return;
+		}
+		if (kept.size + 9 > kept.data.length) kept.data = java.util.Arrays.copyOf(kept.data, kept.data.length * 2);
+		for (float f : new float[] {p.x, p.y, p.z, q.x, q.y, q.z, u, v, Float.intBitsToFloat(color)}) kept.data[kept.size++] = f;
+	}
+
+	private void place(Vector3f p, Vector3f q) {
+		p.y = -p.y;
+		q.y = -q.y;
+		if (kept != null) return;
+		pose.pose().transformPosition(p);
+		pose.transformNormal(q.x, q.y, q.z, q);
+	}
+
+	private static final class Kept {
+		float[] data = new float[4096];
+		int size;
+	}
+
+	private static final java.util.Map<String, Kept> SHAPES = new java.util.HashMap<>();
+	private Kept kept;
+
+	/** For what never changes its shape: worked out the first time, only moved after that. */
+	void keep(String name, java.util.function.Consumer<Sculpt> shape) {
+		Kept k = SHAPES.get(name);
+		if (k == null) {
+			Sculpt s = new Sculpt(pose, out, light);
+			s.kept = k = new Kept();
+			shape.accept(s);
+			SHAPES.put(name, k);
+		}
+		float[] d = k.data;
+		for (int i = 0; i < k.size; i += 9) {
+			pose.pose().transformPosition(a.set(d[i], d[i + 1], d[i + 2]));
+			pose.transformNormal(d[i + 3], d[i + 4], d[i + 5], b);
+			out.addVertex(a.x, a.y, a.z, Float.floatToRawIntBits(d[i + 8]), d[i + 6], d[i + 7], OverlayTexture.NO_OVERLAY, light, b.x, b.y, b.z);
+		}
 	}
 
 	interface Surface {
@@ -142,7 +185,8 @@ final class Sculpt {
 		if (n.dot(front) < 0) n.negate();
 		Vector3f[] all = {p, q, r, s};
 		for (int i = 0; i < 4; i++) {
-			out.addVertex(pose, all[i].x, -all[i].y, all[i].z).setColor(color).setUv(i == 1 || i == 2 ? 0.8F : 0.2F, i > 1 ? 0.8F : 0.2F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, n.x, -n.y, n.z);
+			place(a.set(all[i]), b.set(n));
+			vertex(a, b, i == 1 || i == 2 ? 0.8F : 0.2F, i > 1 ? 0.8F : 0.2F);
 		}
 	}
 }

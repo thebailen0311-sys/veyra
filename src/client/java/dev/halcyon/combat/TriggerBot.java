@@ -28,7 +28,7 @@ public final class TriggerBot extends Module {
 	private final Setting.Choice crits = choice("Crits", "Smart waits for a crit only when it is close and useful", 0, "Smart", "Always", "Off");
 	private final Setting.Range maxWait = when(range("Longest wait", "Ticks a ready hit is held for a crit; 0 always hits at once", 2, 0, 12, 1, " ticks"), () -> crits.is("Smart"));
 	private final Setting.Range charge = range("Charge", "How full the attack meter must be", 95, 85, 100, 1, "%");
-	private final Setting.Range reaction = range("Reaction", "Time on target before the first hit", 0, 0, 300, 10, " ms");
+	private final Setting.Range reaction = reaction("Time on target before the first hit");
 	private final Setting.Toggle shields = toggle("Respect shields", "Hold hits a shield would eat, unless you hold an axe", true);
 	private final Setting.Toggle weapons = toggle("Weapons only", "Do nothing with other items in hand", true);
 	private final Setting.Toggle players = toggle("Players", "", true);
@@ -101,7 +101,7 @@ public final class TriggerBot extends Module {
 		// Spear Aim stabs along its own line, and carts need the hands free.
 		if (Modules.spear.target() != null || Modules.crossbowCart.running() || Modules.instantCart.running()) return;
 		if (weapons.on && !Targets.isWeapon(held)) return;
-		if (lastSeen - acquired < Legit.atLeast(reaction.get(), 150)) return;
+		if (lastSeen - acquired < Legit.atLeast(reaction.roll(acquired), 150)) return;
 		if (shields.on && !Modules.breaker.applies(self, aimed) && !held.is(ItemTags.AXES) && Targets.blocksFrom(aimed, self)) {
 			state = "shield";
 			return;

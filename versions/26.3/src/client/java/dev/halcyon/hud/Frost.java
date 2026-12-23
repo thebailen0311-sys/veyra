@@ -23,7 +23,7 @@ public final class Frost extends Module {
 	}
 
 	static boolean here() {
-		return wanted() && (Minecraft.getInstance().gui.screen() instanceof dev.halcyon.gui.UiScreen ? self.menu.on : self.overlays.on);
+		return wanted() && (dev.halcyon.gui.Menu.hides(Minecraft.getInstance().gui.screen()) ? self.menu.on : self.overlays.on);
 	}
 
 	static float dark() {

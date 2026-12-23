@@ -55,7 +55,7 @@ public final class Events {
 			VisualModules.render(partial);
 		} finally {
 			World3D.end(view);
-			dev.halcyon.render.Post.frost(dev.halcyon.hud.Frost.wanted());
+			dev.halcyon.render.Post.frost(dev.halcyon.hud.Frost.wanted() || dev.halcyon.gui.Menu.glass());
 		}
 		worldNanos += System.nanoTime() - start;
 	}

@@ -141,16 +141,22 @@ public final class Motion {
 				m.rightArm.zRot = m.leftArm.zRot = Mth.sin(t * 0.05F) * 0.04F;
 				m.rightLeg.xRot = Mth.cos(p) * 0.8F * v;
 				m.leftLeg.xRot = Math.max(-0.22F, Mth.cos(p + Mth.PI) * 0.6F) * v + down * 0.5F;
-				m.root().zRot = heavy * 0.09F * v - side * 0.3F;
-				m.root().xRot = 0.05F + ahead * 0.25F;
+				m.leftLeg.zRot -= 0.07F * v;
+				// Only the good leg is lifted, the other one scrapes along.
+				m.rightLeg.y -= Math.max(0, limp) * 1.0F * v;
+				lean(m, 0.05F + ahead * 0.25F, heavy * 0.09F * v - side * 0.3F, 24);
+				twist(m, -Mth.cos(p - 0.5F) * 0.10F * v);
+				m.root().x -= heavy * 0.5F * v;
 				m.root().y += Math.abs(limp) * 0.7F * v + bob * 1.6F;
 				m.head.zRot = 0.12F + Mth.sin(t * 0.06F) * 0.06F + heavy * 0.10F * v;
 			}
 			case 1 -> {
 				// Ninja run: low and fast, arms streaming behind.
 				float k = Mth.clamp((Math.abs(ahead) - 0.10F) * 7, 0, 1);
-				m.root().xRot = 0.42F * k + ahead * 0.25F;
-				m.root().zRot = -side * 0.7F;
+				float tip = 0.42F * k + ahead * 0.25F;
+				lean(m, tip, -side * 0.7F, 12);
+				twist(m, -Mth.cos(p - 0.3F) * 0.10F * k);
+				lift(m, p, v, 0.9F + 0.5F * k);
 				m.root().y += bob * 1.8F - Math.abs(Mth.sin(p)) * 0.9F * k;
 				m.head.xRot -= 0.40F * k;
 				float flap = Mth.sin(t * 0.9F) * 0.06F * k;
@@ -158,8 +164,9 @@ public final class Motion {
 				m.leftArm.xRot = Mth.lerp(k, m.leftArm.xRot, 1.15F - flap - rise);
 				m.rightArm.zRot = (0.22F + down * 0.8F) * k - side * 0.6F;
 				m.leftArm.zRot = -(0.22F + down * 0.8F) * k - side * 0.6F;
-				m.rightLeg.xRot = Mth.cos(p) * (1.1F + 0.3F * k) * v - up * 0.8F;
-				m.leftLeg.xRot = Mth.cos(p + Mth.PI) * (1.1F + 0.3F * k) * v + up * 0.6F;
+				// The feet stay under the hips however far the chest leans.
+				m.rightLeg.xRot = Mth.cos(p) * (1.0F + 0.25F * k) * v - up * 0.8F - tip * 0.75F;
+				m.leftLeg.xRot = Mth.cos(p + Mth.PI) * (1.0F + 0.25F * k) * v + up * 0.6F - tip * 0.75F;
 			}
 			case 2 -> {
 				// Robot: quick moves that brake hard, with a tremble at the end of each.
@@ -171,7 +178,9 @@ public final class Motion {
 				m.leftArm.xRot = -1.5708F * (0.5F + 0.5F * step * v) + idle * (1 - v) - shake;
 				m.rightArm.zRot = down * 0.5F;
 				m.leftArm.zRot = -down * 0.5F;
-				m.root().zRot = -(float) Math.tanh(side * 12) * 0.10F;
+				lean(m, 0, -(float) Math.tanh(side * 12) * 0.10F, 24);
+				twist(m, step * 0.09F * v);
+				lift(m, p, v, 0.9F);
 				m.root().y += bob * 1.2F;
 				m.head.yRot += idle * 0.8F * (1 - v);
 			}
@@ -187,12 +196,69 @@ public final class Motion {
 				m.rightArm.zRot = 0.35F * v + 0.06F + down * 1.1F + Mth.sin(t * 0.8F) * down * 0.6F;
 				m.leftArm.zRot = -0.35F * v - 0.06F - down * 1.1F + Mth.sin(t * 0.8F) * down * 0.6F;
 				m.root().y += bounce * -2.4F * v + bob * 3;
-				m.root().zRot = Mth.sin(q) * 0.10F * v - side * 0.5F;
-				m.root().xRot = ahead * 0.5F;
+				lean(m, ahead * 0.5F, Mth.sin(q) * 0.10F * v - side * 0.5F, 24);
+				twist(m, -Mth.cos(q - 0.6F) * 0.22F * v);
+				lift(m, q, v, 1.6F);
 				m.head.zRot = -Mth.sin(q) * 0.12F * v;
 			}
-			default -> hover(m, t, p, v, ahead, side, rise, up, down, bob);
+			case 4 -> hover(m, t, p, v, ahead, side, rise, up, down, bob);
+			default -> natural(m, t, p, v, ahead, side, up, down, bob);
 		}
+	}
+
+	/** Leans the whole body around a point this far below the neck: 24 are the soles, 12 the hips. What is there stays there. */
+	private static void lean(HumanoidModel<?> m, float forward, float over, float below) {
+		m.root().xRot = forward;
+		m.root().zRot = over;
+		m.root().x += below * Mth.cos(forward) * Mth.sin(over);
+		m.root().y += below * (1 - Mth.cos(forward) * Mth.cos(over));
+		m.root().z -= below * Mth.sin(forward);
+	}
+
+	/** Turns the shoulders against the hips and takes the arms along. */
+	private static void twist(HumanoidModel<?> m, float by) {
+		m.body.yRot += by;
+		float out = 5 * Mth.sin(by), in = 5 * (1 - Mth.cos(by));
+		m.rightArm.z += out;
+		m.leftArm.z -= out;
+		m.rightArm.x += in;
+		m.leftArm.x -= in;
+		m.rightArm.yRot += by * 0.6F;
+		m.leftArm.yRot += by * 0.6F;
+	}
+
+	/** The foot on its way forward leaves the ground, the other one carries. */
+	private static void lift(HumanoidModel<?> m, float p, float v, float high) {
+		float s = Mth.sin(p) * v;
+		m.rightLeg.y -= Math.max(0, s) * high;
+		m.leftLeg.y -= Math.max(0, -s) * high;
+	}
+
+	/**
+	 * Natural: how people really walk. The weight goes over the standing leg, the hips sink when the legs are apart,
+	 * the shoulders turn against them and the arms follow a moment later. Faster means longer steps and more lean.
+	 */
+	private static void natural(HumanoidModel<?> m, float t, float p, float v, float ahead, float side, float up, float down, float bob) {
+		float run = Mth.clamp((Math.abs(ahead) - 0.20F) * 11, 0, 1), still = 1 - v, breath = Mth.sin(t * 0.08F);
+		float air = Math.min(1, (up + down) * 3), walk = v * (1 - air * 0.75F), reach = (0.62F + 0.30F * run) * walk, c = Mth.cos(p), s = Mth.sin(p);
+		float right = c * reach, left = -c * reach;
+		m.rightLeg.xRot = right - up * 1.1F - down * 0.25F;
+		m.leftLeg.xRot = left + up * 0.7F + down * 0.45F;
+		m.rightLeg.zRot += 0.02F + side * 0.35F + down * 0.12F;
+		m.leftLeg.zRot += -0.02F + side * 0.35F - down * 0.12F;
+		lift(m, p, walk, 0.9F + 0.8F * run);
+		lean(m, ahead * (0.28F + 0.30F * run), s * 0.022F * walk - side * 0.28F + Mth.sin(t * 0.035F) * 0.012F * still, 24);
+		m.root().x += s * 0.45F * walk;
+		m.root().y += 12 * (1 - Mth.cos(right)) * 0.55F - Math.abs(s) * 0.9F * run * walk + bob * 1.8F;
+		twist(m, -Mth.cos(p - 0.35F) * (0.10F + 0.07F * run) * walk);
+		float swing = Mth.cos(p - 0.32F) * (0.50F + 0.42F * run) * walk;
+		m.rightArm.xRot = -swing - 0.10F * run * v - down * 0.5F + breath * 0.02F;
+		m.leftArm.xRot = swing - 0.10F * run * v - down * 0.5F - breath * 0.02F;
+		m.rightArm.zRot = 0.05F + breath * 0.012F * still + 0.06F * run * v + down * 0.9F + Math.max(0, side) * 0.4F;
+		m.leftArm.zRot = -0.05F - breath * 0.012F * still - 0.06F * run * v - down * 0.9F + Math.min(0, side) * 0.4F;
+		// The eyes stay level.
+		m.head.xRot -= m.root().xRot * 0.8F;
+		m.head.zRot = -m.root().zRot * 0.7F;
 	}
 
 	/**

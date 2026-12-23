@@ -391,13 +391,12 @@ public final class Pilot extends FightModule {
 			}
 		}
 
-		/** Clicks are out; now the turn and the keys for this tick's movement. */
+		/** Keys for this tick's movement. The rotation stays what before() set so sendPosition matches the attack. */
 		void after(LocalPlayer self) {
 			fromYaw = toYaw;
 			fromPitch = toPitch;
 			toYaw = nextYaw;
 			toPitch = nextPitch;
-			face(toYaw, toPitch);
 			mc.options.keyUp.setDown(forward > 0);
 			mc.options.keyDown.setDown(forward < 0);
 			mc.options.keyLeft.setDown(strafe > 0);

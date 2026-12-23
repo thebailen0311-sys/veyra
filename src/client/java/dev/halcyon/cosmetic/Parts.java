@@ -71,6 +71,11 @@ final class Parts {
 		return wrist.add(c * len * t - s * bow, s * len * t + c * bow, Mth.sin(t * Mth.PI) * 0.05F);
 	}
 
+	private static void finger(int i, float t, Vector3f wrist, float[] cos, float[] sin, Vector3f into) {
+		float c = cos[i], s = sin[i], len = LENGTH[i], bow = Mth.sin(t * Mth.PI) * (0.13F - i * 0.035F) - t * t * 0.09F;
+		into.set(wrist).add(c * len * t - s * bow, s * len * t + c * bow, Mth.sin(t * Mth.PI) * 0.05F);
+	}
+
 	/** Bones and claws: tapered, thicker at the joints. */
 	static void wingBones(Sculpt s, WingPose pose, int side) {
 		s.warp = pose.warp(side);
@@ -104,17 +109,26 @@ final class Parts {
 	static void wingSkin(Sculpt s, WingPose pose, int side) {
 		s.warp = pose.warp(side);
 		float press = Mth.cos(pose.beat) * pose.force;
+		// What all points share is worked out once.
+		Vector3f wrist = arm(1), none = v(0, 0, 0), a = v(0, 0, 0), b = v(0, 0, 0), line = v(0, 0, 0);
+		float[] cos = new float[4], sin = new float[4];
+		for (int i = 0; i < 4; i++) {
+			double ang = Math.toRadians(Mth.lerp((1 - pose.open) * 0.62F, FAN[i], -88));
+			cos[i] = (float) Math.cos(ang);
+			sin[i] = (float) Math.sin(ang);
+		}
 		for (int panel = 0; panel < 4; panel++) {
 			int f = panel;
 			s.surface(14, 11, panel * 0.25F, panel * 0.25F + 0.25F, 0, 1, (u, vv, p) -> {
 				float scallop = f == 3 ? 0.20F : 0.24F, t = vv * (1 - scallop * Mth.sin(u * Mth.PI) * (0.92F + 0.08F * Mth.sin(u * 19)));
-				Vector3f a = finger(f, t, pose.open), b;
-				if (f < 3) b = finger(f + 1, t, pose.open);
-				else b = v(0.02F, -0.86F * t, 0.02F);
+				finger(f, t, wrist, cos, sin, a);
+				if (f < 3) finger(f + 1, t, wrist, cos, sin, b);
+				else b.set(0.02F, -0.86F * t, 0.02F);
 				a.lerp(b, u);
 				if (f == 3) {
 					// The top of this piece follows the arm back to the shoulder.
-					Vector3f on = arm(1 - u), line = arm(1).lerp(v(0, 0, 0), u);
+					Vector3f on = arm(1 - u);
+					line.set(wrist).lerp(none, u);
 					a.add(on.sub(line).mul((1 - t) * (1 - t)));
 				}
 				float belly = Mth.sin(u * Mth.PI) * Mth.sin(Math.min(1, t * 1.05F) * Mth.PI * 0.72F);

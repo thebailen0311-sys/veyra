@@ -58,12 +58,12 @@ void main() {
 #else
     float body = texture(InSampler, texCoord).a, blur = texture(BlurSampler, texCoord).a;
     if (body < 0.004 && blur < 0.004) discard;
-#ifdef HANDS
-    // Deep inside a hand there is no edge to look for.
-#endif
+    float line = 0.0;
+    // Deep inside a body there is no edge to look for.
+    if (body < 1.0 && Look.x >= 0.01) {
     vec2 grid = vec2(texCoord.x * px.y / px.x, texCoord.y);
     // Sparks: the outline reaches further where two drifting noises agree.
-    float spark = noise(grid * 34.0 + vec2(Motion.x * 1.7, -Motion.x * 2.3)) * noise(grid * 90.0 - vec2(Motion.x * 2.9, Motion.x * 1.1));
+    float spark = Motion.w <= 0.0 ? 0.0 : noise(grid * 34.0 + vec2(Motion.x * 1.7, -Motion.x * 2.3)) * noise(grid * 90.0 - vec2(Motion.x * 2.9, Motion.x * 1.1));
     float reach = Look.x * (1.0 + Motion.w * (spark * 14.0 - 1.2));
     float grown = 0.0;
     for (int i = 0; i < 12; i++) {
@@ -71,14 +71,17 @@ void main() {
         vec2 o = vec2(cos(a), sin(a)) * px * max(reach, 0.0);
         grown = max(grown, max(texture(InSampler, texCoord + o).a, texture(InSampler, texCoord + o * 0.5).a));
     }
-    float line = clamp(grown - body, 0.0, 1.0) * step(0.01, Look.x);
+    line = clamp(grown - body, 0.0, 1.0);
+    }
     float aspect = px.y / px.x;
     vec2 p = vec2(texCoord.x * aspect, texCoord.y);
     float t = 0.5 + 0.5 * sin((p.x * 0.6 + p.y) * Motion.z * 6.2831853 - Motion.x * Motion.y);
     vec4 tint = mix(First, Second, t);
     float fill = Look.z, white = 0.35;
     vec3 pick = tint.rgb;
-    if (Look.w > 5.5) {
+    if (body <= 0.0) {
+        // Outside there is only outline and glow; the fill would be multiplied by nothing.
+    } else if (Look.w > 5.5) {
         // Crystal: flat facets, each catching the light at its own moment, with bright cuts between them.
         vec2 q = p * 16.0, cell = floor(q), at = fract(q);
         float near = 9.0, next = 9.0, id = 0.0;

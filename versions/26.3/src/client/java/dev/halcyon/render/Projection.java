@@ -42,6 +42,41 @@ public final class Projection {
 		return right <= left || high <= low ? null : new int[] {left, low, right - left, high - low};
 	}
 
+	private static final Vector4f POINT = new Vector4f();
+	private static float left, low, right, high;
+
+	/** Starts a box on the screen around points given from the eye. */
+	static void gather() {
+		left = low = Float.MAX_VALUE;
+		right = high = -Float.MAX_VALUE;
+	}
+
+	/** Takes in one more point. False once it could be anywhere, because it lies behind the camera. */
+	static boolean gather(float x, float y, float z) {
+		MATRIX.transform(POINT.set(x, y, z, 1));
+		if (POINT.w <= 0.05F) {
+			left = low = -1;
+			right = high = 1;
+			return false;
+		}
+		float sx = POINT.x / POINT.w, sy = POINT.y / POINT.w;
+		left = Math.min(left, sx);
+		right = Math.max(right, sx);
+		low = Math.min(low, sy);
+		high = Math.max(high, sy);
+		return true;
+	}
+
+	/** That box in pixels from the lower left, grown by so many and a little for the camera's sway, or null when it is off the screen. */
+	static int[] gathered(int more) {
+		if (right < left) return null;
+		var main = Minecraft.getInstance().getWindow();
+		int w = main.getWidth(), h = main.getHeight(), room = more + h / 20;
+		int x0 = (int) Math.max(0, (left * 0.5F + 0.5F) * w - room), y0 = (int) Math.max(0, (low * 0.5F + 0.5F) * h - room);
+		int x1 = (int) Math.min(w, (right * 0.5F + 0.5F) * w + room), y1 = (int) Math.min(h, (high * 0.5F + 0.5F) * h + room);
+		return x1 <= x0 || y1 <= y0 ? null : new int[] {x0, y0, x1 - x0, y1 - y0};
+	}
+
 	static Matrix4f matrix() {
 		return MATRIX;
 	}

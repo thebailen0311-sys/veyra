@@ -7,13 +7,13 @@ import java.util.Objects;
 /** The ways to play, each with an icon and the modules that belong to it. A module can be in several. */
 public enum Gamemode {
 	SWORD("Sword", "Trigger Bot", "Aim Assist", "W-Tap / S-Tap", "Jump Reset", "Shield Breaker", "Rotations"),
-	CRYSTAL("Crystal", "Hit Crystal", "Auto Crystal", "Anchor Macro", "Auto Totem", "Inventory Totem", "Rotations"),
+	CRYSTAL("Crystal", "Hit Crystal", "Auto Crystal", "Anchor Macro", "Safe Anchor", "Inventory Totem", "Hover Totem", "Rotations"),
 	MACE("Mace", "Auto Mace", "Mace Bot", "Auto Rocket Mace", "Attribute Swap", "Shield Breaker", "Lunge Macro", "Spear Aim", "Sparring Bot", "Rotations"),
-	CART("Cart", "Crossbow Cart", "Instant Cart", "Auto Totem", "Rotations"),
+	CART("Cart", "Crossbow Cart", "Instant Cart", "Inventory Totem", "Hover Totem", "Rotations"),
 	AXE("Axe", "Shield Breaker", "Trigger Bot", "Aim Assist", "Attribute Swap", "Jump Reset"),
-	POT("Pot", "Auto Heal", "Trigger Bot", "Aim Assist", "W-Tap / S-Tap", "Auto Totem"),
+	POT("Pot", "Auto Heal", "Trigger Bot", "Aim Assist", "W-Tap / S-Tap", "Inventory Totem"),
 	UHC("UHC", "Trigger Bot", "Aim Assist", "Shield Breaker", "W-Tap / S-Tap", "Jump Reset"),
-	SMP("SMP", "Auto Totem", "Auto Mace", "Shield Breaker", "Attribute Swap", "Auto Crystal", "Anchor Macro", "Auto Heal", "Crossbow Cart");
+	SMP("SMP", "Inventory Totem", "Hover Totem", "Auto Mace", "Shield Breaker", "Attribute Swap", "Auto Crystal", "Anchor Macro", "Safe Anchor", "Auto Heal", "Crossbow Cart");
 
 	public final String title, icon;
 	private final String[] names;

@@ -28,16 +28,17 @@ public final class MaceModules {
 
 	public static final class AutoMace extends Module {
 		private final Setting.Range fall = range("Minimum fall", "Blocks fallen before it swings", 1.6, 1.5, 12, 0.1, " m");
-		private final Setting.Range reaction = range("Reaction", "Time on target before the hit", 0, 0, 300, 10, " ms");
+		private final Setting.Range reaction = reaction("Time on target before the hit");
 		private final Setting.Range chance = range("Hit chance", "", 100, 10, 100, 5, "%");
 		private final Setting.Toggle swap = toggle("Swap from any item", "Off: only with the mace in hand", true);
-		private final Setting.Range back = range("Swap back", "", 1, 1, 10, 1, " ticks");
+		private final Setting.Range back = delay("Swap back", "", 50, 50, 500);
 		private final Setting.Toggle stun = toggle("Auto stun slam", "Axe on a raised shield, then the mace", true);
 		private final Setting.Range stunChance = when(range("Stun chance", "", 100, 0, 100, 5, "%"), () -> stun.on);
-		private final Setting.Range stunDelay = when(range("Axe to mace delay", "The mace is in your hand from the tick after the axe", 1, 1, 5, 1, " ticks"), () -> stun.on);
+		private final Setting.Range stunDelay = when(delay("Axe to mace delay", "The mace is in your hand from the tick after the axe", 50, 50, 250), () -> stun.on);
 		private final Setting.Choice breach = choice("Breach mace", "Auto uses it on short falls against armour", 0, "Auto", "Always", "Never");
 		private final Setting.Range breachBelow = when(range("Breach below", "Fall where density takes over", 4, 1.5, 12, 0.5, " m"), () -> breach.is("Auto"));
 		private final Setting.Toggle ground = toggle("Breach on the ground", "Charged hits land with the breach mace", false);
+		private final Setting.Toggle spearReach = toggle("Spear reach", "Stabs with the spear when it reaches first during a fall", false);
 		private final Setting.Toggle players = toggle("Players", "", true);
 		private final Setting.Toggle hostiles = toggle("Hostile mobs", "", true);
 
@@ -80,7 +81,7 @@ public final class MaceModules {
 				returnTo = -1;
 			}
 			if (rest > 0) rest--;
-			if (!enabled() || mc.gui.screen() != null || self.isUsingItem() || self.isSpectator()) {
+			if (!enabled() || mc.screen != null || self.isUsingItem() || self.isSpectator()) {
 				slam = null;
 				return;
 			}
@@ -119,7 +120,30 @@ public final class MaceModules {
 				plain = RANDOM.nextDouble() * 100 >= stunChance.get();
 			}
 			if (self.onGround()) skip = RANDOM.nextDouble() * 100 >= chance.get();
-			if (aimed == null || Combat.acted() || rest > 0 || skip || now - acquired < reaction.get()) return;
+			if (aimed == null && spearReach.on && !self.onGround() && MaceItem.canSmashAttack(self)
+				&& self.fallDistance >= fall.get() && !Combat.acted() && rest <= 0 && !skip
+				&& now - acquired >= reaction.roll(acquired)) {
+				int spear = HitSwap.slot(s -> s.has(DataComponents.PIERCING_WEAPON));
+				if (spear >= 0) {
+					int from = HitSwap.home(self);
+					if (returnTo < 0 && from != spear) returnTo = from;
+					returnIn = back.i();
+					self.getInventory().setSelectedSlot(mine = spear);
+					mc.hitResult = Look.pick();
+					if (mc.hitResult instanceof EntityHitResult ehr
+						&& Targets.valid(ehr.getEntity(), players.on, hostiles.on, false)
+						&& ehr.getEntity().distanceTo(self) <= self.entityInteractionRange()) {
+						HitSwap.direct(() -> ((ClickBridge) mc).halcyon$attack());
+						rest = 4;
+						Toasts.success(name, "Spear reach");
+					} else {
+						self.getInventory().setSelectedSlot(from);
+						if (returnTo >= 0 && returnTo == from) returnTo = -1;
+					}
+					return;
+				}
+			}
+			if (aimed == null || Combat.acted() || rest > 0 || skip || now - acquired < reaction.roll(acquired)) return;
 			if (!swap.on && !(self.getMainHandItem().getItem() instanceof MaceItem)) return;
 
 			if (MaceItem.canSmashAttack(self) && self.fallDistance >= fall.get()) {
@@ -165,6 +189,7 @@ public final class MaceModules {
 			returnIn = back.i();
 			self.getInventory().setSelectedSlot(mine = slot);
 			if (Look.silentNow()) mc.hitResult = Look.pick();
+			if (mc.hitResult instanceof EntityHitResult ehr && ehr.getEntity().distanceTo(self) > self.entityInteractionRange()) return;
 			HitSwap.direct(() -> ((ClickBridge) mc).halcyon$attack());
 		}
 	}
@@ -173,9 +198,9 @@ public final class MaceModules {
 	public static final class LungeMacro extends Module {
 		private final Setting.Choice mode = choice("Attribute swap", "The dash uses the charge of the item you hold", 0, "On", "Off");
 		private final Setting.Toggle jump = toggle("Jump first", "On the ground the dash dies quickly", true);
-		private final Setting.Range before = when(range("Jump to dash", "", 1, 1, 6, 1, " ticks"), () -> jump.on);
-		private final Setting.Range hold = range("Swap to stab", "0 stabs with the charge of the item you held before, more lets you see the spear first", 0, 0, 10, 1, " ticks");
-		private final Setting.Range back = range("Swap back", "", 4, 1, 12, 1, " ticks");
+		private final Setting.Range before = when(delay("Jump to dash", "", 50, 50, 300), () -> jump.on);
+		private final Setting.Range hold = delay("Swap to stab", "0 stabs with the charge of the item you held before, more lets you see the spear first", 0, 0, 500);
+		private final Setting.Range back = delay("Swap back", "", 200, 50, 600);
 		private int from = -1, step, wait, age;
 
 		public LungeMacro() {
@@ -217,7 +242,7 @@ public final class MaceModules {
 		}
 
 		void tick(LocalPlayer self) {
-			if (!enabled() || mc.gui.screen() != null || self.isUsingItem() || Combat.acted()) return;
+			if (!enabled() || mc.screen != null || self.isUsingItem() || Combat.acted()) return;
 			int spear = HitSwap.slot(s -> s.has(DataComponents.PIERCING_WEAPON));
 			if (spear < 0) {
 				stop("no spear in your hotbar");
@@ -255,19 +280,21 @@ public final class MaceModules {
 				if (from < 0) from = HitSwap.home(self);
 				self.getInventory().setSelectedSlot(spear);
 				step = 2;
-				if (!held && hold.i() > 0) {
-					wait = hold.i() - 1;
+				int pause = held ? 0 : hold.i();
+				if (pause > 0) {
+					wait = pause - 1;
 					return;
 				}
 			}
 			if (step == 2) {
 				if (self.getAttackStrengthScale(0) < 1) return;
 				mc.hitResult = Look.pick();
+				if (mc.hitResult instanceof EntityHitResult ehr && ehr.getEntity().distanceTo(self) > self.entityInteractionRange()) return;
 				HitSwap.direct(() -> ((ClickBridge) mc).halcyon$attack());
 				Toasts.success(name, "Lunged");
 				step = 3;
-				wait = back.i() - 1;
-				if (back.i() > 0) return;
+				wait = Math.max(1, back.i()) - 1;
+				return;
 			}
 			stop(null);
 		}

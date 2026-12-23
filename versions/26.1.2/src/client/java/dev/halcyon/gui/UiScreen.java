@@ -99,7 +99,25 @@ public abstract class UiScreen extends Screen {
 			minecraft.setScreen(next);
 			return;
 		}
-		Draw d = Draw.on(graphics);
+		Draw.size(size());
+		try {
+			frame(Draw.on(graphics));
+		} finally {
+			Draw.size(1);
+		}
+	}
+
+	/** How much larger than usual this screen is drawn. */
+	float size() {
+		return 1;
+	}
+
+	/** Screens with a look of their own leave out the tab bar. */
+	boolean bare() {
+		return false;
+	}
+
+	private void frame(Draw d) {
 		var window = minecraft.getWindow();
 		mx = (float) (minecraft.mouseHandler.xpos() * window.getGuiScaledWidth() / window.getScreenWidth() / d.scale);
 		my = (float) (minecraft.mouseHandler.ypos() * window.getGuiScaledHeight() / window.getScreenHeight() / d.scale);
@@ -108,8 +126,9 @@ public abstract class UiScreen extends Screen {
 		if (!closing) d.light(mx, my);
 		draw(d);
 		d.fade(shown);
-		tabs(d);
+		if (!bare()) tabs(d);
 		tip(d);
+		d.flush();
 		if (click >= 0) typing = false;
 		write(typing && !closing);
 		click = -1;
@@ -142,7 +161,7 @@ public abstract class UiScreen extends Screen {
 			if (pressed(cx, y + 4, tw, 18) && i != tab) {
 				Sounds.play("click");
 				leave(switch (i) {
-					case 0 -> new HalcyonScreen();
+					case 0 -> Menu.create();
 					case 1 -> new KeysScreen();
 					case 2 -> new PreviewScreen();
 					default -> new LayoutScreen();
@@ -179,14 +198,15 @@ public abstract class UiScreen extends Screen {
 		}
 		float in = anim.to("tip", !tipNow.isEmpty() && System.currentTimeMillis() - tipSince > 450 ? 1 : 0, 20);
 		if (in < 0.02F || tipNow.isEmpty()) return;
+		Type face = bare() ? Type.TEXT : Type.SMALL;
 		java.util.List<String> lines = wrap(tipText, 170);
 		float w = 0, h = lines.size() * 10 + 9;
-		for (String l : lines) w = Math.max(w, Type.SMALL.width(l) + 16);
+		for (String l : lines) w = Math.max(w, face.width(l) + 16);
 		float x = Math.max(4, Math.min(d.width() - w - 4, mx + 9)), y = my + 14 + h > d.height() - 4 ? my - h - 6 : my + 14, base = d.fade();
 		d.fade(base * in);
 		d.rect(x, y, w, h, 6, 0xFF1E1E22);
 		d.border(x, y, w, h, 6, 0.75F, 0x28FFFFFF);
-		for (int i = 0; i < lines.size(); i++) d.text(Type.SMALL, lines.get(i), x + 8, mid(y + 9.5F + i * 10, Type.SMALL), 0xFFD6D6DC);
+		for (int i = 0; i < lines.size(); i++) d.text(face, lines.get(i), x + 8, mid(y + 9.5F + i * 10, face), 0xFFD6D6DC);
 		d.fade(base);
 	}
 
@@ -211,8 +231,24 @@ public abstract class UiScreen extends Screen {
 		return id.equals(dragging) ? Math.max(0, Math.min(1, (mx - dragX) / dragW)) : Float.NaN;
 	}
 
+	/** Which dot of a delay the mouse has, or would take. */
+	protected final Object grip(dev.halcyon.core.Setting.Range r, float x, float w) {
+		if (dragging(r) || !r.random) return r;
+		if (dragging(r.upper)) return r.upper;
+		double at = (mx - x) / w, low = r.fraction(), high = r.fraction(true);
+		return Math.abs(at - high) < Math.abs(at - low) || low == high && at > low ? r.upper : r;
+	}
+
 	protected final boolean dragging() {
 		return dragging != null;
+	}
+
+	protected final void listen(Setting.Bind to) {
+		waiting = to;
+	}
+
+	protected final boolean listening(Setting.Bind to) {
+		return waiting == to;
 	}
 
 	/** Whether a key setting is listening. */
@@ -370,16 +406,25 @@ public abstract class UiScreen extends Screen {
 			case Setting.Range r -> {
 				d.text(Type.BODY, Type.BODY.fit(r.name, w - 5 - Type.BODY.width(r.text())), x, mid(y + 7, Type.BODY), Palette.TEXT);
 				d.textRight(Type.BODY, r.text(), x + w, mid(y + 7, Type.BODY), Palette.TEXT);
-				float ty = y + 16, to = drag(r, x - 3, y + 11, w + 6, 12, x, w);
+				if (r.delay > 0 && pressed(x + w - Type.BODY.width(r.text()), y, Type.BODY.width(r.text()), 11)) {
+					r.random = !r.random;
+					if (r.random && r.high() <= r.get()) r.dot(true, r.get() + 50);
+					Sounds.play("click", r.random ? 1.1F : 0.92F);
+					changed.run();
+				}
+				Object which = r.delay > 0 ? grip(r, x, w) : r;
+				float ty = y + 16, to = drag(which, x - 3, y + 11, w + 6, 12, x, w);
 				if (!Float.isNaN(to)) {
-					r.set(r.min + to * (r.max - r.min));
-					notch(r.fraction());
+					if (r.delay > 0) r.dot(which == r.upper, r.min + to * (r.max - r.min));
+					else r.set(r.min + to * (r.max - r.min));
+					notch(r.fraction(which == r.upper));
 					changed.run();
 				}
 				float part = anim.to(id, (float) r.fraction(), 22), grow = anim.to(id + "!", dragging(r) || hover(id, x - 3, y + 11, w + 6, 12) ? 1 : 0, 18);
 				d.rect(x, ty - 0.5F, w, 3, 1.5F, Palette.CONTROL);
 				d.flow(x, ty - 0.5F, Math.max(3, w * part), 3, 1.5F, (u, v) -> Theme.at(u * part));
 				if (grow > 0.02F) d.glow(x + w * part - 3, ty - 2, 6, 6, 3, 5, Theme.alpha(Theme.at(part), 0.45F * grow));
+				if (r.delay > 0 && r.random) d.circle(x + w * anim.to(id + "2", (float) r.fraction(true), 22), ty + 1, dragging(r.upper) ? 4 : 3, 0xFFFFFFFF);
 				d.circle(x + w * part, ty + 1, 3 + grow, 0xFFFFFFFF);
 				return 24;
 			}

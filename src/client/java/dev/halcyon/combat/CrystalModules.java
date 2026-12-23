@@ -50,20 +50,58 @@ public final class CrystalModules {
 			smoothing = when(range("Smoothing", "How softly a turn starts and settles", 2, 1, 10, 0.5, ""), () -> !aim.is("Off"));
 		}
 
+		/** For what cannot work without turning. */
+		final void aiming() {
+			aim = choice("Aim", "Camera turns your view, Silent only what the server sees", 0, "Camera", "Silent");
+			speed = range("Aim speed", "", 9, 1, 10, 0.5, "");
+			smoothing = range("Smoothing", "How softly a turn starts and settles", 2, 1, 10, 0.5, "");
+		}
+
 		final void toward(Vec3 point) {
-			if (point != null && !aim.is("Off")) Look.gently(point, aim.is("Silent"), speed.get(), smoothing.get());
+			if (point != null && aim != null && !aim.is("Off")) Look.gently(point, aim.is("Silent"), speed.get(), smoothing.get());
 		}
 
 		static int slot(Predicate<ItemStack> wanted) {
 			return HitSwap.slot(wanted);
 		}
 
-		private int since = -1;
+		private int since = -1, mine = -1, seen = -1, pause;
+		private boolean used;
+
+		/** Something you would eat, drink or throw. */
+		private static boolean yours(ItemStack s) {
+			return s.has(net.minecraft.core.component.DataComponents.CONSUMABLE) || s.is(Items.ENDER_PEARL) || s.is(Items.WIND_CHARGE) || s.is(Items.SPLASH_POTION) || s.is(Items.LINGERING_POTION) || s.is(Items.EXPERIENCE_BOTTLE);
+		}
+
+		final void begin(LocalPlayer self) {
+			seen = self.getInventory().getSelectedSlot();
+			pause = 0;
+			used = false;
+		}
+
+		/** You switched to food or a pearl, or are eating: your hands stay yours until you are done. */
+		final boolean yields(LocalPlayer self) {
+			int now = self.getInventory().getSelectedSlot();
+			boolean own = yours(self.getMainHandItem());
+			if (now != seen && now != mine) pause = own ? 20 : 0;
+			seen = now;
+			if (self.isUsingItem() || own && now != mine && Keys.held(mc.options.keyUse)) {
+				used = true;
+				pause = Math.max(pause, 2);
+			} else if (used) {
+				used = false;
+				pause = 1;
+			}
+			if (pause <= 0) return false;
+			pause--;
+			return true;
+		}
 
 		/** Takes the item into the hand. True once it has been there for a tick, so it is seen before it is used. */
 		final boolean take(LocalPlayer self, int slot) {
 			if (slot < 0) return false;
 			if (from < 0) from = HitSwap.home(self);
+			mine = seen = slot;
 			if (self.getInventory().getSelectedSlot() != slot) {
 				self.getInventory().setSelectedSlot(slot);
 				since = self.tickCount;
@@ -82,8 +120,9 @@ public final class CrystalModules {
 		}
 
 		final void giveBack() {
-			if (from >= 0 && mc.player != null) mc.player.getInventory().setSelectedSlot(from);
-			from = -1;
+			// Only what we changed: a slot you picked yourself stays.
+			if (from >= 0 && mc.player != null && mc.player.getInventory().getSelectedSlot() == mine) mc.player.getInventory().setSelectedSlot(from);
+			from = mine = -1;
 		}
 
 		@Override
@@ -116,6 +155,12 @@ public final class CrystalModules {
 			return Combat.acted() || self.isUsingItem() || self.isHandsBusy() || self.isSpectator();
 		}
 
+		/** The way the game measures it: from your eyes to the nearest part of the box. */
+		static boolean reaches(LocalPlayer self, AABB box) {
+			double range = self.entityInteractionRange() - 0.05;
+			return box.distanceToSqr(self.getEyePosition()) < range * range;
+		}
+
 		static Vec3 top(BlockPos block) {
 			return new Vec3(block.getX() + 0.5, block.getY() + 1, block.getZ() + 0.5);
 		}
@@ -131,9 +176,9 @@ public final class CrystalModules {
 		private final Setting.Bind trigger = bind("Trigger key", "Keyboard or mouse; the module has to be on");
 		private final Setting.Choice mode = choice("Key", "Hold works while the key is down, Press runs until it is done or you press again", 0, "Hold", "Press");
 		private final Setting.Choice count = choice("Crystals", "", 2, "Single", "Double", "Endless");
-		private final Setting.Range obsidian = range("After obsidian", "Wait before the first crystal", 1, 0, 10, 1, " ticks");
-		private final Setting.Range place = range("Place delay", "Between a hit and the next crystal", 1, 0, 10, 1, " ticks");
-		private final Setting.Range pop = range("Hit delay", "Between placing a crystal and hitting it", 1, 0, 10, 1, " ticks");
+		private final Setting.Range obsidian = delay("After obsidian", "Wait before the first crystal", 0, 0, 500);
+		private final Setting.Range place = delay("Place delay", "Between a hit and the next crystal", 0, 0, 500);
+		private final Setting.Range pop = delay("Hit delay", "Between placing a crystal and hitting it", 0, 0, 500);
 		private final Setting.Range safe = range("Safe distance", "Leaves crystals alone that are closer to you", 1.5, 0, 5, 0.1, " m");
 		private boolean active, laid;
 		private int wait, done;
@@ -142,7 +187,7 @@ public final class CrystalModules {
 		public HitCrystal() {
 			super("Hit Crystal", "Lays obsidian, places crystals and sets them off with one key");
 			aiming(1);
-			presets(1, new String[] {"Smooth", "Balanced", "Fast"}, new double[][] {{3, 3, 3, 6, 4}, {1, 1, 1, 9, 2}, {0, 0, 0, 10, 1}}, obsidian, place, pop, speed, smoothing);
+			presets(1, new String[] {"Smooth", "Balanced", "Fast"}, new double[][] {{2, 2, 2, 6, 4}, {0, 0, 0, 9, 2}, {0, 0, 0, 10, 1}}, obsidian, place, pop, speed, smoothing);
 		}
 
 		@Override
@@ -152,6 +197,9 @@ public final class CrystalModules {
 				stop();
 				return;
 			}
+			// With food or a pearl in your hand the same button means that item.
+			if (mc.player == null || key == Modules.MOUSE + 1 && Hands.yours(mc.player.getMainHandItem())) return;
+			begin(mc.player);
 			active = true;
 			laid = false;
 			wait = done = 0;
@@ -187,10 +235,11 @@ public final class CrystalModules {
 
 		void tick(LocalPlayer self) {
 			if (!active) return;
-			if (!enabled() || mc.screen != null || mode.is("Hold") && !Modules.held(trigger.key) || self.isUsingItem()) {
+			if (!enabled() || mc.screen != null || mode.is("Hold") && !Modules.held(trigger.key)) {
 				stop();
 				return;
 			}
+			if (yields(self)) return;
 			int crystals = slot(s -> s.is(Items.END_CRYSTAL)), stone = slot(s -> s.is(Items.OBSIDIAN));
 			if (crystals < 0) {
 				Toasts.fail(name, "no crystals in your hotbar");
@@ -213,6 +262,7 @@ public final class CrystalModules {
 			HitResult seen = Look.pick();
 			if (seen instanceof EntityHitResult e && e.getEntity() instanceof EndCrystal crystal) {
 				if (crystal.distanceTo(self) < safe.get() || !fresh(self, crystal)) return;
+				if (!reaches(self, crystal.getBoundingBox())) return;
 				burst(self, crystal, seen);
 				done++;
 				if (count.index < 2 && done > count.index) {
@@ -227,6 +277,7 @@ public final class CrystalModules {
 			BlockState on = mc.level.getBlockState(block.getBlockPos());
 			if (on.is(Blocks.OBSIDIAN) || on.is(Blocks.BEDROCK)) {
 				if (!holds(block.getBlockPos()) || !take(self, crystals)) return;
+				if (block.getLocation().distanceTo(self.getEyePosition()) > self.blockInteractionRange()) return;
 				use(self, seen);
 				wait = pop.i();
 				return;
@@ -251,6 +302,8 @@ public final class CrystalModules {
 			for (BlockPos p : BlockPos.betweenClosed(feet.offset(-3, -1, -3), feet.offset(3, 1, 3))) {
 				Vec3 at = top(p);
 				if (at.distanceTo(self.getEyePosition()) > self.blockInteractionRange() - 0.2) continue;
+				// A crystal there has to be in reach of the hit as well.
+				if (!reaches(self, new AABB(at.x - 1, at.y, at.z - 1, at.x + 1, at.y + 2, at.z + 1).deflate(0.4, 0, 0.4))) continue;
 				boolean ready = holds(p);
 				if (!ready && !(build && mc.level.getBlockState(p).isFaceSturdy(mc.level, p, Direction.UP) && mc.level.getBlockState(p.above()).canBeReplaced() && mc.level.getBlockState(p.above(2)).isAir()
 					&& mc.level.getEntities(null, new AABB(p.above()).expandTowards(0, 1, 0)).isEmpty())) continue;
@@ -265,13 +318,26 @@ public final class CrystalModules {
 
 	/** Keeps crystals going on the block you look at while you hold right click. */
 	public static final class AutoCrystal extends Hands {
-		private final Setting.Choice when = choice("Works while", "", 0, "Right click is held", "Always");
+		private final Setting.Bind trigger = bind("Trigger key", "Keyboard or mouse; right click by default", Modules.MOUSE + 1);
+		private final Setting.Choice mode = choice("Key", "Hold works while the key is down, Press switches it on and off", 0, "Hold", "Press");
+		private final Setting.Toggle always = toggle("Always", "Runs without a key", false);
 		private final Setting.Toggle hand = toggle("Only with a crystal in hand", "", true);
-		private final Setting.Range place = range("Place delay", "", 1, 0, 10, 1, " ticks");
-		private final Setting.Range pop = range("Hit delay", "", 1, 0, 10, 1, " ticks");
+		private final Setting.Range place = delay("Place delay", "Between a hit and the next crystal", 0, 0, 500);
+		private final Setting.Range pop = delay("Hit delay", "Between placing a crystal and hitting it", 0, 0, 500);
 		private final Setting.Range safe = range("Safe distance", "Leaves crystals alone that are closer to you", 1.5, 0, 5, 0.1, " m");
 		private int wait;
-		private boolean running;
+		private boolean running, flipped;
+
+		@Override
+		public void pressed(int key) {
+			if (key == trigger.key && mode.is("Press")) flipped = !flipped;
+		}
+
+		@Override
+		protected void onDisable() {
+			flipped = running = false;
+			super.onDisable();
+		}
 
 		@Override
 		public void plan(dev.halcyon.visual.Guide.Plan p) {
@@ -286,20 +352,27 @@ public final class CrystalModules {
 		public AutoCrystal() {
 			super("Auto Crystal", "Places and hits crystals on the obsidian you aim at");
 			aiming(0);
-			presets(1, new String[] {"Smooth", "Balanced", "Fast"}, new double[][] {{3, 3}, {1, 1}, {0, 0}}, place, pop);
 		}
 
 		void tick(LocalPlayer self) {
-			boolean run = enabled() && mc.screen == null && !self.isUsingItem() && (when.is("Always") || Keys.held(mc.options.keyUse)) && (!hand.on || self.getMainHandItem().is(Items.END_CRYSTAL));
+			boolean run = enabled() && mc.screen == null && (always.on || (mode.is("Press") ? flipped : Modules.held(trigger.key))) && (!hand.on || self.getMainHandItem().is(Items.END_CRYSTAL) || self.getOffhandItem().is(Items.END_CRYSTAL));
+			if (run && !running) {
+				begin(self);
+				// The press itself already places one.
+				if (Keys.held(mc.options.keyUse)) wait = 1;
+			}
 			running = run;
 			if (!run) {
 				wait = 0;
 				giveBack();
 				return;
 			}
+			if (yields(self)) return;
+			// The held button would click a second time in the same tick.
+			((ClickBridge) mc).halcyon$rest(2);
 			if (!aim.is("Off")) {
 				EndCrystal near = null;
-				for (var e : mc.level.getEntitiesOfClass(EndCrystal.class, self.getBoundingBox().inflate(4.5))) if (self.distanceTo(e) >= safe.get() && fresh(self, e) && (near == null || self.distanceTo(e) < self.distanceTo(near))) near = e;
+				for (var e : mc.level.getEntitiesOfClass(EndCrystal.class, self.getBoundingBox().inflate(self.entityInteractionRange()))) if (self.distanceTo(e) >= safe.get() && reaches(self, e.getBoundingBox()) && fresh(self, e) && (near == null || self.distanceTo(e) < self.distanceTo(near))) near = e;
 				BlockPos base = near == null ? HitCrystal.choose(self, false) : null;
 				toward(near != null ? near.getBoundingBox().getCenter() : base == null ? null : top(base).add(0, -0.02, 0));
 			}
@@ -311,35 +384,48 @@ public final class CrystalModules {
 			HitResult seen = Look.pick();
 			if (seen instanceof EntityHitResult e && e.getEntity() instanceof EndCrystal crystal) {
 				if (crystal.distanceTo(self) < safe.get() || !fresh(self, crystal)) return;
+				if (!reaches(self, crystal.getBoundingBox())) return;
 				burst(self, crystal, seen);
 				wait = place.i();
-			} else if (seen instanceof BlockHitResult block && seen.getType() == HitResult.Type.BLOCK && holds(block.getBlockPos()) && take(self, slot(s -> s.is(Items.END_CRYSTAL)))) {
+			} else if (seen instanceof BlockHitResult block && seen.getType() == HitResult.Type.BLOCK && holds(block.getBlockPos()) && block.getLocation().distanceTo(self.getEyePosition()) <= self.blockInteractionRange() && (self.getMainHandItem().is(Items.END_CRYSTAL) || hand.on && self.getOffhandItem().is(Items.END_CRYSTAL) || take(self, slot(s -> s.is(Items.END_CRYSTAL))))) {
 				use(self, seen);
+				((ClickBridge) mc).halcyon$rest(2);
 				wait = pop.i();
 			}
 		}
 	}
 
-	/** Anchor, glowstone, bang. The safe way puts a block between you and the blast first. */
+	/** Anchor, glowstone, bang. Safe Anchor is the same with a block between you and the blast. */
 	public static final class AnchorMacro extends Hands {
 		private enum Step { IDLE, PLACE, CHARGE, SHIELD, BLOW }
 
 		private final Setting.Bind trigger = bind("Trigger key", "Charges and sets off the anchor you look at");
 		private final Setting.Bind placing = bind("Place key", "Places an anchor first, then does the same");
 		private final Setting.Choice mode = choice("Key", "Hold stops when you let go, Press finishes on its own", 1, "Hold", "Press");
-		private final Setting.Toggle safe = toggle("Safe anchor", "Glowstone between you and the anchor before it goes off", true);
-		private final Setting.Range charge = range("Charge delay", "", 1, 0, 10, 1, " ticks");
-		private final Setting.Range shield = when(range("Cover delay", "", 1, 0, 10, 1, " ticks"), () -> safe.on);
-		private final Setting.Range blow = range("Explode delay", "", 1, 0, 10, 1, " ticks");
+		private final boolean safe;
+		private final Setting.Range charge = delay("Charge delay", "Between placing and charging", 0, 0, 500);
+		private Setting.Range shield;
+		private final Setting.Range blow = delay("Explode delay", "Before the click that sets it off", 0, 0, 500);
+		private final Setting.Range limit = range("Give up after", "Stops trying when the anchor has not gone off by then", 1500, 200, 5000, 100, " ms");
 		private final Setting.Range hold = range("Explode with slot", "The item in hand for the last click; not glowstone", 1, 1, 9, 1, "");
 		private Step step = Step.IDLE;
 		private BlockPos anchor;
-		private int wait, age, key;
+		private int wait, age, key, clicked = -1;
+		private boolean stood;
 
-		public AnchorMacro() {
-			super("Anchor Macro", "Places, charges and sets off respawn anchors");
-			aiming(1);
-			presets(1, new String[] {"Smooth", "Balanced", "Fast"}, new double[][] {{3, 3, 3, 6, 4}, {1, 1, 1, 9, 2}, {0, 0, 0, 10, 1}}, charge, shield, blow, speed, smoothing);
+		public AnchorMacro(boolean safe) {
+			super(safe ? "Safe Anchor" : "Anchor Macro", safe ? "Anchor with glowstone between you and the blast" : "Places, charges and sets off respawn anchors");
+			this.safe = safe;
+			if (safe) {
+				shield = delay("Cover delay", "Before the glowstone in front of you", 0, 0, 500);
+				settings.remove(shield);
+				settings.add(settings.indexOf(blow), shield);
+				// The cover goes on the floor in front of the anchor, so it has to turn there and back.
+				aiming();
+			}
+			String[] names = {"Smooth", "Balanced", "Fast"};
+			if (safe) presets(1, names, new double[][] {{2, 2, 2, 6, 4}, {0, 0, 0, 9, 2}, {0, 0, 0, 10, 1}}, charge, shield, blow, speed, smoothing);
+			else presets(1, new String[] {"Smooth", "Fast"}, new double[][] {{3, 3}, {0, 0}}, charge, blow);
 		}
 
 		@Override
@@ -351,6 +437,7 @@ public final class CrystalModules {
 			}
 			key = pressed;
 			wait = age = 0;
+			clicked = -1;
 			anchor = null;
 			if (pressed == placing.key) step = Step.PLACE;
 			else if (Look.pick() instanceof BlockHitResult hit && mc.level.getBlockState(hit.getBlockPos()).is(Blocks.RESPAWN_ANCHOR)) {
@@ -363,6 +450,7 @@ public final class CrystalModules {
 			if (why != null) Toasts.fail(name, why);
 			step = Step.IDLE;
 			anchor = null;
+			stand();
 			giveBack();
 		}
 
@@ -378,19 +466,19 @@ public final class CrystalModules {
 				case PLACE -> 0;
 				case CHARGE -> 1;
 				case SHIELD -> 2;
-				default -> safe.on ? 3 : 2;
+				default -> safe ? 3 : 2;
 			};
 			p.step(switch (step) {
 				case PLACE -> "Place";
 				case CHARGE -> "Charge";
 				case SHIELD -> "Cover";
 				default -> "Explode";
-			}, now, safe.on ? 4 : 3);
+			}, now, safe ? 4 : 3);
 			if (anchor == null) {
 				if (mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) p.cell(hit.getBlockPos().relative(hit.getDirection()), 1, 0);
 				return;
 			}
-			BlockPos cover = safe.on && step != Step.BLOW ? cover(mc.player) : null;
+			BlockPos cover = safe && step != Step.BLOW ? cover(mc.player) : null;
 			p.cell(anchor, 1, step == Step.SHIELD ? 1 : 0).cell(cover, 1, step == Step.SHIELD ? 0 : 1);
 			p.aim(step == Step.SHIELD && cover != null ? top(cover.below()) : face(mc.player));
 		}
@@ -401,12 +489,23 @@ public final class CrystalModules {
 				stop(null);
 				return;
 			}
-			if (++age > 60) {
-				stop("could not finish, the anchor was out of sight");
+			if (step == Step.BLOW && clicked >= 0 && !mc.level.getBlockState(anchor).is(Blocks.RESPAWN_ANCHOR)) {
+				Toasts.success(name, "Anchor set off");
+				stop(null);
+				return;
+			}
+			if (++age * 50 > limit.get()) {
+				stop("the anchor did not go off in time");
+				return;
+			}
+			// Crouching, a click puts the block down instead of using the anchor.
+			if (self.isSecondaryUseActive()) {
+				if (!stood) mc.options.keyShift.setDown(mc.options.toggleCrouch().get());
+				stood = true;
 				return;
 			}
 			int glow = slot(s -> s.is(Items.GLOWSTONE));
-			if (glow < 0) {
+			if (glow < 0 && step != Step.BLOW) {
 				stop("no glowstone in your hotbar");
 				return;
 			}
@@ -430,6 +529,7 @@ public final class CrystalModules {
 					BlockPos to = mc.level.getBlockState(hit.getBlockPos()).canBeReplaced() ? hit.getBlockPos() : hit.getBlockPos().relative(hit.getDirection());
 					if (!mc.level.getBlockState(to).canBeReplaced() || !mc.level.getEntities(null, new AABB(to)).isEmpty()) return;
 					if (!take(self, item)) return;
+					if (hit.getLocation().distanceTo(self.getEyePosition()) > self.blockInteractionRange()) return;
 					use(self, hit);
 					anchor = to.immutable();
 					next(Step.CHARGE, charge);
@@ -441,21 +541,32 @@ public final class CrystalModules {
 						return;
 					}
 					if (s.getValue(RespawnAnchorBlock.CHARGE) > 0) {
-						next(safe.on ? Step.SHIELD : Step.BLOW, safe.on ? shield : blow);
+						next(safe ? Step.SHIELD : Step.BLOW, safe ? shield : blow);
 						return;
 					}
 					if (!onAnchor) return;
 					if (!take(self, glow)) return;
+					if (hit.getLocation().distanceTo(self.getEyePosition()) > self.blockInteractionRange()) return;
 					use(self, hit);
-					next(safe.on ? Step.SHIELD : Step.BLOW, safe.on ? shield : blow);
+					next(safe ? Step.SHIELD : Step.BLOW, safe ? shield : blow);
 				}
 				case SHIELD -> {
 					if (!hit.getBlockPos().equals(cover.below()) || hit.getDirection() != Direction.UP) return;
 					if (!take(self, glow)) return;
+					if (hit.getLocation().distanceTo(self.getEyePosition()) > self.blockInteractionRange()) return;
 					use(self, hit);
 					next(Step.BLOW, blow);
 				}
 				case BLOW -> {
+					if (clicked >= 0) {
+						// The answer takes a round trip. Without one it is clicked again.
+						if (age - clicked < answer(self)) return;
+						if (mc.level.getBlockState(anchor).getValue(RespawnAnchorBlock.CHARGE) == 0) {
+							clicked = -1;
+							step = Step.CHARGE;
+							return;
+						}
+					}
 					if (!onAnchor) return;
 					int with = hold.i() - 1;
 					if (self.getInventory().getItem(with).is(Items.GLOWSTONE)) with = slot(s -> !s.is(Items.GLOWSTONE));
@@ -464,13 +575,25 @@ public final class CrystalModules {
 						return;
 					}
 					if (!take(self, with)) return;
+					if (hit.getLocation().distanceTo(self.getEyePosition()) > self.blockInteractionRange()) return;
 					use(self, hit);
-					Toasts.success(name, "Anchor set off");
-					stop(null);
+					clicked = age;
 				}
 				default -> {
 				}
 			}
+		}
+
+		private static int answer(LocalPlayer self) {
+			var info = self.connection.getPlayerInfo(self.getUUID());
+			return 3 + (info == null ? 0 : Math.min(10, info.getLatency() / 50));
+		}
+
+		/** Down again, if your finger still is. */
+		private void stand() {
+			if (!stood) return;
+			stood = false;
+			if (mc.options.toggleCrouch().get() || Keys.held(mc.options.keyShift)) mc.options.keyShift.setDown(true);
 		}
 
 		private void next(Step to, Setting.Range delay) {
@@ -550,44 +673,6 @@ public final class CrystalModules {
 				((ClickBridge) mc).halcyon$use();
 				wait = delay.i();
 			} else if (potion >= 0) throwing = potion;
-		}
-	}
-
-	/** Puts totems where they belong while your inventory is open. */
-	public static final class InventoryTotem extends Module {
-		private final Setting.Choice mode = choice("Mode", "Hover only takes the totem under your mouse", 0, "Hover", "Any totem");
-		private final Setting.Toggle hotbar = toggle("Refill a hotbar slot too", "Once your off hand has one", true);
-		private final Setting.Range slot = when(range("Hotbar slot", "", 9, 1, 9, 1, ""), () -> hotbar.on);
-		private final Setting.Range delay = range("Delay", "", 2, 0, 12, 1, " ticks");
-		private int wait;
-
-		public InventoryTotem() {
-			super("Inventory Totem", "Moves totems to your off hand while the inventory is open", Category.COMBAT, false);
-			bold();
-			presets(1, new String[] {"Relaxed", "Balanced", "Fast"}, new double[][] {{6}, {2}, {0}}, delay);
-		}
-
-		void tick(LocalPlayer self) {
-			if (!enabled() || !(mc.screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen open)) {
-				wait = delay.i();
-				return;
-			}
-			boolean off = !self.getOffhandItem().is(Items.TOTEM_OF_UNDYING), bar = hotbar.on && !self.getInventory().getItem(slot.i() - 1).is(Items.TOTEM_OF_UNDYING);
-			if (!off && !bar) {
-				wait = delay.i();
-				return;
-			}
-			int from = -1;
-			var menu = self.inventoryMenu;
-			if (mode.is("Hover")) {
-				var under = ((dev.halcyon.mixin.ContainerScreenAccessor) open).halcyon$hovered();
-				if (under != null && under.getItem().is(Items.TOTEM_OF_UNDYING)) from = under.index;
-			} else for (int i = 9; i < 36 && from < 0; i++) if (menu.getSlot(i).getItem().is(Items.TOTEM_OF_UNDYING)) from = i;
-			// The slot it would go to is no source.
-			if (from < 0 || from == 45 || !off && from == 35 + slot.i()) return;
-			if (wait-- > 0) return;
-			mc.gameMode.handleInventoryMouseClick(menu.containerId, from, off ? 40 : slot.i() - 1, net.minecraft.world.inventory.ClickType.SWAP, self);
-			wait = delay.i();
 		}
 	}
 }

@@ -63,6 +63,7 @@ public final class EmoteScreen extends Screen {
 		}
 		d.textCenter(Type.SMALL, chosen < 0 ? "Emotes" : "Let go", cx, cy - Type.SMALL.cap() / 2, chosen < 0 ? 0xFF8C8C95 : 0xFFFFFFFF);
 		d.fade(1);
+		d.flush();
 		if (!Modules.held(key)) {
 			int pick = chosen;
 			minecraft.gui.setScreen(null);

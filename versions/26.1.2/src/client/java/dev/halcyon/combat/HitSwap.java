@@ -34,8 +34,8 @@ public final class HitSwap {
 	public static final class ShieldBreaker extends Module {
 		final Setting.Choice when = choice("When", "Auto hits as soon as you aim at a raised shield", 0, "Auto", "On hit");
 		final Setting.Choice stun = choice("Stun", "Axe hits again in the very tick the shield breaks. Mace and sword follow one tick later", 0, "Axe", "Mace slam", "Sword", "Off");
-		final Setting.Range back = range("Swap back", "", 1, 1, 6, 1, " ticks");
-		final Setting.Range react = range("Reaction", "Time a shield has to be up first", 1, 0, 8, 1, " ticks");
+		final Setting.Range back = delay("Swap back", "", 50, 50, 300);
+		final Setting.Range react = delay("Reaction", "Time a shield has to be up first", 50, 0, 400);
 		private String state = "";
 
 		public ShieldBreaker() {
@@ -65,7 +65,7 @@ public final class HitSwap {
 	public static final class AttributeSwap extends Module {
 		final Setting.Toggle smash = toggle("Smash when falling", "Density or plain mace after a 1.5 block fall", true);
 		final Setting.Toggle breach = toggle("Breach on the ground", "Sword damage with a breach mace's armour piercing", true);
-		final Setting.Range back = range("Swap back", "", 1, 1, 6, 1, " ticks");
+		final Setting.Range back = delay("Swap back", "", 50, 50, 300);
 
 		@Override
 		public void plan(dev.halcyon.visual.Guide.Plan p) {

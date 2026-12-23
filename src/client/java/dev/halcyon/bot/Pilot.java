@@ -310,6 +310,11 @@ public final class Pilot extends FightModule {
 		private Vec3 thrownFrom, thrownAt, thrownWith;
 		private boolean measured;
 		boolean leaveSpear, rockets;
+		/**
+		 * Elytra activation state machine — simulates the real jump sequence Grim expects.
+		 * 0 = idle, 1 = want to glide (release jump this tick), 2 = jump released for one tick (re-press now).
+		 */
+		private int glideState;
 
 		void grab(LocalPlayer self) {
 			refillFrom = -1;
@@ -341,6 +346,7 @@ public final class Pilot extends FightModule {
 		void drop() {
 			if (free && self != null) look();
 			free = false;
+			glideState = 0;
 			for (KeyMapping key : new KeyMapping[] {mc.options.keyUp, mc.options.keyDown, mc.options.keyLeft, mc.options.keyRight, mc.options.keyJump, mc.options.keySprint, mc.options.keyUse}) {
 				key.setDown(Keys.held(key));
 			}
@@ -349,6 +355,8 @@ public final class Pilot extends FightModule {
 		void before(LocalPlayer self) {
 			this.self = self;
 			letGo();
+			// Landing or entering water cancels a pending elytra open.
+			if (glideState > 0 && (self.onGround() || self.isInWater() || self.isFallFlying())) glideState = 0;
 			// Someone else turned us, a teleport for example: carry on from there instead of snapping back.
 			if (Math.abs(Mth.wrapDegrees(self.getYRot() - shownYaw)) > 0.05F || Math.abs(self.getXRot() - shownPitch) > 0.05F) {
 				fromYaw = toYaw = self.getYRot();
@@ -391,18 +399,29 @@ public final class Pilot extends FightModule {
 			}
 		}
 
-		/** Clicks are out; now the turn and the keys for this tick's movement. */
+		/** Keys for this tick's movement. The rotation stays what before() set so sendPosition matches the attack. */
 		void after(LocalPlayer self) {
 			fromYaw = toYaw;
 			fromPitch = toPitch;
 			toYaw = nextYaw;
 			toPitch = nextPitch;
-			face(toYaw, toPitch);
+			// Don't face() here — before() of the next tick applies the rotation.
+			// This keeps sendPosition's rotation equal to the rotation active during brain.tick() attacks.
 			mc.options.keyUp.setDown(forward > 0);
 			mc.options.keyDown.setDown(forward < 0);
 			mc.options.keyLeft.setDown(strafe > 0);
 			mc.options.keyRight.setDown(strafe < 0);
-			mc.options.keyJump.setDown(jump);
+			// Elytra sequence: release jump for one tick, then re-press so vanilla's aiStep opens the elytra.
+			if (glideState == 1) {
+				mc.options.keyJump.setDown(false);
+				glideState = 2;
+			} else if (glideState == 2) {
+				mc.options.keyJump.setDown(true);
+				glideState = self.isFallFlying() ? 0 : 2;
+			} else {
+				mc.options.keyJump.setDown(jump);
+			}
+			if (self.isFallFlying()) glideState = 0;
 			mc.options.keySprint.setDown(sprint);
 			if (!sprint && self.isSprinting()) self.setSprinting(false);
 			mc.options.keyUse.setDown(self.isUsingItem());
@@ -566,8 +585,9 @@ public final class Pilot extends FightModule {
 
 		@Override
 		void glide() {
-			if (self.isFallFlying() || !self.tryToStartFallFlying()) return;
-			self.connection.send(new net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket(self, net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.START_FALL_FLYING));
+			if (self.isFallFlying()) return;
+			// Begin the real jump sequence: release → re-press → vanilla opens the elytra.
+			if (glideState == 0) glideState = 1;
 		}
 
 		@Override

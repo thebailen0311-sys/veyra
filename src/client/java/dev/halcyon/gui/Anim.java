@@ -5,7 +5,7 @@ import java.util.Map;
 
 /** Named values that glide toward their target, independent of frame rate. */
 public final class Anim {
-	private final Map<String, Float> values = new HashMap<>();
+	private final Map<String, float[]> values = new HashMap<>();
 	private long last = System.nanoTime();
 	private float dt;
 
@@ -26,16 +26,24 @@ public final class Anim {
 	}
 
 	public float from(String key, float start, float target, float speed) {
-		float v = values.getOrDefault(key, start);
+		float[] at = values.get(key);
+		if (at == null) values.put(key, at = new float[] {start});
+		float v = at[0];
+		// Most things stand still most of the time.
+		if (v == target) return v;
 		v += (target - v) * (1 - (float) Math.exp(-speed * dt));
-		if (Math.abs(target - v) < 0.001F) v = target;
-		values.put(key, v);
-		return v;
+		return at[0] = Math.abs(target - v) < 0.001F ? target : v;
+	}
+
+	/** Where it is now, or 0 when it never moved. */
+	public float now(String key) {
+		float[] at = values.get(key);
+		return at == null ? 0 : at[0];
 	}
 
 	/** Remembers a measured value for the next frame; read it back with {@code to(key, 0, 0)}. */
 	public void set(String key, float value) {
-		values.put(key, value);
+		values.put(key, new float[] {value});
 	}
 
 	public void forget(String key) {

@@ -31,11 +31,24 @@ float hash(vec3 p) {
     p *= 17.0;
     return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
 }
+// The eight corners share their coordinates, so each is prepared once and all hashes come out of two vectors.
 float noise(vec3 x) {
     vec3 i = floor(x), f = fract(x);
     f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-        mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+    vec3 a = fract(i * 0.3183099 + 0.1) * 17.0, b = fract((i + 1.0) * 0.3183099 + 0.1) * 17.0;
+    vec4 u = vec4(a.x, b.x, a.x, b.x), v = vec4(a.y, a.y, b.y, b.y), uv = u * v, sum = u + v;
+    vec4 c = mix(fract(uv * a.z * (sum + a.z)), fract(uv * b.z * (sum + b.z)), f.z);
+    vec2 e = mix(c.xy, c.zw, f.y);
+    return mix(e.x, e.y, f.x);
+}
+// noise(vec3(p.x, 0, p.y)) with half the corners.
+float level(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    vec2 a = fract(i * 0.3183099 + 0.1) * 17.0, b = fract((i + 1.0) * 0.3183099 + 0.1) * 17.0;
+    vec4 u = vec4(a.x, b.x, a.x, b.x), w = vec4(a.y, a.y, b.y, b.y), c = fract(u * 1.7 * w * (u + 1.7 + w));
+    vec2 e = mix(c.xy, c.zw, f.y);
+    return mix(e.x, e.y, f.x);
 }
 float depth(vec2 uv) {
     return texture(BlurSampler, uv).r;
@@ -55,7 +68,11 @@ vec3 toward(vec2 uv) {
 float flat_(vec2 x) {
     vec2 i = floor(x), f = fract(x);
     f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
+    vec2 a = fract(i * 0.3183099 + 0.1) * 17.0, b = fract((i + 1.0) * 0.3183099 + 0.1) * 17.0;
+    float z = fract(1.7 * 0.3183099 + 0.1) * 17.0;
+    vec4 u = vec4(a.x, b.x, a.x, b.x), v = vec4(a.y, a.y, b.y, b.y), c = fract(u * v * z * (u + v + z));
+    vec2 e = mix(c.xy, c.zw, f.y);
+    return mix(e.x, e.y, f.x);
 }
 float billow(vec2 p) {
     float v = 0.0, a = 0.5;
@@ -71,7 +88,10 @@ float rain(vec2 uv, float t, float far) {
     float sum = 0.0;
     for (int i = 0; i < 4; i++) {
         float k = float(i), size = 16.0 + k * 20.0;
+        if (far <= 1.0 + k * 3.5) break;
         vec2 p = uv * vec2(size, 1.5 + k * 0.7) + vec2(uv.y * (1.6 + k), 0.0);
+        // Most places lie between the streaks.
+        if (abs(fract(p.x) - 0.5) >= 0.055) continue;
         p.y += t * (5.4 - k * 0.7) + hash2(vec2(floor(p.x), k)) * 9.0;
         vec2 f = fract(p);
         float line = smoothstep(0.055, 0.0, abs(f.x - 0.5)) * smoothstep(0.0, 0.45, f.y) * smoothstep(0.62, 0.55, f.y);
@@ -83,9 +103,11 @@ float rain(vec2 uv, float t, float far) {
 // What a wet surface shows: walks along the mirrored line until something on screen is in front of it.
 vec4 mirror(vec3 p, vec3 m) {
     float s = 0.3, last = 0.0;
+    // A straight line stays one on the screen, so its two ends are projected once.
+    vec4 from = Forward * vec4(p, 1.0), along = Forward * vec4(m, 0.0);
     for (int i = 0; i < 16; i++) {
         vec3 q = p + m * s;
-        vec4 c = Forward * vec4(q, 1.0);
+        vec4 c = from + along * s;
         if (c.w <= 0.05) break;
         vec2 uv = c.xy / c.w * 0.5 + 0.5;
         if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0) break;
@@ -94,7 +116,7 @@ vec4 mirror(vec3 p, vec3 m) {
             float a = last, b = s;
             for (int k = 0; k < 4; k++) {
                 float h = (a + b) * 0.5;
-                c = Forward * vec4(p + m * h, 1.0);
+                c = from + along * h;
                 vec2 at = c.xy / c.w * 0.5 + 0.5;
                 if (length(p + m * h) > length(place(at))) { b = h; uv = at; } else a = h;
             }
@@ -129,6 +151,7 @@ vec3 heaven(vec3 v, float t, vec2 hit) {
     float a = billow(q * 1.1 + vec2(t * 0.05, t * 0.02)), b = billow(q * 2.3 - vec2(t * 0.07, 0.0) + a * 1.6);
     float thick = smoothstep(0.25, 0.85, a * 0.55 + b * 0.55);
     vec3 c = mix(vec3(0.30, 0.35, 0.42), vec3(0.055, 0.07, 0.095), thick) * (0.75 + 0.5 * smoothstep(0.35, 0.0, abs(v.y)));
+    if (hit.x < 0.00001) return c;
     // The bolt itself, jagged, with one branch, and the clouds lit from inside around it.
     float turn = (hash2(vec2(hit.y, 8.0)) - 0.5) * 6.2831, x = atan(v.x, v.z) - turn;
     x = (fract(x / 6.2831 + 0.5) - 0.5) * 6.2831;
@@ -142,8 +165,11 @@ float flakes(vec2 uv, float t) {
     for (int i = 0; i < 3; i++) {
         float size = 9.0 + float(i) * 8.0;
         vec2 p = uv * size + vec2(sin(t * 0.5 + float(i) * 2.0) * 0.6, t * (1.5 - float(i) * 0.3));
-        vec2 c = floor(p), f = fract(p) - 0.5 - 0.3 * (vec2(hash2(c), hash2(c + 5.0)) - 0.5);
-        sum += step(0.45, hash2(c + 11.0)) * smoothstep(0.09, 0.02, length(f)) * (1.0 - float(i) * 0.22);
+        // A flake never gets further than this from the middle of its cell.
+        vec2 c = floor(p), off = abs(fract(p) - 0.5);
+        if (max(off.x, off.y) >= 0.24 || hash2(c + 11.0) < 0.45) continue;
+        vec2 f = fract(p) - 0.5 - 0.3 * (vec2(hash2(c), hash2(c + 5.0)) - 0.5);
+        sum += smoothstep(0.09, 0.02, length(f)) * (1.0 - float(i) * 0.22);
     }
     return sum;
 }
@@ -240,26 +266,31 @@ void main() {
 #if defined(NEON)
     // Night rain in a city: everything wet, the ground a mirror, colour hanging in the air.
     vec3 v = normalize(p);
-    float wet = top * (0.35 + 0.65 * smoothstep(0.36, 0.60, noise(w * vec3(0.42, 0.0, 0.42)))) * exp(-far * 0.02);
-    vec2 tilt = far < 28.0 ? rings(w.xz, t) * 0.055 : vec2(0.0);
-    vec3 m = reflect(v, normalize(n + vec3(tilt.x, 0.0, tilt.y) + 0.018 * (vec3(noise(w * 5.0 + t), 0.5, noise(w * 5.0 - t)) - 0.5)));
+    float wet = top * (0.35 + 0.65 * smoothstep(0.36, 0.60, level(w.xz * 0.42))) * exp(-far * 0.02);
+    // Water running down the walls catches the light.
+    float run = top < 1.0 && n.y >= -0.5 ? pow(noise(vec3(w.x * 7.0 + w.z * 7.0, w.y * 1.3 + t * 2.2, 2.0)), 5.0) * (1.0 - top) : 0.0;
+    vec3 m = v;
+    // Dry places show none of this.
+    if (wet > 0.02 || run * fade > 0.002) {
+        vec2 tilt = far < 28.0 ? rings(w.xz, t) * 0.055 : vec2(0.0);
+        m = reflect(v, normalize(n + vec3(tilt.x, 0.0, tilt.y) + 0.018 * (vec3(noise(w * 5.0 + t), 0.5, noise(w * 5.0 - t)) - 0.5)));
+    }
     float shine = 0.42 + 0.58 * pow(1.0 - max(dot(-v, n), 0.0), 3.0);
     col = mix(vec3(grey), col, 0.55);
     vec3 glow = mix(First.rgb, Second.rgb, 0.5 + 0.5 * sin(m.x * 3.0 + m.z * 2.4)), night = col * vec3(0.24, 0.28, 0.40);
     // Two big coloured lights that never move, so walls get a warm and a cold side.
     night += col * (First.rgb * max(dot(n, vec3(0.80, 0.25, 0.55)), 0.0) + Second.rgb * max(dot(n, vec3(-0.70, 0.25, -0.66)), 0.0)) * 1.55;
-    if (wet > 0.02) {
+    // Far out the haze swallows the reflection before it reaches a single step of brightness.
+    if (wet > 0.02 && wet * shine * exp(-far * 0.020) > 0.0008) {
         vec4 seen = mirror(p, m);
         vec3 back = mix(glow * 0.75 * pow(max(0.0, 1.0 - abs(m.y - 0.12) * 1.2), 2.5), seen.rgb * (0.50 + glow * 1.4), seen.a);
         night = mix(night, night * 0.45 + back, wet * shine);
     }
-    // Water running down the walls catches the light.
-    float run = pow(noise(vec3(w.x * 7.0 + w.z * 7.0, w.y * 1.3 + t * 2.2, 2.0)), 5.0) * (1.0 - top) * step(-0.5, n.y);
     col = night + glow * run * 0.55 * fade + tint * edge * 0.85 * fade;
     col = mix(mix(First.rgb, Second.rgb, 0.5 + 0.5 * sin(w.x * 0.05 + w.z * 0.04)) * 0.26, col, exp(-far * 0.020)) + vec3(0.6, 0.7, 0.9) * rain(wide, t, far) * 0.20;
 #elif defined(FROST)
     // Snow settles on everything that faces up; the rest freezes over.
-    float snow = top * smoothstep(0.25, 0.55, noise(w * 0.8) * 0.6 + noise(w * 3.0) * 0.4), rime = smoothstep(0.10, 0.0, cracks(w * 1.6, n)) * (1.0 - top) * fade;
+    float snow = top * smoothstep(0.25, 0.55, noise(w * 0.8) * 0.6 + noise(w * 3.0) * 0.4), rime = top < 1.0 ? smoothstep(0.10, 0.0, cracks(w * 1.6, n)) * (1.0 - top) * fade : 0.0;
     vec3 ice = mix(vec3(grey), vec3(0.55, 0.75, 0.95), 0.45) * vec3(0.80, 0.98, 1.18);
     col = mix(ice, vec3(0.86, 0.93, 1.0) * (0.30 + 0.85 * grey + 0.10), snow * 0.85) + vec3(0.6, 0.8, 1.0) * rime * 0.20 + vec3(0.35, 0.55, 0.85) * pow(1.0 - max(dot(normalize(-p), n), 0.0), 4.0) * 0.30;
     float glint = pow(noise(floor(w * 14.0) + floor(t * 2.0) * 0.37), 26.0) * (snow + 0.2);
@@ -303,19 +334,19 @@ void main() {
     // Cold light, everything soaked, puddles that mirror the world, and lightning that throws hard shadows for a moment.
     vec2 hit = strike(t);
     vec3 v = normalize(p);
-    float puddle = top * smoothstep(0.40, 0.56, noise(w * vec3(0.38, 0.0, 0.38)) * 0.75 + noise(w * vec3(1.5, 0.0, 1.5)) * 0.25), damp = top * 0.22 + puddle * 0.78;
-    vec2 tilt = far < 28.0 ? rings(w.xz, t) * (0.04 + 0.05 * puddle) : vec2(0.0);
-    vec3 m = reflect(v, normalize(n + vec3(tilt.x, 0.0, tilt.y) + (0.016 + 0.05 * (1.0 - puddle)) * (vec3(noise(w * 6.0 + t * 1.4), 0.5, noise(w * 6.0 - t * 1.2)) - 0.5)));
+    float puddle = top * smoothstep(0.40, 0.56, level(w.xz * 0.38) * 0.75 + level(w.xz * 1.5) * 0.25), damp = top * 0.22 + puddle * 0.78;
     float shine = 0.34 + 0.66 * pow(1.0 - max(dot(-v, n), 0.0), 3.0);
     col = mix(vec3(grey), col, 0.55) * vec3(0.42, 0.50, 0.61) * (1.0 - 0.35 * damp) * (0.80 + 0.35 * max(n.y, 0.0));
-    if (damp > 0.02) {
+    if (damp > 0.02 && damp * exp(-far * 0.0165) > 0.0008) {
+        vec2 tilt = far < 28.0 ? rings(w.xz, t) * (0.04 + 0.05 * puddle) : vec2(0.0);
+        vec3 m = reflect(v, normalize(n + vec3(tilt.x, 0.0, tilt.y) + (0.016 + 0.05 * (1.0 - puddle)) * (vec3(noise(w * 6.0 + t * 1.4), 0.5, noise(w * 6.0 - t * 1.2)) - 0.5)));
         vec4 seen = mirror(p, m);
         vec3 above = mix(vec3(0.16, 0.20, 0.26), vec3(0.46, 0.54, 0.64), smoothstep(0.7, 0.0, m.y)) + vec3(0.7, 0.8, 1.0) * hit.x * 0.5;
         col = mix(col, mix(above, seen.rgb * vec3(0.52, 0.60, 0.70), seen.a), damp * shine);
         col += vec3(0.5, 0.6, 0.7) * puddle * max(tilt.x + tilt.y, 0.0) * 2.2;
     }
     // Water running down walls.
-    col += vec3(0.5, 0.6, 0.72) * pow(noise(vec3(w.x * 7.0 + w.z * 7.0, w.y * 1.3 + t * 2.4, 2.0)), 5.0) * (1.0 - top) * step(-0.5, n.y) * fade * 0.55;
+    if (top < 1.0 && n.y >= -0.5) col += vec3(0.5, 0.6, 0.72) * pow(noise(vec3(w.x * 7.0 + w.z * 7.0, w.y * 1.3 + t * 2.4, 2.0)), 5.0) * (1.0 - top) * fade * 0.55;
     float turn = (hash2(vec2(hit.y, 8.0)) - 0.5) * 6.2831;
     col += vec3(0.7, 0.8, 1.0) * hit.x * (0.06 + 0.85 * max(dot(n, normalize(vec3(sin(turn), 0.6, cos(turn)))), 0.0)) * (0.15 + grey);
     // Sheets of rain in the distance, drifting with the wind.
@@ -349,7 +380,7 @@ void main() {
     col += vec3(1.0, 0.60, 0.25) * edge * into * 0.55 + vec3(1.0, 0.7, 0.4) * pow(1.0 - max(dot(-v, n), 0.0), 4.0) * (0.10 + 0.5 * into) * 0.6;
     float haze = 1.0 - exp(-far * (0.008 + 0.012 * into * into)), shaft = 0.0;
     vec4 c = Forward * vec4(from * 100.0, 1.0);
-    if (c.w > 0.0) {
+    if (c.w > 0.0 && into > 0.04) {
         vec2 step2 = (c.xy / c.w * 0.5 + 0.5 - texCoord) / 14.0, at = texCoord + step2 * hash2(gl_FragCoord.xy);
         for (int i = 0; i < 12; i++) {
             if (at.x > 0.0 && at.x < 1.0 && at.y > 0.0 && at.y < 1.0) shaft += min(length(place(at)), 120.0) / 120.0;

@@ -32,8 +32,13 @@ vec3 hash3(vec3 p) {
 float noise(vec3 p) {
     vec3 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-               mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+    // hash() for all eight corners at once; they share their coordinates.
+    vec3 a = fract(i * vec3(0.1031, 0.1030, 0.0973)), b = fract((i + 1.0) * vec3(0.1031, 0.1030, 0.0973));
+    vec4 u = vec4(a.x, b.x, a.x, b.x), v = vec4(a.y, a.y, b.y, b.y), both = u * (v + 33.33) + v * (u + 33.33);
+    vec4 low = both + a.z * (a.z + 33.33), high = both + b.z * (b.z + 33.33);
+    vec4 c = mix(fract((u + low + v + low) * (a.z + low)), fract((u + high + v + high) * (b.z + high)), f.z);
+    vec2 e = mix(c.xy, c.zw, f.y);
+    return mix(e.x, e.y, f.x);
 }
 const mat3 SPIN = mat3(0.0, 0.8, 0.6, -0.8, 0.36, -0.48, -0.6, -0.48, 0.64);
 float fbm(vec3 p, int n) {
@@ -67,10 +72,14 @@ vec4 sky(vec3 d) {
     vec3 p = d * 1.9;
     float t = Look.x * 0.022;
     vec3 q = vec3(fbm(p + t, 4), fbm(p + vec3(5.2, 1.3, 2.8), 4), fbm(p + vec3(1.7, 9.2, 4.1) - t, 4));
-    float gas = fbm(p * 1.25 + q * 2.3, 6), fine = fbm(p * 3.4 + q * 3.1 + 11.0, 5);
-    float mass = smoothstep(0.36, 0.78, gas + 0.10 * (fine - 0.5));
-    float dust = smoothstep(0.44, 0.66, fbm(p * 2.2 + q * 1.5 + 21.0, 5));
+    float gas = fbm(p * 1.25 + q * 2.3, 6);
     vec3 deep = mix(vec3(0.006, 0.008, 0.020), First.rgb * 0.07, 0.5);
+    // Empty space: whatever the finer layers say, no gas is left here.
+    if (gas < 0.31) return vec4(deep, 1.0);
+    float fine = fbm(p * 3.4 + q * 3.1 + 11.0, 5);
+    float mass = smoothstep(0.36, 0.78, gas + 0.10 * (fine - 0.5));
+    if (mass <= 0.0) return vec4(deep, 1.0);
+    float dust = smoothstep(0.44, 0.66, fbm(p * 2.2 + q * 1.5 + 21.0, 5));
     vec3 body = mix(First.rgb, Second.rgb, smoothstep(0.38, 0.64, q.y + 0.12 * (fine - 0.5)));
     vec3 col = deep + body * mass * (0.22 + 0.85 * fine * fine * 2.0);
     // Hot cores where the gas is thickest, dark lanes of dust in front.
@@ -85,12 +94,16 @@ vec4 sky(vec3 d) {
     float lat = dot(d, axis), lon = max(0.0, dot(d, core));
     float warp = fbm(d * 3.0 + Look.x * 0.010, 5) - 0.5;
     float band = exp(-pow((lat + warp * 0.16) * (3.9 - 1.5 * lon * lon), 2.0));
-    float cloud = fbm(d * 6.0 + warp * 2.0 - Look.x * 0.016, 6);
-    float lane = smoothstep(0.40, 0.68, fbm(d * vec3(5.0) + vec3(warp * 3.4) + 8.0, 6)) * exp(-pow((lat + warp * 0.25) * 9.0, 2.0));
+    // Away from the band neither its clouds nor its dust lanes can be seen, so they are not worked out.
+    float dark = exp(-pow((lat + warp * 0.25) * 9.0, 2.0)), lane = 0.0;
+    if (dark > 0.0005) lane = smoothstep(0.40, 0.68, fbm(d * vec3(5.0) + vec3(warp * 3.4) + 8.0, 6)) * dark;
     vec3 col = mix(vec3(0.008, 0.012, 0.028), First.rgb * 0.06, 0.4);
     vec3 dustlight = mix(mix(vec3(0.42, 0.50, 0.72), First.rgb, 0.35), mix(vec3(1.0, 0.80, 0.58), Second.rgb, 0.25), pow(lon, 3.0));
-    col += dustlight * band * (0.10 + 0.95 * cloud * cloud * 1.9) * (0.55 + 1.3 * pow(lon, 4.0));
-    col += Second.rgb * pow(max(0.0, fbm(d * 9.0 + 3.0, 4) - 0.52), 1.5) * band * 2.2;
+    if (band > 0.00002) {
+        float cloud = fbm(d * 6.0 + warp * 2.0 - Look.x * 0.016, 6);
+        col += dustlight * band * (0.10 + 0.95 * cloud * cloud * 1.9) * (0.55 + 1.3 * pow(lon, 4.0));
+        col += Second.rgb * pow(max(0.0, fbm(d * 9.0 + 3.0, 4) - 0.52), 1.5) * band * 2.2;
+    }
     col *= 1.0 - 0.86 * lane;
     return vec4(col, 1.0 - 0.8 * lane);
 }
@@ -109,7 +122,10 @@ vec4 sky(vec3 d) {
             float slow = Look.x * 0.085;
             vec2 bend = vec2(noise(vec3(p * 0.55, slow)), noise(vec3(p.yx * 0.55 + 9.0, slow))) * 2.6;
             float fold = noise(vec3(p * 0.62 + bend, slow * 1.4));
-            float curtain = pow(max(0.0, 1.0 - abs(fold - 0.5) * 7.5), 2.0);
+            // Between two curtains there is nothing to light.
+            float curtain = max(0.0, 1.0 - abs(fold - 0.5) * 7.5);
+            if (curtain <= 0.0) continue;
+            curtain *= curtain;
             float rays = 0.45 + 0.55 * noise(vec3((p + bend) * 7.0, slow * 5.0));
             light += mix(First.rgb, Second.rgb, smoothstep(0.12, 0.8, h)) * curtain * rays * exp(-h * 2.6) * smoothstep(0.0, 0.06, h);
         }
@@ -129,14 +145,16 @@ vec4 sky(vec3 d) {
     if (up > 0.005) {
         vec2 p = d.xz / (up + 0.16);
         vec3 at = vec3(p * 1.15 + Look.x * 0.018, Look.x * 0.018);
-        float soft = fbm(at + fbm(at * 1.7, 3) * 0.9, 6);
-        float toward = fbm(at + vec3(sun.xz * 0.16, 0.0) + fbm(at * 1.7, 3) * 0.9, 5);
+        float swell = fbm(at * 1.7, 3) * 0.9, soft = fbm(at + swell, 6);
         cover = smoothstep(0.46, 0.72, soft) * smoothstep(0.0, 0.10, up);
+        if (cover > 0.0) {
+        float toward = fbm(at + vec3(sun.xz * 0.16, 0.0) + swell, 5);
         // Lit from below and from the side the sun is on.
         float lit = clamp(0.55 + (soft - toward) * 5.0, 0.0, 1.0);
         vec3 shade = mix(vec3(0.20, 0.13, 0.25), First.rgb * 0.35, 0.3), bright = mix(vec3(1.0, 0.60, 0.42), Second.rgb, 0.4);
         vec3 c = mix(shade, bright * (0.9 + 0.8 * pow(near, 3.0)), lit * (0.45 + 0.55 * near));
         col = mix(col, c, cover * 0.92);
+        }
     }
     return vec4(col, (1.0 - cover) * smoothstep(0.25, 0.7, up) * 0.6);
 }
@@ -180,9 +198,11 @@ vec4 sky(vec3 d) {
     float r = length(uv), front = step(0.0, dot(d, c));
     // Light passing close by is bent around the shadow.
     vec3 bent = normalize(d + (side * uv.x + top * uv.y) / max(r, 0.2) * -0.16 / max(r * r, 0.35) * front);
-    vec3 q = bent * 2.2 + Look.x * 0.012;
-    float gas = fbm(q + fbm(q * 1.6, 4) * 1.4, 6);
-    vec3 col = vec3(0.004, 0.005, 0.012) + mix(First.rgb, Second.rgb, fbm(q * 1.4 + 4.0, 3)) * pow(smoothstep(0.38, 0.85, gas), 1.6) * 0.30;
+    vec3 q = bent * 2.2 + Look.x * 0.012, col = vec3(0.004, 0.005, 0.012);
+    float shadow = smoothstep(1.08, 1.02, r) * front;
+    // Nothing behind the shadow gets through it.
+    float gas = shadow < 1.0 ? fbm(q + fbm(q * 1.6, 4) * 1.4, 6) : 0.0;
+    if (gas > 0.38) col += mix(First.rgb, Second.rgb, fbm(q * 1.4 + 4.0, 3)) * pow(smoothstep(0.38, 0.85, gas), 1.6) * 0.30;
     if (front > 0.0 && r < 8.0) {
         float ring = 0.0;
         vec3 fire = vec3(0.0);
@@ -192,13 +212,13 @@ vec4 sky(vec3 d) {
             vec2 e = vec2(uv.x, uv.y * flat_);
             float rr = length(e), a = atan(e.y, e.x);
             float span = i == 0 ? smoothstep(1.5, 1.9, rr) * smoothstep(5.6, 2.2, rr) : smoothstep(1.06, 1.16, rr) * smoothstep(1.75, 1.18, rr);
+            if (span <= 0.0) continue;
             float swirl = fbm(vec3(cos(a - Look.x * 1.1 / rr) * rr * 1.3, sin(a - Look.x * 1.1 / rr) * rr * 1.3, rr * 3.4), 5);
             float beam = pow(1.0 - 0.52 * clamp(uv.x / 3.5, -1.0, 1.0), 2.2);
             vec3 heat = mix(mix(vec3(1.0, 0.94, 0.84), Second.rgb, smoothstep(1.4, 3.0, rr)), First.rgb, smoothstep(2.6, 5.2, rr));
             fire += heat * span * (0.25 + 1.5 * swirl * swirl * 1.7) * beam * (i == 0 ? 1.0 : 0.62);
             if (i == 0) ring = span * step(uv.y, 0.12);
         }
-        float shadow = smoothstep(1.08, 1.02, r);
         col *= 1.0 - shadow;
         col += fire * (1.0 - shadow * (1.0 - ring));
         col += vec3(1.0, 0.9, 0.78) * exp(-abs(r - 1.09) * 38.0) * 0.8;

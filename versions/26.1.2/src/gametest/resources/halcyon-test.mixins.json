@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.halcyon.test.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["MouseAccessor"],
+  "injectors": { "defaultRequire": 1 }
+}
