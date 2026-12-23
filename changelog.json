@@ -1,6 +1,24 @@
 {
-  "updated": "2026-12-23T16:26:50Z",
+  "updated": "2026-12-23T16:55:42Z",
   "entries": [
+    {
+      "version": "1.5.5",
+      "title": "6 7 emote and everyone's cosmetics",
+      "summary": "Veyra 1.5.5 adds the 6 7 emote with golden 3D numbers and shows the cosmetics and walk styles of others with Veyra on Tide MC.",
+      "changes": [
+        "New emote: 6 7, with a golden 6 and 7 over the hands.",
+        "See the wings, headwear, tail, halo, aura, cape and walk style of others with Veyra. Needs the VeyraFriends plugin 1.1.0 on the server.",
+        "Your own emote sounds: add twerk_2 to twerk_4 (or any other emote) and one is drawn each time; others hear the same one.",
+        "Friends module: switches for sharing your cosmetics and for seeing those of others.",
+        "These features are new and not yet tested in game. Please report problems."
+      ],
+      "date": "2026-12-23",
+      "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/7fa2d1b",
+      "sha256": "c3ea0f87130c43997bb9c90288c42796dd6a9a2c09346be453241873090ee87b",
+      "file_size": 28680192,
+      "is_latest": true,
+      "download_url": "https://github.com/thebailen0311-sys/veyra/releases/download/v1.5.5/VeyraLauncher.exe"
+    },
     {
       "version": "1.5.4",
       "title": "See who is on Veyra around you",
@@ -14,7 +32,7 @@
       "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/94484c1",
       "sha256": "7fc9f69b7d3d97b484d5c07aaeeb2a8a24eaf820903c7e90a635eb550867b753",
       "file_size": 28001792,
-      "is_latest": true,
+      "is_latest": false,
       "download_url": "https://github.com/thebailen0311-sys/veyra/releases/download/v1.5.4/VeyraLauncher.exe"
     },
     {
