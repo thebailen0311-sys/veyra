@@ -311,6 +311,15 @@ static class Dist
         t = File.ReadAllText(sh);
         t = Regex.Replace(t, "(?m)^V=[0-9.]+", "V=" + ver);
         File.WriteAllText(sh, t, new UTF8Encoding(false));
+        string[] props = { "gradle.properties", @"versions\26.1.2\gradle.properties", @"versions\26.2\gradle.properties", @"versions\26.3\gradle.properties" };
+        foreach (string rel in props)
+        {
+            string f = Path.Combine(pub, rel);
+            if (!File.Exists(f)) continue;
+            string pr = File.ReadAllText(f);
+            pr = Regex.Replace(pr, "(?m)^mod_version=.*$", "mod_version=" + ver);
+            File.WriteAllText(f, pr, new UTF8Encoding(false));
+        }
     }
 
     public static string GithubToken()
@@ -811,9 +820,10 @@ class MainForm : Form
             string oldJson = File.Exists(clPath) ? File.ReadAllText(clPath) : "";
 
             Log("Copying the live source to the GitHub copy...");
-            string rcArgs = "\"" + live + "\" \"" + pub + "\" /MIR /XD .git build dist run backup old .gradle config saves screenshots crash-reports logs node_modules .idea .vscode /XF .git clientid.txt *.log *.dat accounts.json settings.json hs_err_pid* /NFL /NDL /NJH /NJS /NP";
+            string rcArgs = "\"" + live + "\" \"" + pub + "\" /MIR /XD .git build dist run backup old .gradle config saves screenshots crash-reports logs node_modules .idea .vscode /XF .git clientid.txt *.log *.dat accounts.json settings.json changelog.json hs_err_pid* /NFL /NDL /NJH /NJS /NP";
             var rc = Shell.Run("robocopy.exe", rcArgs, null, 240000, null);
             if (rc.Code >= 8) { Log("Copy failed: " + Clean(rc.Out + rc.Err)); return; }
+            if (oldJson != "" && !File.Exists(clPath)) File.WriteAllText(clPath, oldJson, new UTF8Encoding(false));
 
             string coreFile = Path.Combine(pub, @"launcher\Core.cs");
             if (File.Exists(coreFile) && Regex.IsMatch(File.ReadAllText(coreFile), "const\\s+string\\s+ClientId\\s*=\\s*\"[^\"]+\""))
@@ -874,7 +884,7 @@ class MainForm : Form
                 if (File.Exists(idFile)) File.Copy(idFile, idPub, true);
                 var br = Shell.Run(Dist.ShPath(), "launcher/build.sh", pub, 1200000, null);
                 try { if (File.Exists(idPub)) File.Delete(idPub); } catch (Exception) { }
-                Shell.Git(pub, "checkout -- launcher/Core.cs launcher/build.sh", 20000);
+                Shell.Git(pub, "checkout -- launcher/Core.cs launcher/build.sh gradle.properties versions/26.1.2/gradle.properties versions/26.2/gradle.properties versions/26.3/gradle.properties", 20000);
                 if (br.Code != 0) Log("Build failed: " + Clean(br.Err + br.Out));
                 else
                 {
@@ -893,7 +903,7 @@ class MainForm : Form
             {
                 Log("Build or release error: " + ex.Message);
                 try { string ip = Path.Combine(pub, @"launcher\clientid.txt"); if (File.Exists(ip)) File.Delete(ip); } catch (Exception) { }
-                try { Shell.Git(pub, "checkout -- launcher/Core.cs launcher/build.sh", 20000); } catch (Exception) { }
+                try { Shell.Git(pub, "checkout -- launcher/Core.cs launcher/build.sh gradle.properties versions/26.1.2/gradle.properties versions/26.2/gradle.properties versions/26.3/gradle.properties", 20000); } catch (Exception) { }
             }
 
             string newJson = Changelog.Build(oldJson, ver, sum, DateTime.Now.ToString("yyyy-MM-dd"), commitUrl, downloadUrl != "" ? downloadUrl : cfg.DownloadUrl, Path.Combine(pub, @"dist\SHA256SUMS.txt"));

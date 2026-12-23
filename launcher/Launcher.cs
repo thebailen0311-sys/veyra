@@ -624,7 +624,7 @@ class Launcher : Window {
 			try { fresh = Update.Look(); } catch (Exception) { }
 		});
 		if (fresh && where == "home" && tour == null && !busy) Go("home");
-		if (fresh && !testing) { AutoUpdate(); return; }
+		if (fresh && !testing && tour == null) { AutoUpdate(); return; }
 		ShowUpdated();
 	}
 
@@ -729,7 +729,8 @@ class Launcher : Window {
 			int split = all.IndexOf('\n');
 			updateTag = (split < 0 ? all : all.Substring(0, split)).Trim();
 			updateNotes = (split < 0 ? "" : all.Substring(split + 1)).Trim();
-			if (updateNotes == "") { updateTag = ""; File.Delete(f); return; }
+			try { File.Delete(f); } catch (Exception) { }
+			if (updateNotes == "") { updateTag = ""; return; }
 			Say("Updated to v" + updateTag);
 			if (where == "home" && tour == null) Go("home");
 		} catch (Exception) { }
