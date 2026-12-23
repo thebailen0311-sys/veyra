@@ -1,0 +1,20 @@
+{
+  "updated": "2026-12-23T23:45:00Z",
+  "entries": [
+    {
+      "version": "1.5.0",
+      "title": "Hit Fix, Simple Mode, calmer Storm and Neon rain",
+      "summary": "Veyra 1.5.0 adds the Hit Fix combat module, a Simple Mode for the menu and overlays, and a rain option for the Storm and Neon rain looks. Overlays and the menu draw faster now.",
+      "changes": [
+        "Added Hit Fix: empty clicks are held back until a hit is possible.",
+        "Added Simple Mode: sharp black boxes with no blur and no motion.",
+        "Added the Falling rain option for Storm and Neon rain looks, puddles stay.",
+        "Made overlays, text, icons and the menu faster with batched drawing.",
+        "Added Auto Trap, Auto Drain and the one-window click menu."
+      ],
+      "date": "2026-12-23",
+      "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/750c49a",
+      "is_latest": true
+    }
+  ]
+}
