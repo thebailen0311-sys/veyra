@@ -68,6 +68,8 @@ public final class Svg {
 			Matcher m = PATH.matcher(text);
 			while (m.find()) {
 				Path2D path = path(value(m.group(1), "d"));
+				String faint = value(m.group(1), "opacity");
+				g.setColor(faint == null ? Color.WHITE : new Color(1, 1, 1, Float.parseFloat(faint)));
 				String fill = value(m.group(1), "fill");
 				if (!(fill == null ? value(root, "fill") : fill).equals("none")) g.fill(path);
 				String stroke = value(m.group(1), "stroke");

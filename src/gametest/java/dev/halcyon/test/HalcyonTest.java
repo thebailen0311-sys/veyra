@@ -561,7 +561,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 		world.getServer().runCommand("item replace entity @a weapon.mainhand with netherite_sword");
 		ctx.runOnClient(mc -> {
 			mc.options.enableVsync().set(false);
-			mc.options.framerateLimit().set(260);
+			mc.options.framerateLimit().set(260); mc.options.inactivityFpsLimit().set(net.minecraft.client.InactivityFpsLimit.MINIMIZED);
 			// A line that is always on must not hide the overlays.
 			mc.debugEntries.setStatus(net.minecraft.client.gui.components.debug.DebugScreenEntries.FPS, net.minecraft.client.gui.components.debug.DebugScreenEntryStatus.ALWAYS_ON);
 		});
@@ -777,7 +777,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 		server.runCommand("summon zombie 10.5 -60 8.5 {NoAI:1b,Silent:1b,Rotation:[160f,0f],equipment:{head:{id:netherite_helmet},chest:{id:netherite_chestplate},legs:{id:netherite_leggings},feet:{id:netherite_boots}}}");
 		ctx.runOnClient(mc -> {
 			mc.options.hideGui = true;
-			mc.options.framerateLimit().set(260);
+			mc.options.framerateLimit().set(260); mc.options.inactivityFpsLimit().set(net.minecraft.client.InactivityFpsLimit.MINIMIZED);
 			mc.options.enableVsync().set(false);
 		});
 		ctx.waitTicks(20);
