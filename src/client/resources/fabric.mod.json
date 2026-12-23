@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "halcyon",
+  "version": "${version}",
+  "name": "Veyra",
+  "description": "PvP client: smart triggerbot, smooth aim assist, combat visuals and sparring bots.",
+  "authors": [],
+  "license": "All-Rights-Reserved",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.halcyon.Halcyon"] },
+  "mixins": ["halcyon.mixins.json"],
+  "depends": { "fabricloader": ">=0.18.0", "minecraft": "1.21.11", "java": ">=21", "fabric-api": "*" }
+}

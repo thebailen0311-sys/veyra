@@ -1,0 +1,28 @@
+# Build output, game files and downloads
+build/
+dist/
+.gradle/
+run/
+bin/
+out/
+*.class
+*.log
+# Old copies and local state
+backup/
+old/
+options.txt
+servers.dat
+config/
+saves/
+screenshots/
+crash-reports/
+# Accounts and settings of the launcher
+accounts.json
+settings.json
+launch.log
+*.dat
+hs_err_pid*
+.idea/
+.vscode/
+.claude/
+PLAN.md

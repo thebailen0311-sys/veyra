@@ -1,0 +1,32 @@
+{
+  "required": true,
+  "package": "dev.halcyon.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "MinecraftMixin",
+    "LevelRendererAccessor",
+    "ContainerScreenAccessor",
+    "LevelRendererMixin",
+    "EntityRendererMixin",
+    "AvatarRendererMixin",
+    "PlayerModelMixin",
+    "SkyRendererMixin",
+    "HandMixin",
+    "MouseHandlerMixin",
+    "KeyboardHandlerMixin",
+    "GuiMixin",
+    "GameRendererMixin",
+    "LocalPlayerMixin",
+    "MultiPlayerGameModeMixin",
+    "EnvironmentAttributeProbeMixin",
+    "ClientLevelDataMixin",
+    "PlayerListMixin",
+    "PlayerAdvancementsMixin",
+    "PlayerMixin",
+    "AbstractClientPlayerMixin",
+    "FramerateLimitTrackerMixin",
+    "EntityRenderDispatcherMixin",
+    "ParticleEngineMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

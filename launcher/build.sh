@@ -1,0 +1,28 @@
+#!/bin/sh
+# Builds Veyra for every supported version, then the launcher with all of them inside. Run from the project root.
+set -e
+V=1.4.0
+mkdir -p dist
+# Older jars step aside, they are not deleted.
+mkdir -p build/old
+for J in dist/veyra-*.jar; do [ -f "$J" ] && mv -f "$J" build/old/; done
+./gradlew build -x test -x runClientGameTest -x runGameTest -q
+cp build/libs/veyra-client-$V.jar dist/veyra-$V-mc1.21.11.jar
+RES="/res:dist\\\\veyra-$V-mc1.21.11.jar,veyra-1.21.11.jar"
+for G in 26.1.2 26.2 26.3; do
+ (cd versions/$G && ./gradlew build -x test -x runClientGameTest -x runGameTest -q)
+ cp versions/$G/build/libs/veyra-client-$V.jar dist/veyra-$V-mc$G.jar
+ RES="$RES /res:dist\\\\veyra-$V-mc$G.jar,veyra-$G.jar"
+done
+SND=""
+for W in click hover open success fail on off lofi; do SND="$SND /res:launcher\\sounds\\$W.wav,$W.wav"; done
+F=C:/Windows/Microsoft.NET/Framework64/v4.0.30319
+MSYS2_ARG_CONV_EXCL='*' $F/csc.exe /nologo /target:winexe /optimize+ /platform:anycpu /out:dist\\\\VeyraLauncher.new.exe \
+ /win32icon:launcher\\\\veyra.ico \
+ /r:$F/WPF/PresentationFramework.dll /r:$F/WPF/PresentationCore.dll /r:$F/WPF/WindowsBase.dll /r:$F/System.Xaml.dll /r:$F/System.Web.Extensions.dll /r:$F/Microsoft.VisualBasic.dll /r:$F/System.IO.Compression.dll /r:$F/System.IO.Compression.FileSystem.dll \
+ $RES $SND /res:launcher\\\\veyra.ico,veyra.ico /res:src\\\\client\\\\resources\\\\assets\\\\halcyon\\\\font\\\\veyra-display.ttf,veyra-display.ttf launcher\\\\Launcher.cs launcher\\\\Core.cs launcher\\\\Look.cs /res:launcher\\\\repo.txt,repo.txt
+# An open launcher keeps its file busy, but Windows lets it be moved out of the way.
+[ -f dist/VeyraLauncher.exe ] && mkdir -p build/old && mv dist/VeyraLauncher.exe build/old/VeyraLauncher-$(date +%s).exe
+mv dist/VeyraLauncher.new.exe dist/VeyraLauncher.exe
+# What the launcher checks an update against.
+(cd dist && sha256sum VeyraLauncher.exe veyra-$V-mc*.jar > SHA256SUMS.txt)

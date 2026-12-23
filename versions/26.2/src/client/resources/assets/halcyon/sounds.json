@@ -1,0 +1,47 @@
+{
+ "hover": {
+  "sounds": [
+   "halcyon:hover"
+  ]
+ },
+ "click": {
+  "sounds": [
+   "halcyon:click"
+  ]
+ },
+ "on": {
+  "sounds": [
+   "halcyon:on"
+  ]
+ },
+ "off": {
+  "sounds": [
+   "halcyon:off"
+  ]
+ },
+ "success": {
+  "sounds": [
+   "halcyon:success"
+  ]
+ },
+ "fail": {
+  "sounds": [
+   "halcyon:fail"
+  ]
+ },
+ "open": {
+  "sounds": [
+   "halcyon:open"
+  ]
+ },
+ "close": {
+  "sounds": [
+   "halcyon:close"
+  ]
+ },
+ "slide": {
+  "sounds": [
+   "halcyon:slide"
+  ]
+ }
+}

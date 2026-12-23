@@ -1,0 +1,77 @@
+plugins {
+	id 'fabric-loom' version '1.14.10'
+}
+
+version = project.mod_version
+group = 'dev.halcyon'
+base { archivesName = 'veyra-client' }
+
+loom {
+	splitEnvironmentSourceSets()
+	mods {
+		halcyon { sourceSet sourceSets.client }
+	}
+	runs.configureEach {
+		if (name == 'clientGameTest') property 'fabric.client.gametest.disableNetworkSynchronizer', 'true'
+	}
+}
+
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = 'halcyon-test'
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
+repositories {
+	exclusiveContent {
+		forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+		filter { includeGroup 'maven.modrinth' }
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	mappings loom.officialMojangMappings()
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+// The finished jar in a normal game, next to whatever lies in build/speedmods (Sodium, ImmediatelyFast, ...).
+tasks.register('testJar', Jar) {
+	from sourceSets.gametest.output
+	archiveClassifier = 'test-dev'
+	destinationDirectory = layout.buildDirectory.dir('devlibs')
+}
+tasks.register('remapTestJar', net.fabricmc.loom.task.RemapJarTask) {
+	inputFile = testJar.archiveFile
+	archiveClassifier = 'test'
+	destinationDirectory = layout.buildDirectory.dir('compat-test')
+	classpath.from sourceSets.gametest.compileClasspath
+	addNestedDependencies = false
+}
+tasks.register('runCompat', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+	mods.from remapTestJar, fileTree('build/speedmods') { include '*.jar' }
+	jvmArgs.add '-Dfabric.client.gametest'
+	jvmArgs.add '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
+	runDir = layout.buildDirectory.dir('run/compat')
+}
+
+processClientResources {
+	inputs.property 'version', project.version
+	filesMatching('fabric.mod.json') { expand 'version': project.version }
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 21
+	options.encoding = 'UTF-8'
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_21
+	targetCompatibility = JavaVersion.VERSION_21
+}
