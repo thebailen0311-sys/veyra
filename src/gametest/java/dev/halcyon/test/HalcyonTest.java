@@ -839,6 +839,40 @@ public final class HalcyonTest implements FabricClientGameTest {
 		}
 	}
 
+	/** Every emote is heard, stops with the dance, and gives way to a file of the user's. */
+	private void emoteMusic(ClientGameTestContext ctx) {
+		var emotes = dev.halcyon.cosmetic.Emotes.Emote.values();
+		for (var e : emotes) {
+			ctx.runOnClient(mc -> dev.halcyon.cosmetic.Emotes.play(e));
+			ctx.waitTicks(12);
+			check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Emotes.heard()) == 1, "music of " + e.title);
+		}
+		ctx.runOnClient(mc -> dev.halcyon.cosmetic.Emotes.stop());
+		ctx.waitTicks(12);
+		check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Emotes.heard()) == 0, "the music ends with the dance");
+		var dir = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("veyra-emotes");
+		try {
+			java.nio.file.Files.createDirectories(dir);
+			try (var in = HalcyonTest.class.getResourceAsStream("/assets/halcyon/sounds/emote/dab.ogg")) {
+				java.nio.file.Files.copy(in, dir.resolve("floss.ogg"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			}
+			var tone = new javax.sound.sampled.AudioInputStream(new java.io.ByteArrayInputStream(new byte[44100]), new javax.sound.sampled.AudioFormat(44100, 16, 1, true, false), 22050);
+			javax.sound.sampled.AudioSystem.write(tone, javax.sound.sampled.AudioFileFormat.Type.WAVE, dir.resolve("dab.wav").toFile());
+			for (int i = 4; i < 6; i++) {
+				var e = emotes[i];
+				ctx.runOnClient(mc -> dev.halcyon.cosmetic.Emotes.play(e));
+				ctx.waitTicks(40);
+				check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Emotes.heard()) == 2, "own file for " + e.title);
+			}
+			java.nio.file.Files.delete(dir.resolve("floss.ogg"));
+			java.nio.file.Files.delete(dir.resolve("dab.wav"));
+		} catch (java.io.IOException e) {
+			throw new java.io.UncheckedIOException(e);
+		}
+		ctx.runOnClient(mc -> dev.halcyon.cosmetic.Emotes.stop());
+		ctx.waitTicks(12);
+	}
+
 	/** Hover from standing over running and jumping to landing, every emote, and the wheel. */
 	private void moves(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		world.getServer().runCommand("time set 6000");
@@ -881,6 +915,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 		module("Armour Shader").setEnabled(true);
 		choose("Armour Shader", "On", 1);
 		choose("Armour Shader", "Material", 1);
+		emoteMusic(ctx);
 		for (var e : dev.halcyon.cosmetic.Emotes.Emote.values()) {
 			// Half in plain clothes, half in enchanted armour.
 			if (e.ordinal() == 4) world.getServer().runCommand("clear @a");

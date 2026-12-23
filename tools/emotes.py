@@ -3,7 +3,7 @@ blender -b -P tools/emotes.py -- [preview <folder> [emote ...]]
 One unit is one pixel of the player model. The character looks along -Y, its right hand is at -X, up is +Z."""
 import bpy, json, math, os, sys
 from mathutils import Matrix, Vector, Quaternion, Euler
-FPS = 30
+FPS = 60
 sin, cos, pi = math.sin, math.cos, math.pi
 V = Vector
 
@@ -29,98 +29,126 @@ def K(t, period, *keys):
 def mir(p): return (-p[0],) + tuple(p[1:])
 def wave(t, period, shift=0): return sin(2 * pi * (t / period + shift))
 
+def ease(x): x = max(0, min(1, x)); return x * x * (3 - 2 * x)
+def dip(t, beat, share=.55):
+    """Weight on every beat: down fast, up slowly. 1 at the lowest point, 0 when standing tall."""
+    u = t / beat % 1
+    return ease(u / .22) if u < .22 else 1 - ease((u - .22) / share)
+def spring(t, period, *keys):
+    """Like K, but arrives with a little too much and settles."""
+    n = len(keys)
+    v = K(t, period, *keys)
+    for i in range(n):
+        d = (t - keys[i][0]) % period
+        jump = keys[i][1] - keys[i - 1][1]
+        if d < .4 and jump: v += jump * .10 * math.exp(-d * 11) * sin(d * 24)
+    return v
+
 # ---- the dances: t in seconds; hips and feet in the world, hands in the space of chest, head or world ----
+# Every length is a whole number of frames and of beats, so neither the loop nor the music (tools/emote_music.py) slips.
 def take_the_l(t):
-    # A straight leg out to the side, held for a moment, then a hop onto the other one. Nothing else moves much.
+    # Beat .4: a straight leg flicks out to the side and hangs there, then a light hop onto the other one.
     P = .8
-    foot = lambda u: K(u, P, (0, (6.5, -1, 4.5)), (.09, (12.4, -1.6, 9.2)), (.25, (13.4, -1.6, 10.6)), (.34, (6.5, -1, 4.5)), (.42, (2, -.4, 1.3)), (.49, (1.9, 0, 0)), (.68, (1.9, 0, 0)), (.75, (2.2, -.4, 1.3)))
-    side = K(t, P, (0, 0.), (.12, 1.), (.28, 1.), (.40, 0.), (.52, -1.), (.68, -1.))
-    air = max(0, cos(2 * pi * t / .4)) ** 1.5
-    return dict(len=P * 4, hips=(-1.1 * side, 0, .1 + .45 * abs(side) + 1.3 * air), hipr=(0, 0, -8 * side), chest=(0, 0, 2 * side), head=(2, 0, 3 * side),
+    foot = lambda u: K(u, P, (0, (6.2, -.9, 4.2)), (.08, (12.6, -1.6, 9.8)), (.13, (13.6, -1.6, 11.0)), (.24, (13.2, -1.6, 10.3)), (.33, (6.6, -1, 4.6)), (.41, (2.1, -.4, 1.2)), (.47, (1.9, 0, 0)), (.69, (1.9, 0, 0)), (.75, (2.3, -.4, 1.3)))
+    side = spring(t, P, (0, 0.), (.11, 1.), (.28, 1.), (.40, 0.), (.51, -1.), (.68, -1.))
+    late = spring(t - .05, P, (0, 0.), (.11, 1.), (.28, 1.), (.40, 0.), (.51, -1.), (.68, -1.))
+    air = max(0, cos(2 * pi * t / .4)) ** 1.6
+    return dict(len=P * 4, hips=(-1.2 * side, 0, .1 + .45 * min(1, abs(side)) + 1.35 * air), hipr=(0, 0, -7 * side), chest=(-1.5 * air, 3 * late, 5 * late), head=(3 - 4 * air, 0, 2 * late),
         footL=foot(t), footR=mir(foot(t + P / 2)), kneeL=25, kneeR=25,
-        handR=('head', (-3.3, -5.1, 30.4)), elbowR=(-1, -.2, .1), handL=('chest', (5.6, -2.9, 13.6)), elbowL=(1, .5, -.1))
+        handR=('head', (-3.3, -5.1, 30.4)), elbowR=(-1, -.2, .1), handL=('chest', (5.6, -2.9, 13.6 + .3 * air)), elbowL=(1, .5, -.1))
 
 def griddy(t):
-    # Heels tap in turn while both arms swing together: out and back, then across the belly. At the end the glasses.
-    P, L = .75, 3.75
-    foot = lambda u: K(u, P, (0, (1.9, -1.6, 1.3)), (.11, (2, -4.6, .5)), (.18, (2, -4.9, .2)), (.27, (2, -2.6, .9)), (.38, (1.9, 0, 0)), (.66, (1.9, .3, 0)))
-    eyes = K(t, L, (0, 0.), (2.95, 0.), (3.15, 1.), (3.50, 1.), (3.72, 0.))
+    # Beat .75: heels tap in turn while loose arms swing together, out and back, then across the belly. Every eighth beat the glasses.
+    P, L = .75, 6.0
+    foot = lambda u: K(u, P, (0, (1.9, -1.4, 1.5)), (.10, (2.1, -4.6, .5)), (.16, (2.1, -5.0, .1)), (.26, (2, -2.8, 1.1)), (.37, (1.9, 0, 0)), (.67, (1.9, .3, 0)))
+    eyes = spring(t, L, (0, 0.), (4.95, 0.), (5.20, 1.), (5.68, 1.), (5.94, 0.))
+    c = max(0, min(1, eyes))
     out = .5 - .5 * cos(2 * pi * t / P)
-    step = wave(t, P)
+    lag = .5 - .5 * cos(2 * pi * (t - .05) / P)
+    step, down = wave(t, P), dip(t, P / 2)
     def hand(s):
-        a, m, b = V((s * 1.8, -6.6, 13.2)), V((s * 7.6, -3.2, 12.6)), V((s * 12.2, 2.4, 17.6))
-        low = a * (1 - out) ** 2 + m * (2 * out * (1 - out)) + b * out ** 2
-        return tuple(low.lerp(V((s * 2.9, -5.9, 28.0)), eyes) + V((s * 2, -2, 0)) * (4 * eyes * (1 - eyes)))
-    e = lambda s: tuple(V((s * .6, 1, -.3)).lerp(V((s * 1, -.1, -.3)), eyes))
-    return dict(len=L, hips=(.6 * step, 0, .1 + .35 * abs(wave(t, P, .1))), hipr=(0, 4 * step, 2 * step), chest=((6 - 9 * out) * (1 - eyes) - 3 * eyes, -5 * step, -2 * step),
-        head=((-4 + 5 * out) * (1 - eyes) + 3 * eyes, 2 * step, 0), footL=foot(t), footR=mir(foot(t + P / 2)), kneeL=6, kneeR=6,
+        a, m, b = V((s * 1.6, -6.7, 13.0)), V((s * 7.8, -3.4, 12.0)), V((s * 12.4, 2.6, 17.9))
+        low = a * (1 - lag) ** 2 + m * (2 * lag * (1 - lag)) + b * lag ** 2
+        return tuple(low.lerp(V((s * 2.9, -5.9, 28.0)), eyes) + V((s * 2, -2, 0)) * (4 * c * (1 - c)))
+    e = lambda s: tuple(V((s * .6, 1, -.3)).lerp(V((s * 1, -.1, -.3)), c))
+    return dict(len=L, hips=(.8 * step, 0, .45 - .35 * down), hipr=(0, 5 * step, 2.5 * step), chest=((6 - 9 * out) * (1 - c) - 5 * c, -6 * wave(t - .06, P), -3 * step),
+        head=((-4 + 5 * lag) * (1 - c) - 4 * c, 2 * step, 2 * step * (1 - c) + 6 * c * wave(t, P / 2)), footL=foot(t), footR=mir(foot(t + P / 2)), kneeL=6, kneeR=6,
         handR=('chest', hand(-1)), handL=('chest', hand(1)), elbowR=e(-1), elbowL=e(1))
 
 def twerk(t):
-    L, B = 3.36, .28
-    slow = K(t, L, (0, 0.), (2.05, 0.), (2.30, 1.), (3.15, 1.))
-    pop = (.5 + .5 * wave(t, B)) * (1 - slow) + (.5 + .5 * wave(t, B * 2)) * slow
-    sway = wave(t, L / 2) * (1 - slow) + 1.9 * wave(t, B * 4) * slow
-    look = K(t, L, (0, 0.), (.5, 0.), (.95, 1.), (2.1, 1.), (2.6, 0.))
-    return dict(len=L, waist=(1.5 * sway, -.8, 17.4 - .5 * pop), hipr=(40 - 40 * pop, 0, 5 * sway), chest_world=(30 + 3 * pop, 3 * sway, 2 * sway),
-        head=(-24 + 3 * pop, 38 * look, 10 * look), footL=(3.6, .3, 0), footR=(-3.6, .3, 0), kneeL=12, kneeR=12,
-        handL=('world', (5.8 + .3 * sway, -3.4, 12.6)), handR=('world', (-5.8 + .3 * sway, -3.4, 12.6)), elbowL=(1, .5, .3), elbowR=(-1, .5, .3))
+    # Beat .6: two pops to a beat, then slow heavy ones with a look over the shoulder.
+    L, B = 4.8, .3
+    slow = K(t, L, (0, 0.), (2.85, 0.), (3.1, 1.), (4.55, 1.))
+    pop = (1 - dip(t, B, .7)) * (1 - slow) + (1 - dip(t, B * 2, .7)) * slow
+    sway = wave(t, L / 2) * (1 - slow) + 2.0 * wave(t, B * 4) * slow
+    look = spring(t, L, (0, 0.), (.6, 0.), (.95, 1.), (2.4, 1.), (2.9, 0.))
+    return dict(len=L, waist=(1.6 * sway, -.8, 17.3 - .4 * pop), hipr=(42 - 44 * pop, 3 * sway, 5 * sway), chest_world=(28 + 3 * pop, 3 * sway, 2 * sway),
+        head=(-22 + 3 * pop, 38 * look, 9 * look), footL=(3.6, .3, 0), footR=(-3.6, .3, 0), kneeL=12, kneeR=12,
+        handL=('world', (5.8 + .4 * sway, -3.4, 12.6)), handR=('world', (-5.8 + .4 * sway, -3.4, 12.6)), elbowL=(1, .5, .3), elbowR=(-1, .5, .3))
 
 def scuba(t):
-    # It stinks: one hand over the nose, the other held up in front and fanning. Only the hips and knees rock.
+    # Beat .4, it stinks: one hand on the nose, the other fans the air away. The hips lead, chest and head follow.
     B = .8
-    s, lag, fan = wave(t, B), wave(t - .08, B), wave(t, B / 2)
+    w = lambda d: wave(t - d, B) + .18 * wave(t - d, B / 3)      # a flatter wave: it sits in each side for a moment
+    s, mid, lag = w(0), w(.05), w(.10)
+    fan = wave(t, B / 2)
     step = lambda u: max(0, wave(u, B)) ** 1.4
-    return dict(len=B * 4, hips=(1.5 * s, 0, .1 + .2 * abs(s)), hipr=(0, 7 * s, 4 * s), chest=(3, -9 * lag, -5 * lag), head=(-2, 4 * s, 3 * lag),
-        footL=(2.6, -.2 - .8 * step(t + B / 2), 1.1 * step(t + B / 2)), footR=(-2.6, -.2 - .8 * step(t), 1.1 * step(t)), kneeL=12, kneeR=12,
-        handL=('head', (1.0, -5.5, 26.4)), elbowL=(1, -.1, -.5), handR=('chest', (-8.2 + .4 * lag, -7.2 + .5 * fan, 25.4 + 1.1 * fan)), elbowR=(-1, -.1, -.6))
+    return dict(len=B * 4, hips=(1.7 * s, 0, .35 - .3 * dip(t, B / 2)), hipr=(0, 8 * s, 5 * s), chest=(2, -10 * mid, -6 * mid), head=(-2 + 2 * dip(t, B / 2), 5 * lag, 5 * lag),
+        footL=(2.6, -.2 - .8 * step(t + B / 2), 1.2 * step(t + B / 2)), footR=(-2.6, -.2 - .8 * step(t), 1.2 * step(t)), kneeL=12, kneeR=12,
+        handL=('head', (1.0, -5.5, 26.4)), elbowL=(1, -.1, -.5), handR=('chest', (-8.4 + 1.5 * fan, -7.0 - .5 * abs(fan), 25.2 + .7 * fan)), elbowR=(-1, -.1, -.8))
 
 def floss(t):
-    B, L = .27, 1.08
-    out, through = 8.0, 0
+    # Two swings to a beat of .533: long straight arms, hips always the other way.
+    B = 16 / 60
+    L = B * 4
     def arm(side):
         # Both arms go to the same side together; the inner one crosses in front, then behind.
         keys = []
-        for b, (s, y) in enumerate([(1, -1), (-1, 1), (1, 1), (-1, -1)]):
+        way = [(1, -1), (-1, 1), (1, 1), (-1, -1)]
+        for b, (s, y) in enumerate(way):
             outer = s == side
-            keys.append((b * B, (s * 12.3, -.5, 15.4) if outer else (s * 5.4, 5.3 * y, 14.6)))
-            ny = [(1, -1), (-1, 1), (1, 1), (-1, -1)][(b + 1) % 4]
-            cross = y if not outer else ny[1]
-            keys.append((b * B + B / 2, (side * 5.2, 4.9 * cross, 12.4)))
+            keys.append((b * B, (s * 12.6, -.4, 15.7) if outer else (s * 5.6, 5.4 * y, 14.8)))
+            cross = y if not outer else way[(b + 1) % 4][1]
+            keys.append((b * B + B / 2, (side * 5.2, 4.9 * cross, 12.2)))
         return K(t, L, *keys)
-    s = cos(pi * t / B)
-    return dict(len=L * 2, hips=(-1.9 * s, 0, .1), hipr=(0, 0, 10 * s), chest=(2, 5 * s, -14 * s), head=(0, 0, 5 * s),
+    c = lambda d: cos(pi * (t - d) / B)
+    s = c(0) - .12 * cos(3 * pi * t / B)
+    return dict(len=L * 2, hips=(-2.3 * s, 0, .1), hipr=(0, 0, 11 * s), chest=(2, 5 * s, -15 * s), head=(0, 0, 4 * c(.03)),
         footL=(3.3, 0, 0), footR=(-3.3, 0, 0), kneeL=10, kneeR=10, handR=('chest', arm(-1)), handL=('chest', arm(1)), elbowR=(-.4, 1, 0), elbowL=(.4, 1, 0))
 
 def dab(t):
+    # Beat .75: wind up on the one, hit the dab on the two and hold it; then the other side.
     H, L = 1.5, 3.0
     side = 1 if t % L < H else -1            # which way the straight arm points
     u = t % H
-    k = K(u, H, (0, 0.), (.18, -.16), (.36, 1.08), (.46, .97), (.56, 1.), (1.08, 1.), (1.36, 0.))
+    k = K(u, H, (0, 0.), (.40, -.02), (.58, -.20), (.75, 1.12), (.84, .96), (.93, 1.), (1.28, 1.), (1.46, 0.))
     c = max(0, min(1, k))
-    beat = abs(wave(t, .75))
-    rest = lambda s: V((s * 7.8, -2.4, 14.6 + .8 * beat))
+    beat = 1 - dip(t, .75)
+    rest = lambda s: V((s * 7.8, -2.4, 14.2 + .9 * beat))
     fold, reach = -side, side
-    hands = {fold: rest(fold).lerp(V((fold * -.6 + 0, -7.4, 27.4)), k), reach: rest(reach).lerp(V((reach * 13.4, 1.4, 27.6)), k)}
+    hands = {fold: rest(fold).lerp(V((fold * -.6, -7.4, 27.4)), k), reach: rest(reach).lerp(V((reach * 13.6, 1.4, 27.8)), k)}
     poles = {fold: V((fold * .5, 1, -.3)).lerp(V((fold * 1, -1.0, .75)), c), reach: V((reach * .5, 1, -.3))}
-    return dict(len=L, hips=(-1.5 * side * k, .2, -.02 + .1 * beat), hipr=(0, 8 * side * k, 4 * side * k), chest=(2 + 2 * k, 7 * side * k, 11 * side * k),
-        head=(24 * k + 3 * beat * (1 - c), -30 * side * k, 14 * side * k), footL=(3.4 + .8 * c, 0, 0), footR=(-3.4 - .8 * c, 0, 0), kneeL=22, kneeR=22,
+    return dict(len=L, hips=(-1.6 * side * k, .2, -.02 + .3 * beat * (1 - c)), hipr=(0, 9 * side * k, 5 * side * k), chest=(2 + 2 * k, 8 * side * k, 12 * side * k),
+        head=(24 * k + 4 * (1 - beat) * (1 - c), -30 * side * k, 14 * side * k), footL=(3.4 + .8 * c, 0, 0), footR=(-3.4 - .8 * c, 0, 0), kneeL=22, kneeR=22,
         handL=('chest', tuple(hands[1])), handR=('chest', tuple(hands[-1])), elbowL=tuple(poles[1]), elbowR=tuple(poles[-1]))
 
 def hello(t):
-    L = 2.4
-    s, sway = wave(t, .6), wave(t, L)
-    lag = wave(t - .07, .6)
-    return dict(len=L, hips=(.3 + .3 * sway, 0, .1), hipr=(0, -5, 5 + 2 * sway), chest=(1, 6, -9 - 2 * s), head=(-3 + 2 * wave(t, 1.2), -5, 9 + 5 * sway),
-        footL=(2, 0, 0), footR=(-2.2, 0, 0), kneeL=8, kneeR=8, handR=('chest', (-10.6 + 3.1 * lag, -2.2, 28.6 - .35 * abs(lag))), elbowR=(-.75, .25, -1),
+    # Beat .6: the forearm swings and the hand trails behind it; the body answers softly.
+    L = 4.8
+    s, sway = wave(t, .6), wave(t, 2.4)
+    lag = wave(t - .06, .6)
+    tilt = spring(t, L, (0, -.4), (.2, 1.), (2.3, 1.), (2.6, -.4))
+    return dict(len=L, hips=(.3 + .5 * sway, 0, .3 - .2 * dip(t, .6)), hipr=(0, -5, 4 + 2 * sway), chest=(-1, 6, -8 - 2 * s), head=(-3 + 2 * wave(t, 1.2), -5, 8 * tilt),
+        footL=(2, 0, 0), footR=(-2.2, 0, 0), kneeL=8, kneeR=8, handR=('chest', (-10.4 + 3.6 * lag, -2.2, 28.9 - .7 * abs(lag))), elbowR=(-.75, .25, -1),
         handL=('chest', (6.4, -2.4, 13.9)), elbowL=(1, .55, .1))
 
 def sit(t):
-    L = 4.8
-    a, tap = wave(t, L), max(0, wave(t, .6)) ** 1.5
-    turn = K(t, L, (0, 0.), (1.1, 0.), (1.6, 1.), (2.5, 1.), (3.1, -.7), (4.0, -.7))
-    return dict(len=L, hips=(0, 0, -9.9), hipr=(-14, 0, 0), chest=(-9 + 1.6 * a, 0, 2 * turn), head=(16 + 3 * a - 3 * tap, 32 * turn, -5 * turn),
-        footL=(3.1, -9.2, 0), footR=(-3.4, -10.2, 1.6 * tap), kneeL=16, kneeR=18, handL=('world', (7.2, 7.2, 1.4)), handR=('world', (-7.2, 7.2, 1.4)), elbowL=(.4, 1, .2), elbowR=(-.4, 1, .2))
+    # Beat .6: leaning back on both hands, one foot keeps time, the head looks around.
+    L = 9.6
+    a, tap = wave(t, 4.8), 1 - dip(t, .6, .5)
+    turn = spring(t, L, (0, 0.), (2.2, 0.), (2.7, 1.), (4.6, 1.), (5.2, -.7), (7.4, -.7), (7.9, 0.))
+    return dict(len=L, hips=(0, 0, -9.9), hipr=(-14, 0, 0), chest=(-9 + 1.8 * a, 0, 2 * turn), head=(14 + 3 * a + 3 * dip(t, .6), 32 * turn, -5 * turn),
+        footL=(3.1, -9.2, 0), footR=(-3.4, -10.2, 1.7 * tap), kneeL=16, kneeR=18, handL=('world', (7.2, 7.2, 1.4)), handR=('world', (-7.2, 7.2, 1.4)), elbowL=(.4, 1, .2), elbowR=(-.4, 1, .2))
 
 EMOTES = [('take_the_l', take_the_l), ('griddy', griddy), ('twerk', twerk), ('scuba', scuba), ('floss', floss), ('dab', dab), ('wave', hello), ('sit', sit)]
 
@@ -278,7 +306,9 @@ def main():
                 pb.keyframe_insert('rotation_quaternion', frame=f + 1)
             if f < frames: rows.append([round(v * 1000) for v in game(r)])
         with open(folder + name + '.json', 'w', newline='\n') as o: json.dump({'fps': FPS, 'frames': rows}, o, separators=(',', ':'))
-        print('EMOTE', name, frames, 'frames')
+        worst = max(abs(rows[(i + 1) % frames][k] - 2 * rows[i][k] + rows[i - 1][k]) for i in range(frames) for k in range(0, 66, 11))
+        seam = max(abs(rows[0][k] - rows[-1][k]) for k in range(66) if k % 11 < 3)
+        print('EMOTE', name, frames, 'frames, exact' if abs(dance(0)['len'] * FPS - frames) < 1e-6 else 'frames, SLIPS', 'jerk', worst, 'seam', seam)
     arm.animation_data.action = acts['take_the_l']
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath('tools/emotes.blend'), compress=True)
     if args[:1] == ['preview']:
@@ -297,7 +327,7 @@ def main():
             if args[2:] and name not in args[2:]: continue
             arm.animation_data.action = act
             n = int(act.frame_range[1]) - 1
-            span = min(n, 24) if name in ('take_the_l', 'scuba') else min(n, 40) if name == 'floss' else n
+            span = min(n, dict(take_the_l=48, scuba=48, floss=64, twerk=200, griddy=348, dab=100, wave=72).get(name, n))
             for i in range(9):
                 sc.frame_set(1 + round(span * i / 9))
                 sc.render.filepath = os.path.abspath(f'{args[1]}/{name}_{i}.png')

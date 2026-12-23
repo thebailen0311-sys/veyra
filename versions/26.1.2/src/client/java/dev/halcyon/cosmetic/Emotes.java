@@ -35,8 +35,12 @@ public final class Emotes {
 		}
 
 		Dance dance() {
-			if (dance == null) dance = Dance.load(name().toLowerCase(java.util.Locale.ROOT));
+			if (dance == null) dance = Dance.load(file());
 			return dance;
+		}
+
+		String file() {
+			return name().toLowerCase(java.util.Locale.ROOT);
 		}
 	}
 
@@ -44,10 +48,20 @@ public final class Emotes {
 	static final class Wheel extends Module {
 		final Setting.Bind open = bind("Wheel key", "Hold it, point at an emote, let go");
 		final Setting.Toggle turn = toggle("Show yourself", "Third person while an emote plays", true);
+		final Setting.Range music = range("Music", "0 is silent", 60, 0, 100, 5, "%");
+		final Setting.Range others = when(range("Music of others", "", 40, 0, 100, 5, "%"), () -> music.get() > 0);
 
 		Wheel() {
 			super("Emotes", "Hold a key for the wheel, let go on an emote to play it", Category.COSMETICS, true);
 			open.key = 66;
+			action("Your own music", "Put take_the_l, griddy, twerk, scuba, floss, dab, wave or sit here as .ogg or .wav", () -> "Folder", () -> {
+				try {
+					java.nio.file.Files.createDirectories(EmoteMusic.folder());
+					net.minecraft.util.Util.getPlatform().openPath(EmoteMusic.folder());
+				} catch (java.io.IOException e) {
+					dev.halcyon.Halcyon.LOG.warn("No folder for emote music", e);
+				}
+			});
 		}
 
 		@Override
@@ -77,9 +91,26 @@ public final class Emotes {
 		return p == null ? -1 : p.emote.ordinal();
 	}
 
+	/** 0 to 1, for the one who dances. */
+	static float volume(int dancer) {
+		if (wheel == null) return 0;
+		float v = wheel.music.f() / 100;
+		return mc.player != null && dancer == mc.player.getId() || v == 0 ? v : wheel.others.f() / 100;
+	}
+
+	public static int heard() {
+		return EmoteMusic.heard();
+	}
+
+	private static void begin(int dancer, Emote e) {
+		Playing p = new Playing(e, System.nanoTime());
+		NOW.put(dancer, p);
+		EmoteMusic.start(dancer, p);
+	}
+
 	public static void play(Emote e) {
 		if (mc.player == null) return;
-		NOW.put(mc.player.getId(), new Playing(e, System.nanoTime()));
+		begin(mc.player.getId(), e);
 		if (wheel.turn.on && before == null) {
 			before = mc.options.getCameraType();
 			mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
@@ -93,7 +124,7 @@ public final class Emotes {
 			return;
 		}
 		Playing p = NOW.get(entity);
-		if (p == null || p.emote.ordinal() != emote) NOW.put(entity, new Playing(Emote.values()[emote], System.nanoTime()));
+		if (p == null || p.emote.ordinal() != emote) begin(entity, Emote.values()[emote]);
 	}
 
 	public static void stop() {
