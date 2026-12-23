@@ -1,6 +1,24 @@
 {
-  "updated": "2026-12-23T14:06:33Z",
+  "updated": "2026-12-23T16:22:28Z",
   "entries": [
+    {
+      "version": "1.5.3",
+      "title": "Friends, icons and shared emotes on Tide MC",
+      "summary": "Veyra 1.5.3 lets players with Veyra find each other on Tide MC: an icon in the player list and on nametags, and each other's emotes.",
+      "changes": [
+        "Tide MC: the Veyra icon shows in the player list and over the head of others with Veyra 1.5.3.",
+        "Tide MC: see and hear each other's emotes. The Emotes on Tide MC switch in the Friends module turns the signal off.",
+        "Friends (O): add people, see who is on, write to them and share your own emote sounds. Needs the VeyraFriends plugin on the server.",
+        "Launcher: skin pictures share their memory, meant to lower memory use.",
+        "The friends features are new and not yet tested in game. Please report problems."
+      ],
+      "date": "2026-12-23",
+      "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/f4e3b87",
+      "sha256": "abece366e011e5d1ba67e5237a1d55c9c1f19c10dafd7e2c9bc284b9bbc06860",
+      "file_size": 27997696,
+      "is_latest": true,
+      "download_url": "https://github.com/thebailen0311-sys/veyra/releases/download/v1.5.3/VeyraLauncher.exe"
+    },
     {
       "version": "1.5.2",
       "title": "Christmas launcher, reach guards and spear reach",
@@ -17,7 +35,7 @@
       "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/1d1401f",
       "sha256": "ef782f62d649093c4558e1336b7f5bcfe0c79a82f0dfa21583da9d030bf75860",
       "file_size": 27801600,
-      "is_latest": true,
+      "is_latest": false,
       "download_url": "https://github.com/thebailen0311-sys/veyra/releases/download/v1.5.2/VeyraLauncher.exe"
     },
     {
