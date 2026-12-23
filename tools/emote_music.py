@@ -284,4 +284,83 @@ def six_seven():
     s.save("six_seven")
 
 
-for song in (take_the_l, griddy, twerk, scuba, floss, dab, hello, sit, six_seven): song()
+def bark(s=.26, f=300):
+    """A made-up dog: a rough throat that falls in pitch."""
+    t = T(s); p = np.cumsum(f * (.75 + .6 * np.exp(-t / .05))) / RATE
+    return fade(np.tanh(2.5 * band(saw(p) + .5 * noise(s), 350, 2600)) * np.sin(np.pi * np.clip(t / s, 0, 1)) ** .6, .004)
+
+
+def bad_dog():
+    """A sly bass and drums while the dog talks, then two snaps."""
+    s = Song(.3875, 32)
+    for b in range(0, 26, 2):
+        s.put(b, .34, funk((38, 38, 41, 36)[b // 4 % 4], .5, .8)); s.put(b + 1.5, .2, funk(45, .2, .6))
+        s.put(b, .3, kick(.22, 50, 3)); s.put(b + 1, .2, clap(), .3); s.put(b + .5, .06, hat()); s.put(b + 1.5, .06, hat())
+    for x, f in ((1, 290), (1.6, 340), (7, 260), (7.5, 310), (13, 350), (14.4, 330), (19.5, 240), (20.1, 300)): s.put(x, .3, bark(.24, f), .3)
+    for at in (10.75, 11.35):
+        s.put(at / .3875 - .9, .25, bark(.34, 170), .3); s.put(at / .3875, .5, clap(), .4); s.put(at / .3875, .45, kick(.25, 60, 5))
+    s.save("bad_dog")
+
+
+def gg_ez():
+    """Nine seconds of toy piano and bells; four notes at the end for the four letters."""
+    s = Song(9 / 19, 19)
+    at = lambda x: x * 19 / 9
+    tune = (76, 79, 84, 83, 79, 76, 74, 79, 81, 84, 88, 86)
+    for b in range(12):
+        s.put(b, .30, keys(tune[b], .5, 5), .5); s.put(b + .5, .14, keys(tune[b] + 12, .25, 9), .5)
+        s.put(b, .26, pluck((48, 53, 45, 55)[b // 3 % 4], .6, .4), .3)
+        if b % 2 == 0: s.put(b, .26, kick(.2, 55, 3))
+        else: s.put(b, .2, clap(), .3)
+        s.put(b + .5, .05, shaker())
+    for x, n in ((6.18, 79), (6.45, 79), (6.66, 84), (7.13, 88)):
+        s.put(at(x), .36, keys(n, .8, 3.5), .6); s.put(at(x), .16, keys(n + 12, .5, 6), .6); s.put(at(x), .2, clap(), .3)
+    s.put(at(7.13), .3, stab((60, 64, 67), .7), .4); s.put(at(7.13), .3, kick(.25, 55, 3))
+    for i in range(6): s.put(at(7.6 + i * .07), .08, keys(88 + i * 2, .3, 9), .8)
+    s.save("gg_ez")
+
+
+def swoosh(s, low, high): return band(noise(s), low, high)
+def toilet_after():
+    """From the moment they get up (17.45 s): hop, handle, a flush that chokes, again, a rumble, and back it comes. 28 s in all, silent before."""
+    out = np.zeros(int(RATE * 28))
+    def put(at, gain, x):
+        i = int(at * RATE); n = min(len(x), len(out) - i); out[i:i + n] += gain * x[:n]
+    def drop(f=300, s=.12): t = T(s); return fade(np.sin(2 * np.pi * np.cumsum(f * (1 + 1.6 * t / s)) / RATE) * np.exp(-t / (s * .4)), .003)
+    put(17.6, .35, whistle(72, .28, 14)); put(17.98, .4, kick(.2, 60, 3))
+    for at, long in ((19.2, 1.6), (21.0, 1.2)):
+        put(at, .5, rim()); put(at + .05, .35, snare(.12))
+        t = T(long); put(at + .1, .55, fade(swoosh(long, 250, 3800) * np.clip(t / .15, 0, 1) * (1 - t / long) ** .6 * (.75 + .25 * np.sin(2 * np.pi * (9 - 3 * t / long) * t)), .02))
+        for i in range(7): put(at + long * .75 + i * .13 + rng.uniform(0, .05), .5, drop(rng.uniform(110, 260), rng.uniform(.09, .17)))
+    t = T(1.4); put(22.1, .8, fade(band(noise(1.4), 30, 160) * (t / 1.4) ** 2 * 3 + .5 * np.sin(2 * np.pi * (38 + 16 * t) * t) * (t / 1.4), .02))
+    put(23.4, 1.0, kick(.5, 42, 6)); put(23.4, .5, crash(1.2))
+    t = T(1.9); put(23.4, .95, fade(swoosh(1.9, 90, 2200) * np.exp(-t / 1.1) * (.7 + .3 * np.sin(2 * np.pi * 17 * t)) * 1.3, .01))
+    for i in range(46):
+        x = rng.uniform(.03, .09)
+        put(23.8 + 2.6 * rng.beta(2, 3), rng.uniform(.15, .5), fade(swoosh(x, 200, rng.uniform(900, 2600)) * np.exp(-T(x) / (x * .35)), .001))
+    for i, n in enumerate((60, 59, 58, 53)): put(25.9 + i * .38, .22, brass(n, .75 if i == 3 else .34, .5))
+    return np.tanh(out * 1.1) / 1.1
+
+
+def toilet():
+    """The jar's own: grumbles, squeaks and plops of a made-up belly until they get up."""
+    out = toilet_after()
+    def put(at, gain, x):
+        i = int(at * RATE); n = min(len(x), len(out) - i); out[i:i + n] += gain * x[:n]
+    at = .8
+    while at < 16.6:
+        s = rng.uniform(.25, 1.1); t = T(s); f = rng.uniform(55, 130)
+        ph = np.cumsum(f * (1 + .5 * np.sin(2 * np.pi * rng.uniform(1, 3) * t) * rng.uniform(.2, 1))) / RATE
+        put(at, .5, fade(band(np.sign(np.sin(2 * np.pi * ph)) * (.6 + .4 * np.sin(2 * np.pi * 23 * t)) + .3 * noise(s), 70, 1100) * np.sin(np.pi * t / s) ** .5, .01))
+        if rng.uniform() < .6: put(at + s + .1, .5, fade(np.sin(2 * np.pi * 420 * T(.1) * (1 + 4 * T(.1))) * np.exp(-T(.1) / .03), .003))
+        at += s + rng.uniform(.35, 1.0)
+    write("toilet", out)
+
+
+def write(name, x, where=OUT):
+    x = x * min(1, .89 / np.max(np.abs(x)))
+    with soundfile.SoundFile(where + name + ".ogg", "w", RATE, 1, format="OGG", subtype="VORBIS") as o:
+        for i in range(0, len(x), 4096): o.write(x[i:i + 4096])
+
+
+for song in (take_the_l, griddy, twerk, scuba, floss, dab, hello, sit, six_seven, bad_dog, toilet, gg_ez): song()

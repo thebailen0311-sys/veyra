@@ -77,6 +77,7 @@ public final class Motion {
 	/** After the game has posed a player model, or the armour on it. */
 	public static void pose(HumanoidModel<?> m, AvatarRenderState s) {
 		Dance.straighten(m);
+		BadDog.hide(m, s.id);
 		Emotes.Playing playing = Emotes.of(s.id);
 		int style = Cosmetics.walkStyle(s.id);
 		Body b = BODIES.get(s.id);

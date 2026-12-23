@@ -2,7 +2,7 @@
 # Builds Veyra for every supported version, then the launcher with all of them inside. Run from the project root.
 set -e
 export GRADLE_OPTS="-Dorg.gradle.priority=low"
-V=1.5.5
+V=1.5.7
 mkdir -p dist
 # Older jars step aside, they are not deleted.
 mkdir -p build/old
@@ -29,7 +29,7 @@ F=C:/Windows/Microsoft.NET/Framework64/v4.0.30319
 MSYS2_ARG_CONV_EXCL='*' $F/csc.exe /nologo /target:winexe /optimize+ /platform:anycpu /out:dist\\\\VeyraLauncher.new.exe \
  /win32icon:launcher\\\\veyra.ico \
  /r:$F/WPF/PresentationFramework.dll /r:$F/WPF/PresentationCore.dll /r:$F/WPF/WindowsBase.dll /r:$F/System.Xaml.dll /r:$F/System.Web.Extensions.dll /r:$F/Microsoft.VisualBasic.dll /r:$F/System.IO.Compression.dll /r:$F/System.IO.Compression.FileSystem.dll \
- $IDRES $RES $SND /res:launcher\\\\sounds\\\\christmas.mp3,christmas.mp3 /res:launcher\\\\veyra.ico,veyra.ico /res:src\\\\client\\\\resources\\\\assets\\\\halcyon\\\\font\\\\inter-bold.ttf,inter-bold.ttf launcher\\\\Launcher.cs launcher\\\\Core.cs launcher\\\\Look.cs launcher\\\\Crystal.cs launcher\\\\Festive.cs launcher\\\\Gifts.cs /res:launcher\\\\repo.txt,repo.txt
+ $IDRES $RES $SND /res:launcher\\\\sounds\\\\christmas.mp3,christmas.mp3 /res:launcher\\\\veyra.ico,veyra.ico /res:src\\\\client\\\\resources\\\\assets\\\\halcyon\\\\font\\\\inter-bold.ttf,inter-bold.ttf launcher\\\\Launcher.cs launcher\\\\Core.cs launcher\\\\Look.cs launcher\\\\Crystal.cs launcher\\\\Festive.cs launcher\\\\Gifts.cs launcher\\\\World.cs /res:launcher\\\\changelog.json,changelog.json /res:launcher\\\\repo.txt,repo.txt
 # An open launcher keeps its file busy, but Windows lets it be moved out of the way.
 [ -f dist/VeyraLauncher.exe ] && mkdir -p build/old && mv dist/VeyraLauncher.exe build/old/VeyraLauncher-$(date +%s).exe
 mv dist/VeyraLauncher.new.exe dist/VeyraLauncher.exe

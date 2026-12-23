@@ -272,87 +272,6 @@ static class Ui {
 	}
 }
 
-/// Vapor behind everything: layers of noise that drift apart and bend each other, so wisps curl, thin out and form again.
-/// Worked out on a small picture and stretched, which keeps it soft and cheap.
-class Flow {
-	const int W = 168, H = 111;
-	public readonly WriteableBitmap Picture = new WriteableBitmap(W, H, 96, 96, PixelFormats.Bgr32, null);
-	readonly int[] pixels = new int[W * H];
-	static readonly float[] Grid = Lattice();
-	readonly Stopwatch clock = Stopwatch.StartNew();
-
-	public Flow() {
-		Draw();
-	}
-
-	static float[] Lattice() {
-		var r = new Random(41);
-		var g = new float[65536];
-		for (int i = 0; i < g.Length; i++) g[i] = (float) r.NextDouble();
-		return g;
-	}
-
-	/// Smooth random hills, 0 to 1.
-	static float Hills(float x, float y) {
-		int xi = (int) Math.Floor(x), yi = (int) Math.Floor(y);
-		float u = x - xi, v = y - yi;
-		u = u * u * (3 - 2 * u);
-		v = v * v * (3 - 2 * v);
-		int x0 = xi & 255, x1 = xi + 1 & 255, y0 = (yi & 255) << 8, y1 = (yi + 1 & 255) << 8;
-		float a = Grid[y0 | x0], b = Grid[y0 | x1], c = Grid[y1 | x0], d = Grid[y1 | x1];
-		a += (b - a) * u;
-		c += (d - c) * u;
-		return a + (c - a) * v;
-	}
-
-	Color a = Look.Now.VaporA, b = Look.Now.VaporB;
-
-	static Color Step(Color from, Color to) {
-		Func<byte, byte, byte> k = (x, y) => (byte) (Math.Abs(y - x) < 2 ? y : x + (y - x) * 0.09 + Math.Sign(y - x));
-		return Color.FromRgb(k(from.R, to.R), k(from.G, to.G), k(from.B, to.B));
-	}
-
-	public void Draw() {
-		// A new look flows in over about a second.
-		a = Step(a, Look.Now.VaporA);
-		b = Step(b, Look.Now.VaporB);
-		float t = (float) clock.Elapsed.TotalSeconds + 40;
-		Color night = Look.Mix(Look.Now.Tint, Colors.Black, 0.92);
-		// Two big lights wander around the edges; slow currents fold them into silk.
-		float ax = 0.10F + 0.10F * (float) Math.Sin(t * 0.11F), ay = 0.98F + 0.12F * (float) Math.Cos(t * 0.13F);
-		float bx = 0.86F + 0.10F * (float) Math.Cos(t * 0.09F), by = 0.16F + 0.14F * (float) Math.Sin(t * 0.12F);
-		float cx = 0.80F + 0.08F * (float) Math.Sin(t * 0.17F), cy = 0.86F + 0.08F * (float) Math.Cos(t * 0.10F);
-		for (int j = 0; j < H; j++) {
-			float ny = (float) j / H;
-			for (int i = 0; i < W; i++) {
-				float nx = (float) i / W;
-				float p1 = Hills(nx * 2.2F + t * 0.06F, ny * 1.7F + t * 0.04F) - 0.5F, p2 = Hills(nx * 2.2F + 31 - t * 0.05F, ny * 1.7F + 17 + t * 0.05F) - 0.5F;
-				float x = nx + p1 * 0.52F, y = ny + p2 * 0.52F;
-				float fold = Hills(x * 5.5F + p2 * 3 + t * 0.05F, y * 4 + p1 * 3 - t * 0.06F);
-				float silk = 0.62F + 0.62F * fold * fold;
-				float da = (x - ax) * (x - ax) * 1.5F + (y - ay) * (y - ay), db = (x - bx) * (x - bx) * 1.5F + (y - by) * (y - by), dc = (x - cx) * (x - cx) * 1.6F + (y - cy) * (y - cy);
-				float la = silk * 0.80F / (1 + da * da * 34 + da * 3), lb = silk * 0.86F / (1 + db * db * 30 + db * 3), lc = silk * 0.42F / (1 + dc * dc * 60 + dc * 5);
-				float red = night.R + a.R * (la + lc) + b.R * lb, green = night.G + a.G * (la + lc) + b.G * lb, blue = night.B + a.B * (la + lc) + b.B * lb;
-				pixels[j * W + i] = Math.Min(255, (int) red) << 16 | Math.Min(255, (int) green) << 8 | Math.Min(255, (int) blue);
-			}
-		}
-		Picture.WritePixels(new Int32Rect(0, 0, W, H), pixels, W * 4, 0);
-	}
-
-	/// Fine noise over the top; dark gradients show steps without it.
-	public static Brush Grain() {
-		var r = new Random(7);
-		var dots = new int[128 * 128];
-		for (int i = 0; i < dots.Length; i++) {
-			int a = r.Next(0, 11);
-			dots[i] = r.Next(2) == 0 ? a << 24 : a << 24 | a << 16 | a << 8 | a;
-		}
-		var b = new WriteableBitmap(128, 128, 96, 96, PixelFormats.Pbgra32, null);
-		b.WritePixels(new Int32Rect(0, 0, 128, 128), dots, 512, 0);
-		return new ImageBrush(b) { TileMode = TileMode.Tile, Viewport = new Rect(0, 0, 128, 128), ViewportUnits = BrushMappingMode.Absolute };
-	}
-}
-
 /// Short-lived shapes above everything: rings, splinters and the big moments.
 static class Fx {
 	public static Canvas Layer;
@@ -465,15 +384,17 @@ class Launcher : Window {
 		AccountIcon = "M12 4 C14.2 4 16 5.8 16 8 C16 10.2 14.2 12 12 12 C9.8 12 8 10.2 8 8 C8 5.8 9.8 4 12 4 Z M4.5 20 C4.5 16.5 7.8 14.5 12 14.5 C16.2 14.5 19.5 16.5 19.5 20",
 		SpeakerIcon = "M4 9.5 L8 9.5 L13 5.5 L13 18.5 L8 14.5 L4 14.5 Z M16.2 9 C17.7 10.6 17.7 13.4 16.2 15 M18.6 6.6 C21.4 9.4 21.4 14.6 18.6 17.4",
 		LookIcon = "M12 4 C16.4 4 20 7.4 20 11.6 C20 14.2 18 15.6 16 15.6 L14.2 15.6 C12.6 15.6 12.2 17 13 18 C13.6 18.8 13.2 20 12 20 C7.6 20 4 16.4 4 12 C4 7.6 7.6 4 12 4 Z M8.2 11.6 L8.2 11.7 M11 8.2 L11 8.3 M15 8.6 L15 8.7",
-		CopyIcon = "M9 9 L19 9 L19 19 L9 19 Z M5 15 L5 5 L15 5";
+		NewsIcon = "M12 3.5 L13.9 10.1 L20.5 12 L13.9 13.9 L12 20.5 L10.1 13.9 L3.5 12 L10.1 10.1 Z", CopyIcon = "M9 9 L19 9 L19 19 L9 19 Z M5 15 L5 5 L15 5";
 	static readonly string[][] Categories = { new[] { "All", "" }, new[] { "Performance", "optimization" }, new[] { "Utility", "utility" }, new[] { "Decoration", "decoration" }, new[] { "Equipment", "equipment" }, new[] { "Adventure", "adventure" }, new[] { "Libraries", "library" } };
 
 	readonly Grid page = new Grid();
-	readonly Grid rail = new Grid { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(36, 26, 146, 0), Height = 46 };
+	readonly Grid rail = new Grid { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(20, 34, 0, 22), Width = 84 };
 	readonly Grid shell = new Grid();
 	readonly TextBlock note = Ui.Text("", 12.5, "#8C8C95");
 	readonly Border toast, card;
-	readonly Flow flow;
+	readonly World world;
+	/// Dark behind the words of the first page, darker behind pages full of text.
+	readonly Border shade = new Border { IsHitTestVisible = false, CornerRadius = new CornerRadius(25) }, dim = new Border { IsHitTestVisible = false, CornerRadius = new CornerRadius(25), Background = Ui.Paint("#9A0A0910"), Opacity = 0 };
 	readonly Snow snow = new Snow();
 	readonly Border rainbow = new Border { IsHitTestVisible = false, CornerRadius = new CornerRadius(25), Opacity = 0 };
 	readonly RotateTransform over = new RotateTransform(0);
@@ -493,7 +414,7 @@ class Launcher : Window {
 
 	Launcher() {
 		Title = "Veyra Launcher";
-		Width = 1180;
+		Width = 1264;
 		Height = Math.Min(770, SystemParameters.WorkArea.Height);
 		WindowStyle = WindowStyle.None;
 		AllowsTransparency = true;
@@ -501,7 +422,7 @@ class Launcher : Window {
 		WindowStartupLocation = WindowStartupLocation.CenterScreen;
 		Prefs.Load();
 		Look.Pick(Prefs.Theme);
-		flow = new Flow();
+		world = new World();
 		if (!testing) Sound.Init();
 		Sound.Enabled = Prefs.Sound;
 		LoadFont();
@@ -516,12 +437,12 @@ class Launcher : Window {
 		now = all.FirstOrDefault();
 
 		shell.Children.Add(rail);
-		page.Margin = new Thickness(44, 96, 44, 30);
+		page.Margin = new Thickness(134, 82, 38, 26);
 		page.ClipToBounds = false;
 		Grid.SetColumn(page, 1);
 		shell.Children.Add(page);
 
-		var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 33, 30, 0) };
+		var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 34, 28, 0) };
 		soundButton = Round(SpeakerIcon, ToggleSound);
 		soundButton.ToolTip = Prefs.Sound ? "Sound on" : "Sound off";
 		soundButton.Opacity = Prefs.Sound ? 1 : 0.45;
@@ -542,10 +463,15 @@ class Launcher : Window {
 			toast.BeginAnimation(OpacityProperty, Ui.Ease(0, 250));
 		};
 
-		card = new Border { Margin = new Thickness(20), CornerRadius = new CornerRadius(26), Background = new ImageBrush(flow.Picture) { Stretch = Stretch.Fill }, BorderBrush = new SolidColorBrush(Color.FromArgb(26, 255, 255, 255)), BorderThickness = new Thickness(1), Child = shell };
-		var grain = new Border { Background = Flow.Grain(), IsHitTestVisible = false, CornerRadius = new CornerRadius(25) };
+		var picture = new ImageBrush(world.Picture) { Stretch = Stretch.Fill };
+		RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.NearestNeighbor);
+		card = new Border { Margin = new Thickness(20), CornerRadius = new CornerRadius(26), Background = picture, BorderBrush = new SolidColorBrush(Color.FromArgb(26, 255, 255, 255)), BorderThickness = new Thickness(1), Child = shell };
+		var grain = new Border { Background = World.Grain(), IsHitTestVisible = false, CornerRadius = new CornerRadius(25) };
 		Grid.SetColumnSpan(grain, 2);
 		shell.Children.Insert(0, grain);
+		shade.Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(190, 8, 7, 14), 0), new GradientStop(Color.FromArgb(120, 8, 7, 14), 0.38), new GradientStop(Color.FromArgb(0, 8, 7, 14), 0.72) }, new Point(0, 0.4), new Point(1, 0.6));
+		shell.Children.Insert(0, dim);
+		shell.Children.Insert(0, shade);
 		snow.Visibility = Prefs.Festive ? Visibility.Visible : Visibility.Collapsed;
 		snow.ClipToBounds = true;
 		shell.Children.Insert(1, snow);
@@ -556,9 +482,10 @@ class Launcher : Window {
 			if (e.GetPosition(card).Y < 86 && e.ButtonState == MouseButtonState.Pressed) DragMove();
 			else if (Prefs.Festive && tour == null && where == "home") Festive.Throw(e.GetPosition(Fx.Layer));
 		};
-		card.MouseMove += delegate(object s, MouseEventArgs e) { snow.Wind = e.GetPosition(snow); };
+		card.MouseMove += delegate(object s, MouseEventArgs e) { snow.Wind = e.GetPosition(snow); world.Eye = new Point(snow.Wind.X / Math.Max(1, card.ActualWidth) * 2 - 1, snow.Wind.Y / Math.Max(1, card.ActualHeight) * 2 - 1); };
 		card.MouseLeave += delegate {
 			snow.Wind = new Point(-999, -999);
+			world.Eye = new Point();
 		};
 		// The shadow has a shape of its own, so the moving background never makes it redraw.
 		var whole = new Grid();
@@ -591,7 +518,7 @@ class Launcher : Window {
 		beat.Tick += delegate {
 			// Behind another window, a few pictures a second are plenty.
 			if (WindowState != WindowState.Minimized && (IsActive || testing || turn++ % 6 == 0)) {
-				flow.Draw();
+				world.Draw();
 				snow.Step();
 			}
 			// The music rests while you play or have the launcher out of sight.
@@ -806,15 +733,26 @@ class Launcher : Window {
 		await pictures;
 		Rail();
 		Go("home");
-		if (!File.Exists(Seen)) Tour(0);
+		if (!File.Exists(Seen)) {
+			News.Mark();
+			Tour(0);
+		} else if (News.Unread) {
+			// The first start of a new version opens with what it brings.
+			News.Mark();
+			Go("news");
+			Say("You are on Veyra " + Update.Version);
+		}
 		if (testing) return;
 		await Task.Run(delegate {
 			Update.Tidy();
 			try { fresh = Update.Look(); } catch (Exception) { }
+			try { News.Refresh(); } catch (Exception) { }
 		});
-		if (fresh && where == "home" && tour == null && !busy) Go("home");
-		if (fresh && !testing && tour == null) { AutoUpdate(); return; }
-		ShowUpdated();
+		if (fresh && tour == null && !busy) {
+			Upgrade();
+			return;
+		}
+		if (where == "home" && tour == null && !busy) Go("home");
 	}
 
 	async Task Opening() {
@@ -863,73 +801,227 @@ class Launcher : Window {
 
 	/// A newer launcher is waiting on GitHub.
 	bool fresh;
-	string next = "";
-	string updateNotes = "";
-	string updateTag = "";
-	bool updateRunning;
 
-	async void GetUpdate(Border b) {
-		if (busy) return;
+	Grid upgrade;
+
+	static string Size(double bytes) {
+		return (bytes / 1048576).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB";
+	}
+
+	/// The whole window turns into the update: from which version to which, how far it is, and what it brings.
+	async void Upgrade(bool pretend = false) {
+		if (busy || upgrade != null || !pretend && string.IsNullOrEmpty(Update.Tag)) return;
 		busy = true;
-		((TextBlock) b.Child).Text = "Downloading " + Update.Tag;
-		bool ok = await Work(delegate { next = Update.Get(); });
-		busy = false;
-		if (!ok) {
-			((TextBlock) b.Child).Text = "Update to " + Update.Tag;
+		string tag = pretend ? "9.9.9" : Update.Tag;
+		News news = News.Of(tag) ?? News.From(tag, Update.Notes);
+		upgrade = new Grid { Opacity = 0, Background = Brushes.Transparent };
+		upgrade.Children.Add(new Border { Background = new RadialGradientBrush(Color.FromArgb(120, 8, 7, 14), Color.FromArgb(236, 6, 5, 11)) { RadiusX = 0.8, RadiusY = 0.9 }, CornerRadius = new CornerRadius(25) });
+		Panel.SetZIndex(upgrade, 14);
+		shell.Children.Add(upgrade);
+		upgrade.BeginAnimation(OpacityProperty, Ui.Ease(1, 420));
+		Aside(true);
+		Sound.Play("open");
+
+		var both = new Grid { Margin = new Thickness(70, 60, 70, 50) };
+		both.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(430) });
+		both.ColumnDefinitions.Add(new ColumnDefinition());
+		upgrade.Children.Add(both);
+		var gem = new Crystal(430) { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+		both.Children.Add(Ui.Rise(new Grid { Children = { gem } }, 80, 50));
+
+		var col = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(40, 0, 0, 0) };
+		Grid.SetColumn(col, 1);
+		both.Children.Add(col);
+		var old = Ui.Title(Update.Version, 34);
+		old.Opacity = 0.45;
+		old.TextDecorations = TextDecorations.Strikethrough;
+		old.Margin = new Thickness(4, 0, 0, -8);
+		col.Children.Add(Ui.Rise(old, 160));
+		var big = Ui.Title(tag, 124);
+		big.Foreground = Ui.Blaze();
+		big.TextTrimming = TextTrimming.None;
+		col.Children.Add(Ui.Rise(big, 240, 60));
+		var title = Ui.Text(news.Title == "" ? "A new Veyra is here" : news.Title, 22, "#FFFFFF", true);
+		title.TextWrapping = TextWrapping.Wrap;
+		title.Margin = new Thickness(4, 0, 0, 14);
+		col.Children.Add(Ui.Rise(title, 320));
+		int n = 0;
+		foreach (string change in news.Changes.Take(4)) col.Children.Add(Ui.Rise(Change(change, 14, 2), 400 + 90 * n++, 26));
+
+		const double Wide = 520;
+		var bar = new Border { Height = 10, CornerRadius = new CornerRadius(5), Background = Ui.Blaze(), HorizontalAlignment = HorizontalAlignment.Left, Width = 10, Effect = new DropShadowEffect { BlurRadius = 22, ShadowDepth = 0, Opacity = 0.9, Color = Look.Now.Accent } };
+		col.Children.Add(new Grid { Width = Wide, Height = 10, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(4, 24, 0, 10), Children = { new Border { CornerRadius = new CornerRadius(5), Background = Ui.Paint("#30FFFFFF") }, bar } });
+		var stage = Ui.Text("Connecting", 14, "#FFFFFF", true);
+		var count = Ui.Text("", 14, "#C8C8D0");
+		count.HorizontalAlignment = HorizontalAlignment.Right;
+		col.Children.Add(new Grid { Width = Wide, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(4, 0, 0, 0), Children = { stage, count } });
+
+		var watch = Stopwatch.StartNew();
+		long shown = -1000;
+		Action<long, long> tell = (got, all) => {
+			// Often enough to look smooth, not for every packet.
+			if (got < all && watch.ElapsedMilliseconds - shown < 60) return;
+			shown = watch.ElapsedMilliseconds;
+			Dispatcher.BeginInvoke(new Action(delegate {
+				double part = all > 0 ? Math.Min(1, (double) got / all) : 0;
+				bar.BeginAnimation(WidthProperty, Ui.Ease(Math.Max(10, Wide * part), 140));
+				Crystal.Drive = 1 + part * 9;
+				stage.Text = part >= 1 ? "Checking the download" : "Downloading, " + (int) (part * 100) + "%";
+				count.Text = Size(got) + (all > 0 ? " of " + Size(all) : "") + ", " + Size(got / Math.Max(0.2, watch.Elapsed.TotalSeconds)) + "/s";
+			}));
+		};
+		string wrong = null, start = "";
+		await Task.Run(delegate {
+			try {
+				if (pretend) for (int i = 0; i <= 40; i++) {
+					tell(i * 716800L, 40 * 716800L);
+					Thread.Sleep(40);
+				} else start = Update.Get(tell);
+			} catch (Exception e) {
+				wrong = e.Message;
+			}
+		});
+		if (wrong != null) {
+			Crystal.Drive = 1;
+			stage.Text = "The update did not work. Your version is unchanged.";
+			count.Text = "";
+			var why = Ui.Text(wrong, 13, "#F0807B");
+			why.TextWrapping = TextWrapping.Wrap;
+			why.Margin = new Thickness(4, 6, 0, 14);
+			col.Children.Add(why);
+			var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 0, 0, 0) };
+			row.Children.Add(Ui.Button("Try again", true, delegate { EndUpgrade(); Upgrade(); }, 42));
+			var skip = Ui.Button("Continue without it", false, delegate { EndUpgrade(); Go("home"); }, 42);
+			skip.Margin = new Thickness(10, 0, 0, 0);
+			row.Children.Add(skip);
+			col.Children.Add(row);
+			Sound.Play("fail");
 			return;
 		}
-		Remember();
-		Process.Start(next);
+		await Task.Delay(260);
+		stage.Text = pretend ? "Ready" : "Restarting";
+		Sound.Play("launch");
+		var middle = gem.TranslatePoint(new Point(gem.Width * 0.5, gem.Height * 0.42), Fx.Layer);
+		gem.Break();
+		Fx.Shake(card, 16, 0);
+		Fx.Ring(middle, 30, 900, 9, 1200);
+		Fx.Ring(middle, 20, 560, 4, 900, 110);
+		Fx.Splinters(middle, 80, 760, 1500);
+		if (pretend) return;
+		await Task.Delay(1000);
+		Process.Start(start);
 		Leave();
 	}
 
-	/// Leaves a note for the new launcher: its version and what changed.
-	void Remember() {
-		try {
-			Directory.CreateDirectory(Store.Root);
-			File.WriteAllText(IOPath.Combine(Store.Root, "updated"), Update.Tag + "\n" + (Update.Notes ?? ""));
-		} catch (Exception) { }
-	}
-
-	/// A new release is out: say so, show its notes, download it and start the new launcher.
-	async void AutoUpdate() {
-		if (busy || updateRunning || string.IsNullOrEmpty(Update.Tag)) return;
-		updateRunning = true;
-		updateNotes = Update.Notes ?? "";
-		updateTag = Update.Tag;
-		busy = true;
-		Say("New update released: v" + Update.Tag);
-		if (where == "home" && tour == null) Go("home");
-		bool ok = await Work(delegate { next = Update.Get(); });
+	void EndUpgrade() {
+		if (upgrade == null) return;
+		shell.Children.Remove(upgrade);
+		upgrade = null;
 		busy = false;
-		updateRunning = false;
-		if (!ok) { if (where == "home" && tour == null) Go("home"); return; }
-		Remember();
-		Process.Start(next);
-		Leave();
+		Crystal.Drive = 1;
+		Aside(false);
 	}
 
-	/// After the restart into the new version: show what changed, once.
-	void ShowUpdated() {
-		try {
-			string f = IOPath.Combine(Store.Root, "updated");
-			if (!File.Exists(f)) return;
-			string all = File.ReadAllText(f);
-			int split = all.IndexOf('\n');
-			updateTag = (split < 0 ? all : all.Substring(0, split)).Trim();
-			updateNotes = (split < 0 ? "" : all.Substring(split + 1)).Trim();
-			try { File.Delete(f); } catch (Exception) { }
-			if (updateNotes == "") { updateTag = ""; return; }
-			Say("Updated to v" + updateTag);
-			if (where == "home" && tour == null) Go("home");
-		} catch (Exception) { }
+	// ---- what is new ----
+
+	/// One change: a small star of the mark and the sentence.
+	static Border Change(string text, double size, int lines) {
+		var row = new DockPanel();
+		var star = new Shape { Data = Geometry.Parse(NewsIcon), Fill = Ui.Blaze(), Width = 13, Height = 13, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 12, 0) };
+		row.Children.Add(star);
+		var t = Ui.Text(text, size, "#E6E6EA");
+		t.TextWrapping = TextWrapping.Wrap;
+		t.LineHeight = size * 1.45;
+		if (lines > 0) t.MaxHeight = lines * size * 1.45 + 1;
+		row.Children.Add(t);
+		return new Border { Child = row, Padding = new Thickness(4, 5, 0, 5) };
 	}
 
-	void DismissNotes() {
-		updateNotes = "";
-		updateTag = "";
-		try { File.Delete(IOPath.Combine(Store.Root, "updated")); } catch (Exception) { }
-		if (where == "home" && tour == null) Go("home");
+	string reading = "";
+
+	void NewsPage() {
+		var g = new Grid();
+		g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(236) });
+		g.ColumnDefinitions.Add(new ColumnDefinition());
+		page.Children.Add(g);
+		var all = News.All;
+		if (all.Count == 0) {
+			g.Children.Add(Ui.Text("There are no notes yet.", 16, "#DEDEE4"));
+			return;
+		}
+		News it = all.FirstOrDefault(x => x.Version == reading) ?? News.Of(Update.Version) ?? all[0];
+
+		var left = new StackPanel { Margin = new Thickness(0, 0, 22, 0) };
+		int k = 0;
+		foreach (News x in all) {
+			News to = x;
+			bool on = x == it;
+			var c = new StackPanel();
+			var line = new DockPanel();
+			var day = Ui.Text(x.When, 12, on ? "#0C0C0D" : "#9A9AA2");
+			day.VerticalAlignment = VerticalAlignment.Center;
+			DockPanel.SetDock(day, Dock.Right);
+			line.Children.Add(day);
+			line.Children.Add(Ui.Text(x.Version + (x.Version == Update.Version ? "  installed" : ""), 14.5, on ? "#0C0C0D" : "#FFFFFF", true));
+			c.Children.Add(line);
+			var what = Ui.Text(x.Title, 12.5, on ? "#0C0C0D" : "#C8C8D0");
+			what.Margin = new Thickness(0, 3, 0, 0);
+			c.Children.Add(what);
+			var tile = Ui.Press(new Border { CornerRadius = new CornerRadius(16), Padding = new Thickness(15, 11, 15, 12), Child = c }, on ? "#F4F4F6" : "#A0101014", on ? "#F4F4F6" : "#2A2A2E", delegate {
+				reading = to.Version;
+				Go("news");
+			});
+			left.Children.Add(Ui.Rise(new Grid { Margin = new Thickness(0, 0, 0, 8), Children = { tile } }, 40 * k++, 20));
+		}
+		var past = new ScrollViewer { Content = left, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
+		Ui.Glide(past);
+		g.Children.Add(past);
+
+		var col = new StackPanel { Margin = new Thickness(26, 0, 10, 20) };
+		var head = Ui.Title(it.Version, 128);
+		head.Foreground = Ui.Blaze();
+		head.TextTrimming = TextTrimming.None;
+		head.Margin = new Thickness(-6, -26, 0, -8);
+		col.Children.Add(Ui.Rise(head, 40, 50));
+		var name = Ui.Title(it.Title, 30);
+		name.TextWrapping = TextWrapping.Wrap;
+		name.Margin = new Thickness(0, 0, 0, 8);
+		col.Children.Add(Ui.Rise(name, 110, 30));
+		if (it.Summary != "") {
+			var sum = Ui.Text(it.Summary, 15.5, "#C8C8D0");
+			sum.TextWrapping = TextWrapping.Wrap;
+			sum.LineHeight = 23;
+			sum.MaxWidth = 640;
+			sum.HorizontalAlignment = HorizontalAlignment.Left;
+			sum.Margin = new Thickness(0, 0, 0, 14);
+			col.Children.Add(Ui.Rise(sum, 160, 24));
+		}
+		int n = 0;
+		foreach (string change in it.Changes) col.Children.Add(Ui.Rise(Change(change, 15, 0), 210 + 60 * Math.Min(n++, 9), 24));
+		var read = new ScrollViewer { Content = col, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
+		Ui.Glide(read);
+		Grid.SetColumn(read, 1);
+		g.Children.Add(read);
+	}
+
+	/// The newest version in short, on the first page every time the launcher opens.
+	Border NewsCard() {
+		News it = News.Of(Update.Version) ?? News.All.FirstOrDefault();
+		if (it == null) return null;
+		var row = new DockPanel();
+		var badge = new Border { Background = Ui.Blaze(), CornerRadius = new CornerRadius(14), Padding = new Thickness(13, 0, 13, 1), Height = 48, Margin = new Thickness(0, 0, 15, 0), Child = Centred(new TextBlock { Text = it.Version, FontFamily = Ui.Display, FontWeight = FontWeights.Bold, FontSize = 19, Foreground = Ui.Paint("#0C0C0D") }) };
+		row.Children.Add(badge);
+		var c = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+		c.Children.Add(Ui.Text("What's new: " + it.Title, 14.5, "#FFFFFF", true));
+		var about = Ui.Text(it.Changes.Count > 0 ? it.Changes[0] : it.Summary, 12.5, "#C8C8D0");
+		about.Margin = new Thickness(0, 3, 0, 0);
+		c.Children.Add(about);
+		row.Children.Add(c);
+		var b = Ui.Press(new Border { Width = 500, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(20), Padding = new Thickness(11, 11, 18, 11), Margin = new Thickness(0, 24, 0, 0), BorderBrush = Ui.Paint("#26FFFFFF"), BorderThickness = new Thickness(1), Child = row }, "#B0101014", "#2A2A2E", delegate {
+			reading = "";
+			Go("news");
+		});
+		return Ui.Follow(b, 5);
 	}
 
 	// ---- tutorial: five short cards, once on the first start and again from the question mark ----
@@ -969,7 +1061,7 @@ class Launcher : Window {
 			new[] { "", "Welcome to Veyra", "This launcher sets up Minecraft with Veyra for you. Here is how it works, in under a minute." },
 			new[] { PlusIcon, "Make an instance", "An instance is its own copy of Minecraft with its own version, mods, settings and worlds. Press Create instance, pick a version marked Veyra and give it a name." },
 			new[] { BrowseIcon, "Add mods and packs", "Discover finds mods, texture packs and shaders for your version. My mods lists everything: switch items off, or press Add files to drop in a mod or pack from your PC." },
-			new[] { PlayIcon, "Pick an account and play", "Add an offline name or sign in with Microsoft on the account page, top right. Then press Play: Minecraft starts right from here with Veyra." },
+			new[] { PlayIcon, "Pick an account and play", "Add an offline name or sign in with Microsoft on the account page, bottom left. Then press Play: Minecraft starts right from here with Veyra." },
 			new[] { "key", "In the game", "Press Right Shift to open the Veyra menu. Click a module to switch it on, or its gear for settings. Keybinds and the HUD editor are at the top of that menu." }
 		};
 		if (tour == null) {
@@ -1021,11 +1113,11 @@ class Launcher : Window {
 		tour.Children.Add(col);
 	}
 
-	static readonly string[][] Pages = { new[] { "home", HomeIcon, "Home" }, new[] { "mods", ModsIcon, "My mods" }, new[] { "browse", BrowseIcon, "Discover" }, new[] { "look", LookIcon, "Style" }, new[] { "accounts", AccountIcon, "Accounts" } };
+	static readonly string[][] Pages = { new[] { "home", HomeIcon, "Home" }, new[] { "mods", ModsIcon, "My mods" }, new[] { "browse", BrowseIcon, "Discover" }, new[] { "look", LookIcon, "Style" }, new[] { "news", NewsIcon, "New" }, new[] { "accounts", AccountIcon, "Accounts" } };
 	readonly TranslateTransform mark = new TranslateTransform(0, 0);
-	const double Tab = 118;
+	const double Tab = 66;
 
-	/// The bar on top: name, pages with a light that slides between them, and who is playing.
+	/// The bar on the left: the mark, pages with a light that slides between them, and who is playing.
 	void Rail() {
 		rail.Children.Clear();
 		int at = Array.FindIndex(Pages, p => p[0] == where);
@@ -1044,39 +1136,44 @@ class Launcher : Window {
 			sign.Children.Add(hat);
 		}
 		brand.Children.Add(sign);
-		var name = Ui.Title("Veyra", 21);
-		name.Margin = new Thickness(11, 0, 0, 0);
-		name.VerticalAlignment = VerticalAlignment.Center;
-		brand.Children.Add(name);
+		sign.HorizontalAlignment = HorizontalAlignment.Center;
+		sign.VerticalAlignment = VerticalAlignment.Top;
+		sign.Margin = new Thickness(0, 20, 0, 0);
+		rail.Children.Add(new Border { Background = Ui.Paint("#B00E0E12"), CornerRadius = new CornerRadius(26), BorderBrush = Ui.Paint("#1CFFFFFF"), BorderThickness = new Thickness(1) });
+		brand.HorizontalAlignment = HorizontalAlignment.Center;
 		rail.Children.Add(brand);
 
-		var tabs = new StackPanel { Orientation = Orientation.Horizontal };
-		for (int i = 0; i < 4; i++) {
+		var tabs = new StackPanel();
+		const int Main = 5;
+		for (int i = 0; i < Main; i++) {
 			string to = Pages[i][0];
 			bool on = i == at;
-			var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-			row.Children.Add(Ui.Line(Pages[i][1], 17, on ? "#0C0C0D" : "#C8C8D0"));
-			var t = Ui.Text(Pages[i][2], 13.5, on ? "#0C0C0D" : "#D6D6DC", true);
-			t.Margin = new Thickness(8, 0, 0, 1);
-			t.VerticalAlignment = VerticalAlignment.Center;
-			row.Children.Add(t);
-			tabs.Children.Add(Ui.Press(new Border { Width = Tab, Height = 38, CornerRadius = new CornerRadius(19), Child = row }, "#000C0C0D", on ? "#000C0C0D" : "#30FFFFFF", delegate { Go(to); }));
+			var col = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+			var icon = Ui.Line(Pages[i][1], 21, on ? "#0C0C0D" : "#D6D6DC");
+			icon.HorizontalAlignment = HorizontalAlignment.Center;
+			col.Children.Add(icon);
+			var t = Ui.Text(Pages[i][2], 11.5, on ? "#0C0C0D" : "#C8C8D0", true);
+			t.HorizontalAlignment = HorizontalAlignment.Center;
+			t.Margin = new Thickness(0, 5, 0, 0);
+			col.Children.Add(t);
+			tabs.Children.Add(Ui.Press(new Border { Width = 72, Height = Tab - 4, Margin = new Thickness(0, 2, 0, 2), CornerRadius = new CornerRadius(20), Child = col }, "#000C0C0D", on ? "#000C0C0D" : "#28FFFFFF", delegate { Go(to); }));
 		}
-		var pill = new Border { Width = Tab, Height = 38, CornerRadius = new CornerRadius(19), Background = Ui.Blaze(), HorizontalAlignment = HorizontalAlignment.Left, RenderTransform = mark, Opacity = at >= 0 && at < 4 ? 1 : 0 };
-		if (at >= 0 && at < 4) mark.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(at * Tab, TimeSpan.FromMilliseconds(420)) { EasingFunction = new BackEase { Amplitude = 0.35, EasingMode = EasingMode.EaseOut } });
-		rail.Children.Add(new Border { Background = Ui.Paint("#C0101012"), CornerRadius = new CornerRadius(23), Padding = new Thickness(4), Margin = new Thickness(20, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, Child = new Grid { Children = { pill, tabs } } });
+		var pill = new Border { Width = 72, Height = Tab - 4, Margin = new Thickness(0, 2, 0, 0), CornerRadius = new CornerRadius(20), Background = Ui.Blaze(), VerticalAlignment = VerticalAlignment.Top, RenderTransform = mark, Opacity = at >= 0 && at < Main ? 1 : 0, Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 0, Opacity = 0.55, Color = Look.Now.Accent } };
+		if (at >= 0 && at < Main) mark.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(at * Tab, TimeSpan.FromMilliseconds(420)) { EasingFunction = new BackEase { Amplitude = 0.35, EasingMode = EasingMode.EaseOut } });
+		rail.Children.Add(new Grid { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 78, 0, 0), Children = { pill, tabs } });
 
-		var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-		right.Children.Add(AccountChip());
+		var foot = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 14) };
 		var help = Round(HelpIcon, delegate { Tour(0); });
 		help.ToolTip = "Tutorial";
-		help.Margin = new Thickness(8, 0, 0, 0);
-		right.Children.Add(help);
-		rail.Children.Add(right);
+		help.HorizontalAlignment = HorizontalAlignment.Center;
+		help.Margin = new Thickness(0, 0, 0, 8);
+		foot.Children.Add(help);
+		foot.Children.Add(AccountChip());
+		rail.Children.Add(foot);
 	}
 
 	void Go(string to) {
-		if (to != "home" && to != "accounts" && to != "look" && now == null) {
+		if (to != "home" && to != "accounts" && to != "look" && to != "news" && now == null) {
 			Say("Make an instance first.");
 			to = "home";
 		}
@@ -1088,6 +1185,7 @@ class Launcher : Window {
 		where = to;
 		// Quieter behind pages full of text.
 		snow.BeginAnimation(OpacityProperty, Ui.Ease(to == "home" ? 1 : 0.35, 400));
+		dim.BeginAnimation(OpacityProperty, Ui.Ease(to == "home" ? 0 : 1, 400));
 		Rail();
 		page.Children.Clear();
 		if (to == "home") Home();
@@ -1095,6 +1193,7 @@ class Launcher : Window {
 		else if (to == "accounts") AccountPage();
 		else if (to == "look") LookPage();
 		else if (to == "instance") InstancePage();
+		else if (to == "news") NewsPage();
 		else Browse();
 		Swell(next == from ? 8 : next > from ? 90 : -90);
 	}
@@ -1116,7 +1215,7 @@ class Launcher : Window {
 			shell.Children.Add(old);
 			size.BeginAnimation(ScaleTransform.ScaleXProperty, Ui.Ease(0.93, 340));
 			size.BeginAnimation(ScaleTransform.ScaleYProperty, Ui.Ease(0.93, 340));
-			move.BeginAnimation(TranslateTransform.XProperty, Ui.Ease(way * 190, 340));
+			move.BeginAnimation(TranslateTransform.YProperty, Ui.Ease(way * 150, 340));
 			var fade = Ui.Ease(0, 260);
 			fade.Completed += delegate { shell.Children.Remove(old); };
 			old.BeginAnimation(OpacityProperty, fade);
@@ -1128,11 +1227,11 @@ class Launcher : Window {
 	/// Page change: the new page fades and glides in.
 	void Swell(double from = 10) {
 		if (Ui.Calm) from = 0;
-		var move = new TranslateTransform(from, 0);
+		var move = new TranslateTransform(0, from);
 		page.RenderTransform = move;
 		page.Opacity = 0;
 		page.BeginAnimation(OpacityProperty, Ui.Ease(1, 280));
-		move.BeginAnimation(TranslateTransform.XProperty, Ui.Ease(0, 520));
+		move.BeginAnimation(TranslateTransform.YProperty, Ui.Ease(0, 520));
 	}
 
 	async Task<bool> Work(Action job) {
@@ -1166,15 +1265,14 @@ class Launcher : Window {
 
 	Border AccountChip() {
 		Account acc = Accounts.Current;
-		var d = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-		Border pic = acc == null ? Avatar("+", 28) : acc.Offline ? Avatar(acc.Name, 28) : Ui.Picture("https://mc-heads.net/avatar/" + acc.Uuid + "/64", acc.Name, 28);
-		d.Children.Add(pic);
-		var t = Ui.Text(acc == null ? "Add account" : acc.Name, 13.5, "#FFFFFF", true);
-		t.MaxWidth = 116;
-		t.Margin = new Thickness(9, 0, 0, 1);
-		t.VerticalAlignment = VerticalAlignment.Center;
+		Border pic = acc == null ? Avatar("+", 40) : acc.Offline ? Avatar(acc.Name, 40) : Ui.Picture("https://mc-heads.net/avatar/" + acc.Uuid + "/64", acc.Name, 40);
+		var d = new StackPanel();
+		d.Children.Add(Centred(pic));
+		var t = Centred(Ui.Text(acc == null ? "Add" : acc.Name, 11, "#E6E6EA", true));
+		t.MaxWidth = 64;
+		t.Margin = new Thickness(0, 5, 0, 0);
 		d.Children.Add(t);
-		return Ui.Press(new Border { Height = 42, CornerRadius = new CornerRadius(21), Padding = new Thickness(8, 0, 16, 0), Child = d, ToolTip = acc == null ? "Offline name or Microsoft" : acc.Offline ? "Offline account" : "Microsoft account" }, where == "accounts" ? "#3A3A42" : "#C0101012", "#2A2A2E", delegate { Go("accounts"); });
+		return Ui.Press(new Border { Width = 72, CornerRadius = new CornerRadius(18), Padding = new Thickness(0, 7, 0, 7), Child = d, ToolTip = acc == null ? "Add an offline name or sign in with Microsoft" : acc.Name + (acc.Offline ? ", offline account" : ", Microsoft account") }, where == "accounts" ? "#3A3A42" : "#000C0C0D", "#28FFFFFF", delegate { Go("accounts"); });
 	}
 
 	/// A small rounded fact below the headline.
@@ -1349,29 +1447,13 @@ class Launcher : Window {
 		load = new Border { Height = 5, CornerRadius = new CornerRadius(2.5), Background = Ui.Blaze(), HorizontalAlignment = HorizontalAlignment.Left, Width = 0, Margin = new Thickness(4, 14, 0, 0), Opacity = 0 };
 		if (now != null) col.Children.Add(load);
 		if (fresh && now != null) {
-			Border get = null;
-			get = Ui.Button("Update to " + Update.Tag, false, delegate { GetUpdate(get); }, 34);
+			Border get = Ui.Button("Update to " + Update.Tag, true, delegate { Upgrade(); }, 38);
+			get.Margin = new Thickness(0, 16, 0, 0);
 			get.HorizontalAlignment = HorizontalAlignment.Left;
 			col.Children.Add(Ui.Rise(get, 280));
 		}
-		if (updateNotes != "") {
-			var notesBox = new Border { CornerRadius = new CornerRadius(14), Background = Ui.Paint("#D0151517"), Padding = new Thickness(14), Margin = new Thickness(0, 16, 0, 0) };
-			var notesStack = new StackPanel();
-			notesStack.Children.Add(Ui.Text((updateRunning ? "New update released: v" : "Updated to v") + updateTag + (updateRunning ? " - downloading..." : ""), 13, "#7DEBFF", true));
-			var notesText = Ui.Text(updateNotes.Length > 700 ? updateNotes.Substring(0, 700) + "..." : updateNotes, 12.5, "#C8C8D0");
-			notesText.TextWrapping = TextWrapping.Wrap;
-			notesText.MaxHeight = 150;
-			notesText.Margin = new Thickness(0, 6, 0, 0);
-			notesStack.Children.Add(notesText);
-			if (!updateRunning) {
-				Border ok = Ui.Button("Got it", false, delegate { DismissNotes(); }, 30);
-				ok.HorizontalAlignment = HorizontalAlignment.Left;
-				ok.Margin = new Thickness(0, 10, 0, 0);
-				notesStack.Children.Add(ok);
-			}
-			notesBox.Child = notesStack;
-			col.Children.Add(Ui.Rise(notesBox, 200));
-		}
+		var card = NewsCard();
+		if (card != null) col.Children.Add(Ui.Rise(new Grid { Children = { card } }, 280, 24));
 		g.Children.Add(col);
 		if (now == null) return;
 
@@ -2477,6 +2559,22 @@ class Launcher : Window {
 					await Task.Delay(1100);
 					Shoot(w, IOPath.Combine(dir, "home-" + look + ".png"));
 				}
+				w.Go("news");
+				await Task.Delay(1500);
+				Shoot(w, IOPath.Combine(dir, "news.png"));
+				check("an older version can be read", Click(w, "1.5.4") && w.reading == "1.5.4");
+				await Task.Delay(900);
+				w.Go("home");
+				await Task.Delay(700);
+				w.Upgrade(true);
+				await Task.Delay(1300);
+				Shoot(w, IOPath.Combine(dir, "update.png"));
+				await Task.Delay(1500);
+				Shoot(w, IOPath.Combine(dir, "update-done.png"));
+				w.EndUpgrade();
+				check("the update screen goes away", w.upgrade == null && !w.busy);
+				w.Go("home");
+				await Task.Delay(700);
 				check("settings open", Click(w, "Settings"));
 				await Task.Delay(900);
 				check("legit can be chosen", Click(w, "Legit client") && w.now.Legit && Store.All().First(x => x.Id == w.now.Id).Legit);

@@ -348,6 +348,14 @@ public final class World3D {
 		}
 	}
 
+	/** One solid four-sided piece in four colours, both sides of it. */
+	public static void facet(double[] x, double[] y, double[] z, int a, int b, int c, int d) {
+		Layer.FACET.vertex(x[0], y[0], z[0], 0, 0, a);
+		Layer.FACET.vertex(x[1], y[1], z[1], 0, 0, b);
+		Layer.FACET.vertex(x[2], y[2], z[2], 0, 0, c);
+		Layer.FACET.vertex(x[3], y[3], z[3], 0, 0, d);
+	}
+
 	/** Solid crystal shard: a long octahedron with flat-shaded faces. */
 	public static void crystal(double x, double y, double z, double size, double spin, double tilt, int color) {
 		if ((color >>> 24) < 2 || !visible(x, y, z, size * 2)) return;

@@ -166,7 +166,71 @@ def six_seven(t):
         head=(7 * d * (1 - up * .5) - 2, 0, 4 * sway * (1 - up) - 5 * w), footL=(3.0, 0, 0), footR=(-3.0, 0, 0), kneeL=12, kneeR=12,
         handR=('chest', hand(-1)), handL=('chest', hand(1)), elbowR=e(-1), elbowL=e(1))
 
-EMOTES = [('take_the_l', take_the_l), ('griddy', griddy), ('twerk', twerk), ('scuba', scuba), ('floss', floss), ('dab', dab), ('wave', hello), ('sit', sit), ('six_seven', six_seven)]
+def bad_dog(t):
+    # 12.4 s: a dog explains itself with its hands, sentence by sentence, then leans in and snaps twice.
+    # The mouth (BadDog.java) uses the same times. Hands are for the right side; the left one mirrors or answers.
+    L = 12.4
+    rest, shrug, me, chop, stop, hips, claw = (7.4, -2.6, 14.0), (11.6, -5.4, 21.0), (1.6, -5.2, 20.6), (4.2, -8.8, 18.2), (5.2, -9.2, 25.0), (6.2, -.6, 13.4), (4.6, -8.4, 27.6)
+    lift = lambda p, dz: (p[0], p[1], p[2] + dz)
+    R = K(t, L, (0, rest), (.35, me), (.9, lift(me, -.8)), (1.3, me), (2.0, rest), (2.6, shrug), (3.1, lift(shrug, 1.2)), (3.9, shrug), (4.5, rest), (5.0, lift(chop, 3)), (5.25, chop), (5.6, lift(chop, 3)), (5.85, chop), (6.2, lift(chop, 3)), (6.45, chop), (7.0, rest), (7.5, stop), (8.3, stop), (8.8, hips), (9.9, hips), (10.35, claw), (11.5, claw), (12.1, rest))
+    Q = K(t, L, (0, rest), (2.0, rest), (2.6, shrug), (3.1, lift(shrug, 1.2)), (3.9, shrug), (4.5, rest), (5.0, (4.6, -7.4, 16.6)), (6.6, (4.6, -7.4, 16.6)), (7.1, hips), (9.9, hips), (10.35, claw), (11.5, claw), (12.1, rest))
+    lean = K(t, L, (0, 0.), (6.9, 0.), (7.5, 6.), (8.3, 6.), (8.8, -4.), (9.9, -4.), (10.45, -9.), (10.72, 26.), (10.95, 14.), (11.15, -2.), (11.32, 28.), (11.6, 16.), (12.2, 0.))
+    nod, sway = wave(t, .62), wave(t, 2.48)
+    calm = 1 - ease((t - 9.9) / .4) + ease((t - 11.7) / .5)
+    return dict(len=L, hips=(.6 * sway * calm, -max(0, lean) * .04, .1 - max(0, lean) * .03), hipr=(0, 2 * sway * calm, 0), chest=(2 + lean, 3 * sway * calm, 1.5 * sway * calm),
+        head=(-lean * .75 + 3 * nod * calm, 6 * sway * calm, 7 * wave(t, 4.96) * calm), footL=(3.0, -.4, 0), footR=(-3.0, .4, 0), kneeL=14, kneeR=14,
+        handR=('chest', (-R[0], R[1], R[2])), handL=('chest', Q), elbowR=(-1, .5, -.4), elbowL=(1, .5, -.4))
+
+def toilet(t):
+    # Once through, 28 s: sitting and pushing, a hop off at 17.6, the handle at 19.2 and 21.0, a look inside, and at 23.4 it all comes back.
+    # Toilet.java uses the same times.
+    L = 28.0
+    sat = K(t, L, (0, 1.), (17.45, 1.), (17.95, 0.), (27.6, 0.), (27.99, 1.))
+    push = max(0, wave(t, 2.9)) ** 2 * sat
+    shake = push * sin(t * 47) * .22
+    hop = max(0, 1 - ((t - 17.8) / .32) ** 2) * 5.5
+    side = K(t, L, (0, 0.), (17.5, 0.), (18.2, 1.), (27.6, 1.), (27.99, 0.))
+    yaw = 78 * side
+    pull = max(K(t, L, (0, 0.), (18.7, 0.), (19.05, 1.), (19.3, 1.), (19.8, 0.)), K(t, L, (0, 0.), (20.4, 0.), (20.8, 1.), (21.15, 1.), (21.7, 0.)))
+    down = max(K(t, L, (0, 0.), (19.05, 0.), (19.2, 1.), (19.5, 0.)), K(t, L, (0, 0.), (20.8, 0.), (21.0, 1.), (21.3, 0.)))
+    peek = K(t, L, (0, 0.), (21.7, 0.), (22.3, 1.), (23.38, 1.1), (23.55, 0.))
+    fright = K(t, L, (0, 0.), (23.38, 0.), (23.6, 1.), (25.1, .9), (25.8, 0.))
+    shame = K(t, L, (0, 0.), (25.4, 0.), (26.1, 1.), (27.4, 1.), (27.8, 0.))
+    back = 2.6 * fright + .8 * shame
+    H = V((0, 1.2, -3.9 - .5 * push)).lerp(V((-10.5 - back, .2, -.05)), side) + V((shake, 0, hop))
+    fl = V((4.0, -6.6, 0)).lerp(V((-10.3 - back, 2.3, 0)), side) + V((0, 0, hop * .8))
+    fr = V((-4.0, -6.6, 0)).lerp(V((-10.3 - back, -2.1, 0)), side) + V((0, 0, hop * .8))
+    kl, kr = V((4.1, -5.6, 9.2)), V((-4.1, -5.6, 9.2))
+    handle = V((-4.6, 4.3, 12.2 - 1.3 * down))
+    # The side they stand on is to the right of the toilet, facing it: their left hand is next to the tank.
+    hangl, hangr = V((-9.6 - back, 6.4, 12.4)), V((-9.6 - back, -6.2, 12.4))
+    handl = kl.lerp(hangl, side).lerp(handle, pull).lerp(V((-7.6 - back, 4.4, 29.5 + sin(t * 23) * .8)), fright).lerp(V((-7.2 - back, 1.6, 27.4)), shame)
+    handr = kr.lerp(hangr, side).lerp(V((-6.4, -2.6, 12.8)), peek * .9).lerp(V((-7.6 - back, -4.6, 29.5 - sin(t * 23) * .8)), fright)
+    return dict(len=L, hips=tuple(H), hipr=(0, yaw, 0), chest=(16 * sat + 15 * push + 24 * peek - 15 * fright + 9 * shame, shake * 4, shake * 5), head=(-6 * sat + 13 * push + 14 * peek - 12 * fright + 16 * shame, 12 * wave(t, 5.8) * sat * (1 - push) + 22 * wave(t, .8) * shame, shake * 9),
+        footL=tuple(fl), footR=tuple(fr), kneeL=20 - 8 * side, kneeR=20 - 8 * side, handL=('world', tuple(handl)), handR=('world', tuple(handr)),
+        elbowL=(1, .6, -.3), elbowR=(-1, .6, -.3))
+
+def gg_ez(t):
+    # 9 s, 19 beats: paws by the cheeks, a shy wiggle, cat swipes, then a pose for each letter (Kawaii.java) and a heart made with the hands.
+    L, B = 9.0, 9 / 19
+    d = dip(t, B)
+    paw, cheek, low, high, wide, gather, love = (4.6, -6.6, 23.0), (4.7, -5.6, 25.6), (3.6, -7.8, 20.0), (5.6, -6.2, 27.5), (11.0, -3.6, 24.5), (2.4, -6.6, 19.5), (.9, -8.6, 19.6)
+    b = lambda n: n * B
+    same = [(0, paw), (b(3.6), paw), (b(4.2), cheek), (b(7.6), cheek)]
+    R = K(t, L, *same, (b(8.2), low), (b(9), high), (b(10), low), (b(11), high), (b(12.2), low), (5.95, gather), (6.2, wide), (6.5, wide), (6.72, gather), (6.95, gather), (7.18, love), (8.5, love), (8.85, paw))
+    Q = K(t, L, *same, (b(8.2), high), (b(9), low), (b(10), high), (b(11), low), (b(12.2), high), (5.95, gather), (6.2, gather), (6.48, wide), (6.72, gather), (6.95, gather), (7.18, love), (8.5, love), (8.85, paw))
+    shy = K(t, L, (0, 0.), (b(3.6), 0.), (b(4.4), 1.), (b(7.4), 1.), (b(8.2), 0.))
+    end = K(t, L, (0, 0.), (6.95, 0.), (7.2, 1.), (8.5, 1.), (8.9, 0.))
+    hop = max(0, 1 - ((t - 7.08) / .17) ** 2) * 3.2
+    # 19 beats are odd: it changes sides unseen while the heart is shown.
+    sway = K(t if t < 7.8 else t - B, 2 * B, (0, -1.), (B, 1.))
+    # One foot lifts behind while the heart is shown.
+    return dict(len=L, hips=(.75 * sway * (1 - end), 0, -.15 - .75 * d + hop), hipr=(0, 11 * sin(2 * pi * t / B) * shy + 5 * sway * (1 - shy) * (1 - end), 0),
+        chest=(3 + 3 * d + 3 * shy, -6 * sway * (1 - end), 4 * sway * (1 - end) + 5 * end), head=(3 * d + 7 * shy - 5 * end, 7 * shy * sway, 11 * sway * (1 - .4 * shy) * (1 - end) + 13 * end),
+        footL=(2.1, -.4, hop), footR=(-2.1 + .5 * end, .3 + 4.6 * end, hop + 4.4 * end), kneeL=-4 + 6 * shy, kneeR=-4 + 6 * shy,
+        handR=('chest', (-R[0], R[1], R[2])), handL=('chest', Q), elbowR=(-1, .3, -.8), elbowL=(1, .3, -.8))
+
+EMOTES = [('take_the_l', take_the_l), ('griddy', griddy), ('twerk', twerk), ('scuba', scuba), ('floss', floss), ('dab', dab), ('wave', hello), ('sit', sit), ('six_seven', six_seven), ('bad_dog', bad_dog), ('toilet', toilet), ('gg_ez', gg_ez)]
 
 # ---- from a pose to the eleven bones ----
 def rot(d):
@@ -339,13 +403,14 @@ def main():
         sh = sc.display.shading; sh.light, sh.color_type, sh.show_shadows, sh.show_cavity = 'STUDIO', 'MATERIAL', True, True
         sc.render.resolution_x = sc.render.resolution_y = 230
         sc.render.image_settings.file_format = 'PNG'
+        SHOW = dict(gg_ez=(.3, .95, 2.8, 4.3, 4.75, 6.2, 6.48, 7.08, 7.9), six_seven=(2, 8.6, 9.12, 9.32, 9.52, 9.74, 9.963, 11, 13.8), bad_dog=(.6, 1.3, 3.1, 5.25, 5.6, 7.9, 9.4, 10.45, 10.73), toilet=(1.5, 3.6, 17.8, 18.4, 19.2, 20.3, 22.8, 23.9, 26.6))
         for name, act in acts.items():
             if args[2:] and name not in args[2:]: continue
             arm.animation_data.action = act
             n = int(act.frame_range[1]) - 1
             span = min(n, dict(take_the_l=48, scuba=45, floss=64, twerk=200, griddy=348, dab=100, wave=72).get(name, n))
             for i in range(9):
-                sc.frame_set(1 + round(span * i / 9) if name != 'six_seven' else 1 + round(60 * (2, 8.6, 9.12, 9.32, 9.52, 9.74, 9.963, 11, 13.8)[i]))
+                sc.frame_set(1 + round(span * i / 9) if name not in SHOW else 1 + round(60 * SHOW[name][i]))
                 sc.render.filepath = os.path.abspath(f'{args[1]}/{name}_{i}.png')
                 bpy.ops.render.render(write_still=True)
 main()

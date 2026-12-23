@@ -42,6 +42,7 @@ public final class Glows {
 	}
 
 	public static void render(float partial) {
+		Splatter.render(partial);
 		for (var p : mc.level.players()) {
 			if (p.isInvisible() || p.isSpectator() || mc.player.distanceToSqr(p) > 48 * 48) continue;
 			Outfit o = Outfit.of(p);

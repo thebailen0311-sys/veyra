@@ -33,6 +33,14 @@ public final class HalcyonTest implements FabricClientGameTest {
 	@Override
 	public void runTest(ClientGameTestContext ctx) {
 		ctx.getInput().resizeWindow(1920, 1080);
+		if ("copies".equals(System.getenv("HALCYON_ONLY"))) {
+			copies(ctx);
+			return;
+		}
+		if ("scenes".equals(System.getenv("HALCYON_ONLY"))) {
+			scenes(ctx);
+			return;
+		}
 		if ("tide".equals(System.getenv("HALCYON_ONLY"))) {
 			tide(ctx);
 			return;
@@ -463,6 +471,82 @@ public final class HalcyonTest implements FabricClientGameTest {
 	}
 
 	/** The home server: the sign in the skin layers, then the plugin's own code behind the server of this world. */
+	/** What players without Veyra see: the plugin's copies, made of the game's own display entities. */
+	private void copies(ClientGameTestContext ctx) {
+		try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
+			world.getClientWorld().waitForChunksRender();
+			world.getServer().runCommand("time set 6000");
+			world.getServer().runCommand("gamemode creative @a");
+			float[][][] scenes = {{{0, 1.2F}, {1, 1}, {2, 1}, {3, 1}, {4, 0.4F}, {5, 1.2F}, {6, 1}}, {{7, 3}, {8, 9.52F}, {9, 10.7F}, {10, 3}, {10, 19.2F}, {10, 23.9F}, {11, 7.9F}}};
+			java.util.Locale.setDefault(java.util.Locale.ROOT);
+			for (int n = 0; n < 2; n++) {
+				world.getServer().runCommand("kill @e[type=!player]");
+				world.getServer().runCommand("tp @p 0 -60 0 0 8");
+				for (int i = 0; i < 7; i++) {
+					var rig = new dev.veyra.server.Rig((int) scenes[n][i][0], dev.veyra.server.Rig.Look.plain());
+					rig.pose(scenes[n][i][1], 180 + (i - 3) * 8);
+					for (var p : rig.pieces) {
+						String type = switch (p.kind) {
+							case BLOCK -> "block_display ~ ~ ~ {block_state:{Name:\"minecraft:" + p.what + "\"},";
+							case HEAD -> "item_display ~ ~ ~ {item:{id:\"minecraft:player_head\",count:1},";
+							case TEXT -> "text_display ~ ~ ~ {background:0,shadow:1b,text:{text:\"" + p.what + "\",color:\"#" + String.format("%06x", p.color) + "\"},";
+						};
+						String how = String.format("transformation:{translation:[%ff,%ff,%ff],left_rotation:[%ff,%ff,%ff,%ff],scale:[%ff,%ff,%ff],right_rotation:[0f,0f,0f,1f]}}", p.at.x, p.at.y, p.at.z, p.turn.x, p.turn.y, p.turn.z, p.turn.w, p.size.x, p.size.y, p.size.z);
+						world.getServer().runCommand("execute positioned " + (3 - i) * 1.9 + " -60 5.5 run summon " + type + how);
+					}
+				}
+				ctx.waitTicks(20);
+				ctx.takeScreenshot("copies-" + n);
+			}
+			check(true, "copies stand");
+		}
+	}
+
+	/** The toilet from start to end with somebody next to it, and GG EZ. */
+	private void scenes(ClientGameTestContext ctx) {
+		try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
+			world.getClientWorld().waitForChunksRender();
+			world.getServer().runCommand("time set 1000");
+			ctx.runOnClient(mc -> Modules.spar.setEnabled(true));
+			ctx.waitFor(mc -> foe(mc) != null, 200);
+			world.getServer().runCommand("gamemode creative @a");
+			world.getServer().runCommand("setblock ~-2 ~ ~2 minecraft:quartz_block");
+			world.getServer().runCommand("setblock ~-2 ~1 ~2 minecraft:quartz_block");
+			ctx.runOnClient(mc -> {
+				mc.player.setXRot(12);
+				dev.halcyon.cosmetic.Emotes.play(dev.halcyon.cosmetic.Emotes.Emote.TOILET);
+			});
+			for (float at : new float[] {2, 18.6F, 19.2F, 22.8F, 23.75F, 24.3F, 26.6F}) {
+				ctx.waitFor(mc -> dev.halcyon.cosmetic.Emotes.age() >= at, 6000);
+				ctx.takeScreenshot("scene-toilet-" + at);
+			}
+			ctx.waitFor(mc -> dev.halcyon.cosmetic.Emotes.age() < 0, 6000);
+			ctx.waitTicks(100);
+			ctx.runOnClient(mc -> mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT));
+			ctx.waitTicks(3);
+			ctx.takeScreenshot("scene-stained");
+			ctx.runOnClient(mc -> mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+			ctx.waitTicks(3);
+			int[] n = ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Splatter.count());
+			check(n[0] == 0 && n[1] > 60 && n[2] >= 5, "all drops landed: " + n[1] + " spots on blocks, " + n[2] + " on players");
+			ctx.takeScreenshot("scene-mess");
+			ctx.waitTicks(200);
+			check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Splatter.count())[1] == n[1], "it stays");
+			ctx.runOnClient(mc -> dev.halcyon.cosmetic.Splatter.clean());
+			ctx.runOnClient(mc -> dev.halcyon.cosmetic.Emotes.play(dev.halcyon.cosmetic.Emotes.Emote.GG_EZ));
+			for (float at : new float[] {0.9F, 2.8F, 4.6F, 6.35F, 7.9F}) {
+				ctx.waitFor(mc -> dev.halcyon.cosmetic.Emotes.age() >= at, 6000);
+				ctx.takeScreenshot("scene-ggez-" + at);
+			}
+			ctx.runOnClient(mc -> {
+				dev.halcyon.cosmetic.Emotes.stop();
+				dev.halcyon.cosmetic.Splatter.clean();
+				Modules.spar.setEnabled(false);
+			});
+			check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Splatter.count())[1] == 0, "cleaned up");
+		}
+	}
+
 	private void tide(ClientGameTestContext ctx) {
 		try {
 			java.nio.file.Path home = java.nio.file.Files.createTempDirectory("veyra-home");
@@ -566,6 +650,9 @@ public final class HalcyonTest implements FabricClientGameTest {
 				ctx.runOnClient(mc -> link[0].emote(8));
 				run.accept(200);
 				ctx.takeScreenshot("tide-six-seven");
+				ctx.runOnClient(mc -> link[0].emote(9));
+				run.accept(60);
+				ctx.takeScreenshot("tide-bad-dog");
 				ctx.runOnClient(mc -> link[0].emote(4));
 				run.accept(12);
 				int heard = ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Emotes.heard());

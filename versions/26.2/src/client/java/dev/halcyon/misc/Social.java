@@ -205,6 +205,7 @@ public final class Social extends Module {
 		if (link == null) connect();
 		if (link == null) return;
 		link.pump();
+		for (Link.Mess m; mc.level != null && (m = link.messes.poll()) != null; ) dev.halcyon.cosmetic.Splatter.add(m.world(), m.x(), m.y(), m.z(), m.seed(), m.old());
 		if (++ticks % 10 == 0) where();
 		if (ticks % 200 == 1) read();
 		if (mc.level == null || mc.player == null) return;
@@ -340,6 +341,12 @@ public final class Social extends Module {
 	/** Whether somebody on this server has Veyra. */
 	public static boolean uses(UUID player) {
 		return link != null && link.others.containsKey(player) || self != null && self.spotted.contains(player);
+	}
+
+	/** Your own toilet, here and for everybody else. */
+	public static void mess(String world, double x, double y, double z, int seed) {
+		dev.halcyon.cosmetic.Splatter.add(world, x, y, z, seed, false);
+		if (link != null) link.mess(world, x, y, z, seed);
 	}
 
 	/** What somebody else on this server wears; empty for nothing. */

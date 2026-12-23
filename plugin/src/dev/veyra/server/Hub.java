@@ -72,7 +72,7 @@ public final class Hub {
 		String room = "", wear = "";
 		boolean known;
 		int emote = -1, pace;
-		long since;
+		long since, messed;
 
 		Here(UUID id, String name, Consumer<byte[]> out) {
 			this.id = id;
@@ -84,6 +84,8 @@ public final class Hub {
 	private final Path folder;
 	private final Map<UUID, Here> here = new HashMap<>();
 	private final Set<String> have = new HashSet<>();
+	/** Where a toilet gave up, until the server stops. */
+	private final Deque<JsonObject> messes = new ArrayDeque<>();
 	private Book book = new Book();
 	private boolean changed;
 	private long stored;
@@ -111,6 +113,15 @@ public final class Hub {
 		Path half = folder.resolve("friends.json.new");
 		Files.writeString(half, GSON.toJson(book));
 		Files.move(half, folder.resolve("friends.json"), StandardCopyOption.REPLACE_EXISTING);
+	}
+
+	/** Told of every emote that begins (its number) or ends (-1). */
+	public java.util.function.ObjIntConsumer<UUID> emotes = (who, emote) -> { };
+
+	/** Whether this player's client is Veyra. */
+	public boolean veyra(UUID id) {
+		Here h = here.get(id);
+		return h != null && h.known;
 	}
 
 	// ---- coming and going ----
@@ -189,6 +200,10 @@ public final class Hub {
 	}
 
 	// ---- talking ----
+
+	private static long now() {
+		return System.currentTimeMillis();
+	}
 
 	private static JsonObject say(String t) {
 		JsonObject o = new JsonObject();
@@ -294,15 +309,39 @@ public final class Hub {
 				tell(h, r);
 				in.add("p", seen(h));
 				others(h, in);
+				if (!messes.isEmpty()) {
+					JsonObject m = say("messes");
+					JsonArray old = new JsonArray();
+					messes.forEach(old::add);
+					m.add("all", old);
+					tell(h, m);
+				}
 			}
 			case "emote" -> {
 				int e = o.get("e").getAsInt();
 				if (e < -1 || e > 63) return;
+				if (h.emote != e) emotes.accept(h.id, e);
 				h.emote = e;
 				JsonObject x = say("emote");
 				x.addProperty("as", h.id.toString());
 				x.addProperty("e", e);
 				others(h, x);
+			}
+			case "mess" -> {
+				String world = text(o, "world");
+				double x = o.get("x").getAsDouble(), y = o.get("y").getAsDouble(), z = o.get("z").getAsDouble();
+				// The emote takes longer than this, so only nonsense is faster.
+				if (world.length() > 120 || !Double.isFinite(x + y + z) || Math.abs(x) > 3.1E7 || Math.abs(z) > 3.1E7 || Math.abs(y) > 1.0E5 || now() - h.messed < 15000) return;
+				h.messed = now();
+				JsonObject m = say("mess");
+				m.addProperty("world", world);
+				m.addProperty("x", x);
+				m.addProperty("y", y);
+				m.addProperty("z", z);
+				m.addProperty("s", o.get("s").getAsInt());
+				messes.add(m);
+				if (messes.size() > 40) messes.poll();
+				others(h, m);
 			}
 			case "wear" -> {
 				String w = text(o, "w");

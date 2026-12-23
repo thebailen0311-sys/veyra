@@ -56,12 +56,91 @@ static class Hardware {
 }
 
 /// Looks for a newer launcher on GitHub and swaps it in after checking its SHA-256.
+/// What a version brought: from the list built into the launcher, and the newer one online.
+class News {
+	public string Version = "", Title = "", Summary = "", Date = "";
+	public List<string> Changes = new List<string>();
+	static List<News> all;
+
+	static string Kept { get { return Path.Combine(Store.Root, "changelog.json"); } }
+	static string Read { get { return Path.Combine(Store.Root, "news-seen"); } }
+
+	static List<News> Parse(string json) {
+		var list = new List<News>();
+		foreach (var d in Json.Map(json).Maps("entries")) {
+			var n = new News { Version = d.Text("version"), Title = d.Text("title"), Summary = d.Text("summary"), Date = d.Text("date") };
+			foreach (object c in d.Items("changes")) n.Changes.Add(Convert.ToString(c));
+			System.Version v;
+			if (System.Version.TryParse(n.Version, out v)) list.Add(n);
+		}
+		return list;
+	}
+
+	public static List<News> All {
+		get {
+			if (all != null) return all;
+			var found = new Dictionary<string, News>();
+			try {
+				using (Stream s = Store.Resource("changelog.json")) if (s != null) using (var r = new StreamReader(s, Encoding.UTF8)) foreach (News n in Parse(r.ReadToEnd())) found[n.Version] = n;
+			} catch (Exception) { }
+			try {
+				if (System.IO.File.Exists(Kept)) foreach (News n in Parse(System.IO.File.ReadAllText(Kept))) if (!found.ContainsKey(n.Version)) found[n.Version] = n;
+			} catch (Exception) { }
+			return all = found.Values.OrderByDescending(n => System.Version.Parse(n.Version)).ToList();
+		}
+	}
+
+	public static void Refresh() {
+		string repo = Update.Repo();
+		if (!Regex.IsMatch(repo, "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")) return;
+		string json = Web.Get("https://raw.githubusercontent.com/" + repo + "/main/changelog.json");
+		if (Parse(json).Count == 0) return;
+		Store.Write(Kept, json);
+		all = null;
+	}
+
+	public static News Of(string version) {
+		return All.FirstOrDefault(n => n.Version == version);
+	}
+
+	/// From the text of a release, for a version the list does not know yet.
+	public static News From(string version, string notes) {
+		var n = new News { Version = version };
+		foreach (string line in (notes ?? "").Split('\n')) {
+			string s = Regex.Replace(line.Trim(), "^[-*#]+\\s*", "").Replace("**", "").Replace("`", "").Trim();
+			if (s != "" && Regex.IsMatch(line.Trim(), "^[-*] ")) n.Changes.Add(s);
+		}
+		return n;
+	}
+
+	public string When {
+		get {
+			DateTime d;
+			return DateTime.TryParse(Date, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out d) ? d.ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture) : "";
+		}
+	}
+
+	/// This version has not been read about on this computer.
+	public static bool Unread {
+		get {
+			try { return Of(Update.Version) != null && (!System.IO.File.Exists(Read) || System.IO.File.ReadAllText(Read).Trim() != Update.Version); } catch (Exception) { return false; }
+		}
+	}
+
+	public static void Mark() {
+		try {
+			Directory.CreateDirectory(Store.Root);
+			System.IO.File.WriteAllText(Read, Update.Version);
+		} catch (Exception) { }
+	}
+}
+
 static class Update {
-	public const string Version = "1.5.5";
+	public const string Version = "1.5.7";
 	public static string Tag = "", File = "", Sums = "", Notes = "";
 
 	/// "owner/name", from a file built into the launcher. Empty: no updates.
-	static string Repo() {
+	public static string Repo() {
 		using (Stream s = Store.Resource("repo.txt")) {
 			if (s == null) return "";
 			using (var r = new StreamReader(s)) return r.ReadToEnd().Trim();
@@ -107,11 +186,11 @@ static class Update {
 	}
 
 	/// Returns the launcher to start next.
-	public static string Get() {
+	public static string Get(Action<long, long> tell = null) {
 		string own = Assembly.GetExecutingAssembly().Location, fresh = own + ".new", old = own + ".old";
 		string want = Expected(Web.Get(Sums), "VeyraLauncher.exe");
 		if (want == "") throw new Exception("The release has no checksum for the launcher.");
-		Web.File(File, fresh, "");
+		Web.File(File, fresh, "", tell);
 		if (Hash(fresh) != want) {
 			System.IO.File.Delete(fresh);
 			throw new Exception("The download does not match its checksum. Nothing was changed.");
@@ -259,10 +338,23 @@ static class Web {
 	}
 
 	/// Downloads next to the target and checks it, so a broken file never ends up in a mods folder.
-	public static void File(string url, string to, string sha1) {
+	/// Tells how many bytes are here and how many there will be, if somebody wants to know.
+	public static void File(string url, string to, string sha1, Action<long, long> tell = null) {
 		string tmp = to + ".part";
 		try {
-			using (var w = Client()) w.DownloadFile(url, tmp);
+			using (var w = Client()) {
+				if (tell == null) w.DownloadFile(url, tmp);
+				else using (Stream from = w.OpenRead(url)) using (Stream disk = System.IO.File.Create(tmp)) {
+					long all, got = 0;
+					long.TryParse(w.ResponseHeaders["Content-Length"], out all);
+					var piece = new byte[65536];
+					for (int n; (n = from.Read(piece, 0, piece.Length)) > 0; ) {
+						disk.Write(piece, 0, n);
+						tell(got += n, all);
+					}
+					if (all > 0 && got != all) throw new Exception("the connection broke off");
+				}
+			}
 			if (!string.IsNullOrEmpty(sha1)) {
 				using (var s = System.IO.File.OpenRead(tmp)) using (var h = SHA1.Create()) {
 					string got = BitConverter.ToString(h.ComputeHash(s)).Replace("-", "").ToLowerInvariant();

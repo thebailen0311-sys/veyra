@@ -124,7 +124,7 @@ public final class Cosmetics {
 	}
 
 	private static final RenderType DEMON = material("SKIN", "demon_skin"), LEATHER = material("SKIN", "leather_skin"), FEATHER = material("FEATHER", "feather"),
-		HORN = material("HORN", "horn"), GOLD = material("GOLD", "gold"), GEM = material("GEM", "gem");
+		HORN = material("HORN", "horn"), CHINA = material("HORN", "porcelain"), GOLD = material("GOLD", "gold"), GEM = material("GEM", "gem");
 
 	private static final class Layer extends RenderLayer<AvatarRenderState, PlayerModel> {
 		Layer(RenderLayerParent<AvatarRenderState, PlayerModel> parent) {
@@ -141,6 +141,10 @@ public final class Cosmetics {
 			var who = mc.level.getEntity(s.id);
 			if (who == null) return;
 			SixSeven.submit(getParentModel(), pose, s, (type, shape) -> put(pose, out, type, light, shape), GOLD);
+			BadDog.submit(getParentModel(), pose, s, (type, shape) -> put(pose, out, type, light, shape), LEATHER, HORN);
+			Kawaii.submit(getParentModel(), pose, s, (type, shape) -> put(pose, out, type, light, shape), LEATHER, CHINA, !Person.replaces(s.id));
+			Toilet.submit(pose, s, (type, shape) -> put(pose, out, type, light, shape), CHINA, LEATHER);
+			if (!Person.replaces(s.id)) Splatter.submit(getParentModel(), pose, who.getUUID(), (type, shape) -> put(pose, out, type, light, shape), LEATHER);
 			Outfit o = Outfit.of(who);
 			if (o == null || !mine(s) && mc.player != null && mc.player.distanceToSqr(who) > 64 * 64) return;
 			var wings = o.wings;

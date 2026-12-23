@@ -71,6 +71,12 @@ public final class Link {
 	public final Map<UUID, List<Line>> chats = new HashMap<>();
 	public final Map<UUID, Integer> unread = new HashMap<>();
 	public final Map<UUID, Other> others = new HashMap<>();
+	/** A toilet that gave up somewhere: which world, where, and the number its drops come from. */
+	public record Mess(String world, double x, double y, double z, int seed, boolean old) {
+	}
+
+	/** Told and not yet drawn. */
+	public final java.util.ArrayDeque<Mess> messes = new java.util.ArrayDeque<>();
 	public State state = State.TRYING;
 	public String why = "";
 
@@ -393,6 +399,10 @@ public final class Link {
 				Other x = others.get(UUID.fromString(text(o, "as")));
 				if (x != null) x.emote = o.get("e").getAsInt();
 			}
+			case "mess" -> messes.add(mess(o, false));
+			case "messes" -> {
+				for (JsonElement e : o.getAsJsonArray("all")) messes.add(mess(e.getAsJsonObject(), true));
+			}
 			case "wear" -> {
 				Other x = others.get(UUID.fromString(text(o, "as")));
 				if (x != null) x.wear = text(o, "w");
@@ -403,6 +413,10 @@ public final class Link {
 			default -> {
 			}
 		}
+	}
+
+	private static Mess mess(JsonObject o, boolean old) {
+		return new Mess(text(o, "world"), o.get("x").getAsDouble(), o.get("y").getAsDouble(), o.get("z").getAsDouble(), o.get("s").getAsInt(), old);
 	}
 
 	private Line line(JsonObject m) {
@@ -425,6 +439,10 @@ public final class Link {
 		if (e == emote) return;
 		emote = e;
 		if (state == State.ON) send("emote", "e", e);
+	}
+
+	public void mess(String world, double x, double y, double z, int seed) {
+		if (state == State.ON) send("mess", "world", world, "x", x, "y", y, "z", z, "s", seed);
 	}
 
 	private String wear = "";

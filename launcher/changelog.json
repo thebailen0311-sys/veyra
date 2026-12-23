@@ -1,0 +1,96 @@
+{
+ "entries": [
+  {
+   "version": "1.5.7",
+   "title": "Toilet, GG EZ and a new launcher",
+   "summary": "Three new emotes, emotes that everyone on the server can see, and a launcher with a living world behind it.",
+   "changes": [
+    "New emote: Toilet. Sit down, flush, regret it. The mess flies, sticks to the ground and stains whoever stands too close.",
+    "New emote: GG EZ, with pink cheeks, cat paws, hearts and pastel letters.",
+    "New emote: Bad Dog, with a talking dog head.",
+    "Players without Veyra see the emotes too, as a copy made of blocks. The server needs the VeyraFriends plugin 1.2.0.",
+    "The launcher flies over a small world of blocks that takes the colours of your style, with a new side bar.",
+    "Updates have their own screen with real progress, and this page shows what every version brought.",
+    "Twerk with several sounds never plays the same one twice in a row."
+   ],
+   "date": "2026-12-24"
+  },
+  {
+   "version": "1.5.5",
+   "title": "6 7 emote and everyone's cosmetics",
+   "summary": "Veyra 1.5.5 adds the 6 7 emote with golden 3D numbers and shows the cosmetics and walk styles of others with Veyra on Tide MC.",
+   "changes": [
+    "New emote: 6 7, with a golden 6 and 7 over the hands.",
+    "See the wings, headwear, tail, halo, aura, cape and walk style of others with Veyra. Needs the VeyraFriends plugin 1.1.0 on the server.",
+    "Your own emote sounds: add twerk_2 to twerk_4 (or any other emote) and one is drawn each time; others hear the same one.",
+    "Friends module: switches for sharing your cosmetics and for seeing those of others.",
+    "These features are new and not yet tested in game. Please report problems."
+   ],
+   "date": "2026-12-23"
+  },
+  {
+   "version": "1.5.4",
+   "title": "See who is on Veyra around you",
+   "summary": "Veyra 1.5.4 lists everyone with Veyra on Tide MC in the Friends screen, with the emote they are doing.",
+   "changes": [
+    "Friends (O): new list, On Veyra here, with an Add button for each player. Needs the VeyraFriends plugin on the server.",
+    "Friends also show the emote they are doing.",
+    "The friends features are new and not yet tested in game. Please report problems."
+   ],
+   "date": "2026-12-23"
+  },
+  {
+   "version": "1.5.3",
+   "title": "Friends, icons and shared emotes on Tide MC",
+   "summary": "Veyra 1.5.3 lets players with Veyra find each other on Tide MC: an icon in the player list and on nametags, and each other's emotes.",
+   "changes": [
+    "Tide MC: the Veyra icon shows in the player list and over the head of others with Veyra 1.5.3.",
+    "Tide MC: see and hear each other's emotes. The Emotes on Tide MC switch in the Friends module turns the signal off.",
+    "Friends (O): add people, see who is on, write to them and share your own emote sounds. Needs the VeyraFriends plugin on the server.",
+    "Launcher: skin pictures share their memory, meant to lower memory use.",
+    "The friends features are new and not yet tested in game. Please report problems."
+   ],
+   "date": "2026-12-23"
+  },
+  {
+   "version": "1.5.2",
+   "title": "Christmas launcher, reach guards and spear reach",
+   "summary": "Veyra 1.5.2 adds a festive launcher that updates itself, with snow, lights and a daily present. Combat gets reach guards and a new Spear reach option, and the modules are cleaned up.",
+   "changes": [
+    "Launcher: festive theme with snow, lights, sounds and a daily present.",
+    "Launcher: auto-update says when a new version is out, shows what changed and restarts into it.",
+    "Combat: reach guards on mace hits and the lunge macro drop hits that are out of reach.",
+    "AutoMace: new Spear reach option swaps to the spear during a smash fall.",
+    "Modules: combat scan and rewrites for cleaner packets and rotations.",
+    "Rebuilt jars and launcher for Minecraft 1.21.11, 26.1.2, 26.2 and 26.3."
+   ],
+   "date": "2026-12-23"
+  },
+  {
+   "version": "1.5.1",
+   "title": "Launcher auto-update and public source",
+   "summary": "The Veyra launcher now updates itself: it says when a new update is out, shows what changed, downloads it and restarts into it. The source is now public on GitHub and the changelog updates itself.",
+   "changes": [
+    "Added auto-update: a new release downloads, swaps in and restarts the launcher.",
+    "Added a What's new card after the launcher updates.",
+    "Published the full source on GitHub with changelog.json for the website.",
+    "Added the Veyra Publisher app: live changes, one Push button, release build and Discord post.",
+    "Kept the launcher sign-in id out of the public source."
+   ],
+   "date": "2026-12-23"
+  },
+  {
+   "version": "1.5.0",
+   "title": "Hit Fix, Simple Mode, calmer Storm and Neon rain",
+   "summary": "Veyra 1.5.0 adds the Hit Fix combat module, a Simple Mode for the menu and overlays, and a rain option for the Storm and Neon rain looks. Overlays and the menu draw faster now.",
+   "changes": [
+    "Added Hit Fix: empty clicks are held back until a hit is possible.",
+    "Added Simple Mode: sharp black boxes with no blur and no motion.",
+    "Added the Falling rain option for Storm and Neon rain looks, puddles stay.",
+    "Made overlays, text, icons and the menu faster with batched drawing.",
+    "Added Auto Trap, Auto Drain and the one-window click menu."
+   ],
+   "date": "2026-12-23"
+  }
+ ]
+}

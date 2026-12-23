@@ -37,6 +37,10 @@ public final class HalcyonTest implements FabricClientGameTest {
 	@Override
 	public void runTest(ClientGameTestContext ctx) {
 		ctx.getInput().resizeWindow(1920, 1080);
+		if ("scenes".equals(System.getenv("HALCYON_ONLY"))) {
+			scenes(ctx);
+			return;
+		}
 		if ("tide".equals(System.getenv("HALCYON_ONLY"))) {
 			tide(ctx);
 			return;
@@ -464,6 +468,51 @@ public final class HalcyonTest implements FabricClientGameTest {
 	}
 
 	/** The home server: the sign in the skin layers, then the plugin's own code behind the server of this world. */
+	/** The toilet from start to end with somebody next to it, and GG EZ. */
+	private void scenes(ClientGameTestContext ctx) {
+		try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
+			world.getConnection().waitForChunksRender();
+			world.getServer().runCommand("time set 1000");
+			ctx.runOnClient(mc -> Modules.spar.setEnabled(true));
+			ctx.waitFor(mc -> foe(mc) != null, 200);
+			world.getServer().runCommand("gamemode creative @a");
+			world.getServer().runCommand("setblock ~-2 ~ ~2 minecraft:quartz_block");
+			world.getServer().runCommand("setblock ~-2 ~1 ~2 minecraft:quartz_block");
+			ctx.runOnClient(mc -> {
+				mc.player.setXRot(12);
+				dev.halcyon.cosmetic.Emotes.play(dev.halcyon.cosmetic.Emotes.Emote.TOILET);
+			});
+			for (float at : new float[] {2, 18.6F, 19.2F, 22.8F, 23.75F, 24.3F, 26.6F}) {
+				ctx.waitFor(mc -> dev.halcyon.cosmetic.Emotes.age() >= at, 6000);
+				ctx.takeScreenshot("scene-toilet-" + at);
+			}
+			ctx.waitFor(mc -> dev.halcyon.cosmetic.Emotes.age() < 0, 6000);
+			ctx.waitTicks(100);
+			ctx.runOnClient(mc -> mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT));
+			ctx.waitTicks(3);
+			ctx.takeScreenshot("scene-stained");
+			ctx.runOnClient(mc -> mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+			ctx.waitTicks(3);
+			int[] n = ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Splatter.count());
+			check(n[0] == 0 && n[1] > 60 && n[2] >= 5, "all drops landed: " + n[1] + " spots on blocks, " + n[2] + " on players");
+			ctx.takeScreenshot("scene-mess");
+			ctx.waitTicks(200);
+			check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Splatter.count())[1] == n[1], "it stays");
+			ctx.runOnClient(mc -> dev.halcyon.cosmetic.Splatter.clean());
+			ctx.runOnClient(mc -> dev.halcyon.cosmetic.Emotes.play(dev.halcyon.cosmetic.Emotes.Emote.GG_EZ));
+			for (float at : new float[] {0.9F, 2.8F, 4.6F, 6.35F, 7.9F}) {
+				ctx.waitFor(mc -> dev.halcyon.cosmetic.Emotes.age() >= at, 6000);
+				ctx.takeScreenshot("scene-ggez-" + at);
+			}
+			ctx.runOnClient(mc -> {
+				dev.halcyon.cosmetic.Emotes.stop();
+				dev.halcyon.cosmetic.Splatter.clean();
+				Modules.spar.setEnabled(false);
+			});
+			check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Splatter.count())[1] == 0, "cleaned up");
+		}
+	}
+
 	private void tide(ClientGameTestContext ctx) {
 		try {
 			java.nio.file.Path home = java.nio.file.Files.createTempDirectory("veyra-home");
@@ -567,6 +616,9 @@ public final class HalcyonTest implements FabricClientGameTest {
 				ctx.runOnClient(mc -> link[0].emote(8));
 				run.accept(200);
 				ctx.takeScreenshot("tide-six-seven");
+				ctx.runOnClient(mc -> link[0].emote(9));
+				run.accept(60);
+				ctx.takeScreenshot("tide-bad-dog");
 				ctx.runOnClient(mc -> link[0].emote(4));
 				run.accept(12);
 				int heard = ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Emotes.heard());

@@ -49,7 +49,7 @@ public final class EmoteScreen extends Screen {
 			if (now >= 0) Sounds.play("hover");
 		}
 		d.fade(in);
-		float r = 92 * (0.86F + 0.14F * in);
+		float r = Math.max(92, N * 10.6F) * (0.86F + 0.14F * in);
 		d.circle(cx, cy, r + 34, 0xB80B0B0D);
 		d.circle(cx, cy, 30, 0xFF101013);
 		for (int i = 0; i < N; i++) {
