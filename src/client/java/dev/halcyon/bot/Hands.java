@@ -53,6 +53,9 @@ abstract class Hands {
 
 	abstract void release();
 
+	/** Spreads the elytra, as the jump key in the air does. */
+	abstract void glide();
+
 	/** Movement over the last tick, which thrown items inherit. */
 	abstract Vec3 motion();
 

@@ -15,6 +15,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.MaceItem;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -25,9 +26,9 @@ public final class TriggerBot extends Module {
 	private static final EquipmentSlot[] ARMOR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
 
 	private final Setting.Choice crits = choice("Crits", "Smart waits for a crit only when it is close and useful", 0, "Smart", "Always", "Off");
-	private final Setting.Range maxWait = when(range("Longest wait", "Ticks a ready hit is held for a crit", 7, 1, 12, 1, " ticks"), () -> crits.is("Smart"));
-	private final Setting.Range charge = range("Charge", "How full the attack meter must be", 100, 90, 100, 1, "%");
-	private final Setting.Range reaction = range("Reaction", "Time on target before the first hit", 50, 0, 300, 10, " ms");
+	private final Setting.Range maxWait = when(range("Longest wait", "Ticks a ready hit is held for a crit; 0 always hits at once", 2, 0, 12, 1, " ticks"), () -> crits.is("Smart"));
+	private final Setting.Range charge = range("Charge", "How full the attack meter must be", 95, 85, 100, 1, "%");
+	private final Setting.Range reaction = range("Reaction", "Time on target before the first hit", 0, 0, 300, 10, " ms");
 	private final Setting.Toggle shields = toggle("Respect shields", "Hold hits a shield would eat, unless you hold an axe", true);
 	private final Setting.Toggle weapons = toggle("Weapons only", "Do nothing with other items in hand", true);
 	private final Setting.Toggle players = toggle("Players", "", true);
@@ -41,7 +42,7 @@ public final class TriggerBot extends Module {
 
 	public TriggerBot() {
 		super("Trigger Bot", "Hits what you aim at, exactly when it counts", Category.COMBAT, false);
-		presets(1, new String[] {"Relaxed", "Balanced", "Fast"}, new double[][] {{100, 140, 6}, {100, 50, 7}, {93, 0, 9}}, charge, reaction, maxWait);
+		presets(1, new String[] {"Relaxed", "Balanced", "Fast"}, new double[][] {{100, 120, 6}, {95, 0, 2}, {90, 0, 0}}, charge, reaction, maxWait);
 	}
 
 	public boolean releasingSprint() {
@@ -70,7 +71,9 @@ public final class TriggerBot extends Module {
 			return;
 		}
 
-		LivingEntity aimed = mc.hitResult instanceof EntityHitResult hit
+		// What lies under the crosshair now; the game last looked a frame ago.
+		HitResult seen = Look.pick();
+		LivingEntity aimed = seen instanceof EntityHitResult hit
 			&& Targets.valid(hit.getEntity(), players.on, hostiles.on, others.on) ? (LivingEntity) hit.getEntity() : null;
 		if (aimed == null) {
 			// Slipping off for a moment does not restart the reaction timer for the same opponent.
@@ -94,6 +97,7 @@ public final class TriggerBot extends Module {
 		}
 
 		if (!Combat.acted() && decide(self, aimed, held)) {
+			mc.hitResult = seen;
 			((ClickBridge) mc).halcyon$attack();
 			state = "hit";
 		}
@@ -114,17 +118,22 @@ public final class TriggerBot extends Module {
 
 		float meter = self.getAttackStrengthScale(0.5F);
 		// Hits inside the hurt window only deal the difference, so wait it out.
-		boolean ready = meter >= charge.get() / 100.0 && aimed.hurtTime <= 1;
+		// The flash you see is as old as your ping, and your hit takes as long to arrive.
+		int window = 1 + late();
+		boolean ready = meter >= charge.get() / 100.0 && aimed.hurtTime <= window;
 
 		boolean stab = held.has(DataComponents.PIERCING_WEAPON);
 		if (crits.is("Off") || stab || !critPossible(self)) return ready;
+		// No waiting asked for: a crit is taken when it is there, a plain hit otherwise.
+		if (crits.is("Smart") && maxWait.i() == 0) return ready;
 
 		if (airborne && self.fallDistance > 0) {
-			boolean lastChance = ticksToLand(self) <= 1 && meter > 0.9F && aimed.hurtTime <= 1;
+			boolean lastChance = ticksToLand(self) <= 1 && meter > 0.9F && aimed.hurtTime <= window;
 			if (self.isSprinting()) {
 				// The server must see the sprint end a tick before the hit, or it will not be a crit.
 				if (ready || self.getAttackStrengthScale(1.5F) >= charge.get() / 100.0) {
-					if (ready && ticksToLand(self) <= 1) return true;
+					// At the edge of reach a hit now beats a crit that never lands.
+					if (ready && (ticksToLand(self) <= 1 || !stillReachable(self, aimed, 1))) return true;
 					self.setSprinting(false);
 					releaseSprint = true;
 					state = "crit";
@@ -149,6 +158,11 @@ public final class TriggerBot extends Module {
 		}
 		state = "crit in " + wait;
 		return false;
+	}
+
+	private static int late() {
+		var info = mc.isLocalServer() || mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(mc.player.getUUID());
+		return info == null ? 0 : Math.min(6, info.getLatency() / 50);
 	}
 
 	private static boolean critPossible(LocalPlayer self) {

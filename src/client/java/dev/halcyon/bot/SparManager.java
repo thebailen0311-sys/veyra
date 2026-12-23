@@ -57,6 +57,12 @@ public final class SparManager {
 	private static boolean kitted;
 	private static boolean humanWasDead;
 	private static int wins, losses, nextRound;
+	/** What the two highest levels have found out about you. */
+	private static Learned memory;
+
+	private static void equip(ServerPlayer player, int totems) {
+		Kit.give(player, totems, Modules.spar.gear.index);
+	}
 
 	private SparManager() {
 	}
@@ -139,7 +145,7 @@ public final class SparManager {
 			if (backup(player)) {
 				kitted = true;
 				player.setGameMode(GameType.SURVIVAL);
-				Kit.give(player, HUMAN_TOTEMS);
+				equip(player, HUMAN_TOTEMS);
 			} else {
 				player.displayClientMessage(Component.literal("Could not store your items safely, so you keep them on.").withStyle(ChatFormatting.GRAY), false);
 			}
@@ -167,7 +173,11 @@ public final class SparManager {
 		line.attach(next);
 		next.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
 		next.setGameMode(GameType.SURVIVAL);
-		Kit.give(next, skill.totems());
+		equip(next, skill.totems());
+		if (skill.technique() >= 1 && Modules.spar.study.on) {
+			if (memory == null) memory = new Learned("halcyon-learned-practice.json");
+			next.brain.learned = memory;
+		}
 		next.brain.setTarget(player);
 		bots.add(next);
 	}
@@ -200,13 +210,15 @@ public final class SparManager {
 		if (!player.isAlive()) {
 			if (!humanWasDead) {
 				losses++;
+				for (BotPlayer b : bots) b.brain.ended(true);
+				if (memory != null) memory.save();
 				humanWasDead = true;
 			}
 		} else if (humanWasDead) {
 			humanWasDead = false;
 			if (kitted) {
 				player.setGameMode(GameType.SURVIVAL);
-				Kit.give(player, HUMAN_TOTEMS);
+				equip(player, HUMAN_TOTEMS);
 			}
 			dismiss(server);
 			nextRound = 40;
@@ -215,6 +227,7 @@ public final class SparManager {
 		boolean fighting = !bots.isEmpty();
 		for (BotPlayer b : List.copyOf(bots)) {
 			b.brain.setTarget(nearest(b, player));
+			if (!b.isAlive() && b.deathTime == 1) b.brain.ended(false);
 			if (!b.isAlive() && b.deathTime >= 19 || b.isRemoved()) {
 				server.getPlayerList().remove(b);
 				bots.remove(b);
@@ -222,10 +235,11 @@ public final class SparManager {
 		}
 		if (fighting && bots.isEmpty() && player.isAlive()) {
 			wins++;
+			if (memory != null) memory.save();
 			nextRound = 50;
 		} else if (bots.isEmpty() && player.isAlive() && --nextRound <= 0) {
 			if (Modules.spar.rematch.on) {
-				if (kitted) Kit.give(player, HUMAN_TOTEMS);
+				if (kitted) equip(player, HUMAN_TOTEMS);
 				spawnAll(server, player);
 			} else {
 				stopRequested = true;

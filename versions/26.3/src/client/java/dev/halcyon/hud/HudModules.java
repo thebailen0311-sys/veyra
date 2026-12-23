@@ -38,10 +38,12 @@ public final class HudModules {
 	}
 
 	public static void register() {
+		Modules.add(new Frost());
 		element(new Watermark());
 		element(new Pill("Time", "The clock on your wall", "clock", 0.0735, 0, () -> java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"))));
 		element(new Pill("FPS", "Frames per second", "fps", 0, 0.05, () -> mc.getFps() + " fps"));
 		element(new Pill("Latency", "How long the server takes to answer", "ping", 0.0745, 0.05, () -> ping() + " ms"));
+		element(new Pill("TPS", "How fast the server runs; 20 is full speed", "server", 0.5, 0.05, () -> Tps.text()));
 		element(new Region());
 		element(new Hotkeys());
 		element(effects = new Effects());
@@ -64,6 +66,7 @@ public final class HudModules {
 	}
 
 	public static void tick() {
+		Where.tick();
 	}
 
 	public static void render(GuiGraphicsExtractor graphics, float partial) {
@@ -90,17 +93,35 @@ public final class HudModules {
 	}
 
 	static final class Watermark extends HudElement {
+		private final Setting.Toggle you = toggle("Your name", "", true);
+		private final Setting.Toggle frames = toggle("Frames", "", true);
+
 		Watermark() {
-			super("Watermark", "The name and mark", true, 0, 0);
+			super("Watermark", "Name, player and frame rate in one bar", true, 0.5, 0);
 			height = 20;
 		}
 
 		@Override
 		public void draw(Draw d, float x, float y, boolean preview) {
-			width = 34 + Type.LOGO_SMALL.width(Halcyon.NAME);
-			card(d, x, y, width, height, 6);
-			Svg.draw(d, "logo", x + 7, y + 4, 12, (u, v) -> Theme.at(u));
-			d.text(Type.LOGO_SMALL, Halcyon.NAME, x + 25, mid(y + 10, Type.LOGO_SMALL), 0xFFFFFFFF);
+			String who = mc.getUser().getName(), fps = Integer.toString(mc.getFps());
+			float logo = 25 + Type.STRONG.width(Halcyon.NAME), name = you.on ? 26 + Type.BODY.width(who) : 0, rate = frames.on ? 27 + anim.to("fps", Type.BODY.width(fps), 14) + Type.SMALL.width("fps") : 0;
+			width = logo + 6 + name + rate + (name + rate > 0 ? 5 : 0);
+			card(d, x, y, width, height, 8);
+			d.rect(x + 3, y + 3, logo, 14, 5, 0xFFF6F6F8);
+			Svg.draw(d, "logo", x + 7, y + 5, 10, 0xFF0C0C0D);
+			d.text(Type.STRONG, Halcyon.NAME, x + 20, mid(y + 10, Type.STRONG), 0xFF0C0C0D);
+			float cx = x + logo + 13;
+			if (you.on) {
+				d.circle(cx + 3.5F, y + 7.6F, 2.1F, 0xFFE8E8EC);
+				d.rect(cx, y + 10.6F, 7, 4, 2, 0xFFE8E8EC);
+				d.text(Type.BODY, who, cx + 11, mid(y + 10, Type.BODY), 0xFFFFFFFF);
+				cx += name;
+			}
+			if (frames.on) {
+				Svg.draw(d, "fps", cx, y + 5.5F, 9, 0xFFE8E8EC);
+				d.text(Type.BODY, fps, cx + 13, mid(y + 10, Type.BODY), 0xFFFFFFFF);
+				d.text(Type.SMALL, "fps", cx + 14 + Type.BODY.width(fps), mid(y + 10.4F, Type.SMALL), Palette.FAINT);
+			}
 		}
 	}
 
@@ -110,7 +131,7 @@ public final class HudModules {
 		private final java.util.function.Supplier<String> value;
 
 		Pill(String name, String about, String icon, double x, double y, java.util.function.Supplier<String> value) {
-			super(name, about, true, x, y);
+			super(name, about, name.equals("TPS"), x, y);
 			this.icon = icon;
 			this.value = value;
 			height = 20;
@@ -118,12 +139,13 @@ public final class HudModules {
 
 		@Override
 		public void draw(Draw d, float x, float y, boolean preview) {
-			String s = value.get();
+			String all = value.get(), s = all.split(" ")[0], unit = all.length() > s.length() ? all.substring(s.length() + 1) : "";
 			// The width eases so changing digits do not make it twitch.
-			width = anim.to("w", 30 + Type.BODY.width(s), 14);
-			card(d, x, y, width, height, 6);
-			Svg.draw(d, icon, x + 7, y + 5, 10, accent());
-			d.text(Type.BODY, s, x + 22, mid(y + 10, Type.BODY), Palette.TEXT);
+			width = anim.to("w", 31 + Type.BODY.width(s) + (unit.isEmpty() ? 0 : 1 + Type.SMALL.width(unit)), 14);
+			card(d, x, y, width, height, 8);
+			Svg.draw(d, icon, x + 8, y + 5.5F, 9, 0xFFE8E8EC);
+			d.text(Type.BODY, s, x + 22, mid(y + 10, Type.BODY), 0xFFFFFFFF);
+			if (!unit.isEmpty()) d.text(Type.SMALL, unit, x + 23 + Type.BODY.width(s), mid(y + 10.4F, Type.SMALL), Palette.FAINT);
 		}
 	}
 
@@ -131,68 +153,91 @@ public final class HudModules {
 		return Theme.mix(Theme.primary(), 0xFFFFFFFF, 0.15F);
 	}
 
-	/** Where the server says it is, read from its address, and how far away that feels. */
+	/** The region you play in with its flag, and how far away it feels. */
 	static final class Region extends HudElement {
-		Region() {
-			super("Region", "Flag, region and ping of the server", true, 0.5, 0.02);
-			height = 20;
-		}
+		private static final String[] CODES = {"", "de", "nl", "gb", "pl", "fi", "us", "us", "us", "sg", "jp", "au", "br"};
+		private final Setting.Choice pick = choice("Region", "Auto reads the tab list, the sidebar and the address. Pick it yourself when a server hides it", 0,
+			"Auto", "EU Central", "EU West", "UK", "EU East", "EU North", "US East", "US Central", "US West", "Asia", "Japan", "Oceania", "South America");
 
-		private static String[] where() {
-			if (mc.isLocalServer() || mc.getCurrentServer() == null) return new String[] {"", "Singleplayer", ""};
-			String host = mc.getCurrentServer().ip.toLowerCase(java.util.Locale.ROOT).split(":")[0];
-			for (String part : host.split("[.\\-_0-9]+")) {
-				String[] hit = switch (part) {
-					case "eu", "europe" -> new String[] {"eu", "Europe", ""};
-					case "de", "fra", "frankfurt" -> new String[] {"de", "EU Central", ""};
-					case "fr", "par", "paris" -> new String[] {"fr", "EU West", ""};
-					case "nl", "ams" -> new String[] {"nl", "EU West", ""};
-					case "pl", "waw" -> new String[] {"pl", "EU East", ""};
-					case "na", "us", "usa", "east", "west", "nyc", "dallas", "chicago" -> new String[] {"us", part.equals("east") ? "US East" : part.equals("west") ? "US West" : "North America", ""};
-					case "as", "asia", "sg", "jp", "tokyo" -> new String[] {"as", "Asia", ""};
-					case "au", "oce", "syd" -> new String[] {"au", "Oceania", ""};
-					default -> null;
-				};
-				if (hit != null) return hit;
-			}
-			return new String[] {"", host, ""};
+		Region() {
+			super("Region", "Region and flag of where you play, with your ping", true, 0.5, 0.1);
+			height = 20;
 		}
 
 		@Override
 		public void draw(Draw d, float x, float y, boolean preview) {
-			String[] at = where();
-			String name = Type.STRONG.fit(at[1], 110), ms = ping() + " ms";
-			width = 40 + Type.STRONG.width(name) + Type.SMALL.width(ms) + 6;
-			card(d, x, y, width, height, 6);
-			if (at[0].isEmpty()) Svg.draw(d, "server", x + 7, y + 5, 10, accent());
-			else flag(d, at[0], x + 7, y + 6);
-			d.text(Type.STRONG, name, x + 25, mid(y + 10, Type.STRONG), Palette.TEXT);
-			d.textRight(Type.SMALL, ms, x + width - 8, mid(y + 10, Type.SMALL), ping() < 60 ? 0xFF6FD698 : ping() < 130 ? 0xFFF0C368 : 0xFFF08A8A);
+			Where.Place at = pick.index == 0 ? Where.get() : new Where.Place(CODES[pick.index], pick.get(), "");
+			if (preview && at == Where.HOME) at = new Where.Place("de", "EU Central", "#53");
+			String ms = Integer.toString(ping());
+			float name = Type.STRONG.width(at.name()), shard = at.shard().isEmpty() ? 0 : 3 + Type.BODY.width(at.shard()), num = Type.STRONG.width(ms), unit = Type.SMALL.width("ms");
+			boolean away = at != Where.HOME;
+			width = 27 + name + shard + (away ? 16 + num + 1 + unit : 0) + 9;
+			card(d, x, y, width, height, 8);
+			if (at.flag().isEmpty()) Svg.draw(d, "server", x + 8, y + 5, 10, 0xFFE8E8EC);
+			else flag(d, at.flag(), x + 8, y + 5.5F);
+			float mid = mid(y + 10, Type.STRONG);
+			d.text(Type.STRONG, at.name(), x + 27, mid, 0xFFFFFFFF);
+			if (shard > 0) d.text(Type.BODY, at.shard(), x + 30 + name, mid, Palette.FAINT);
+			if (!away) return;
+			d.text(Type.STRONG, ms, x + width - 10 - unit - num, mid, 0xFFFFFFFF);
+			d.text(Type.SMALL, "ms", x + width - 9 - unit, mid(y + 10.4F, Type.SMALL), Palette.FAINT);
 		}
 
+		/** Thirteen by nine, with soft corners. */
 		private static void flag(Draw d, String code, float x, float y) {
+			float w = 13, h = 9;
 			int[] rows = switch (code) {
-				case "de" -> new int[] {0xFF1A1A1A, 0xFFD9202B, 0xFFF5C400};
-				case "nl" -> new int[] {0xFFB02231, 0xFFFFFFFF, 0xFF24468E};
-				case "pl" -> new int[] {0xFFFFFFFF, 0xFFD5213D};
-				case "us" -> new int[] {0xFFB5283B, 0xFFFFFFFF, 0xFFB5283B, 0xFFFFFFFF, 0xFFB5283B};
-				default -> new int[] {code.equals("as") ? 0xFFD8343A : 0xFF1F3F94};
+				case "de" -> new int[] {0xFF17171A, 0xFFDD1F2B, 0xFFFFCB10};
+				case "nl" -> new int[] {0xFFB3202F, 0xFFF6F6F8, 0xFF25478F};
+				case "pl" -> new int[] {0xFFF6F6F8, 0xFFD6203C};
+				case "us" -> new int[] {0xFFB8273B, 0xFFF6F6F8, 0xFFB8273B, 0xFFF6F6F8, 0xFFB8273B};
+				case "sg" -> new int[] {0xFFE12B3C, 0xFFF6F6F8};
+				case "fi", "jp" -> new int[] {0xFFF6F6F8};
+				case "br" -> new int[] {0xFF179A48};
+				default -> new int[] {0xFF1D3C92};
 			};
 			if (code.equals("fr")) {
-				d.rect(x, y, 4, 8, 1, 0xFF24409A);
-				d.rect(x + 4, y, 4, 8, 0, 0xFFFFFFFF);
-				d.rect(x + 8, y, 4, 8, 1, 0xFFD42A3A);
+				d.rect(x, y, w, h, 2, 0xFFF6F6F8);
+				d.rect(x, y, 6, h, 2, 0xFF24409A);
+				d.rect(x + 4.4F, y, 4.2F, h, 0, 0xFFF6F6F8);
+				d.rect(x + 8.6F, y, 4.4F, h, 2, 0xFFDA2B3B);
 				return;
 			}
-			float h = 8F / rows.length;
-			for (int i = 0; i < rows.length; i++) d.rect(x, y + i * h, 12, h, i == 0 || i == rows.length - 1 ? 0.8F : 0, rows[i]);
-			if (code.equals("us")) d.rect(x, y, 5.5F, 4.8F, 0.8F, 0xFF2B3A78);
-			if (code.equals("eu")) for (int i = 0; i < 8; i++) d.circle(x + 6 + (float) Math.sin(i * Math.PI / 4) * 2.6F, y + 4 + (float) Math.cos(i * Math.PI / 4) * 2.6F, 0.55F, 0xFFFFD83D);
-			if (code.equals("as")) d.circle(x + 6, y + 4, 2, 0xFFFFE08A);
-			if (code.equals("au")) {
-				d.circle(x + 3.4F, y + 5.4F, 0.9F, 0xFFFFFFFF);
-				d.circle(x + 9, y + 2.2F, 0.6F, 0xFFFFFFFF);
-				d.circle(x + 9, y + 5.8F, 0.6F, 0xFFFFFFFF);
+			// First and last row round the corners, the ones between hide the seam.
+			int n = rows.length;
+			float each = h / n;
+			d.rect(x, y, w, n == 1 ? h : each + 2, 2, rows[0]);
+			if (n > 1) d.rect(x, y + h - each - 2, w, each + 2, 2, rows[n - 1]);
+			for (int i = 1; i < n - 1; i++) d.rect(x, y + i * each, w, each, 0, rows[i]);
+			if (n == 2) d.rect(x, y + each, w, 2, 0, rows[1]);
+			switch (code) {
+				case "us" -> d.rect(x, y, 6, 5, 1.8F, 0xFF2A3A7C);
+				case "fi" -> {
+					d.rect(x, y + 3.4F, w, 2.2F, 0, 0xFF1F4C9A);
+					d.rect(x + 3.6F, y, 2.2F, h, 0, 0xFF1F4C9A);
+				}
+				case "jp" -> d.circle(x + w / 2, y + h / 2, 2.5F, 0xFFD0203A);
+				case "sg" -> d.circle(x + 3.2F, y + 2.4F, 1.3F, 0xFFF6F6F8);
+				case "br" -> {
+					d.circle(x + w / 2, y + h / 2, 3.4F, 0xFFFFD61E);
+					d.circle(x + w / 2, y + h / 2, 2, 0xFF1F3F94);
+				}
+				case "gb" -> {
+					d.rect(x, y + 3, w, 3, 0, 0xFFF6F6F8);
+					d.rect(x + 5, y, 3, h, 0, 0xFFF6F6F8);
+					d.rect(x, y + 3.7F, w, 1.6F, 0, 0xFFD0203A);
+					d.rect(x + 5.7F, y, 1.6F, h, 0, 0xFFD0203A);
+				}
+				case "eu" -> {
+					for (int i = 0; i < 8; i++) d.circle(x + w / 2 + (float) Math.sin(i * Math.PI / 4) * 2.8F, y + h / 2 + (float) Math.cos(i * Math.PI / 4) * 2.8F, 0.6F, 0xFFFFD83D);
+				}
+				case "au" -> {
+					d.circle(x + 3.6F, y + 6, 1, 0xFFFFFFFF);
+					d.circle(x + 9.6F, y + 2.4F, 0.7F, 0xFFFFFFFF);
+					d.circle(x + 9.6F, y + 6.4F, 0.7F, 0xFFFFFFFF);
+				}
+				default -> {
+				}
 			}
 		}
 	}
@@ -305,7 +350,6 @@ public final class HudModules {
 		private final Setting.Range spread = range("Spread", "How much gradient fits on the list", 1, 0.2, 3, 0.1, "×");
 		private final Setting.Toggle back = toggle("Background", "", true);
 		private final Setting.Range round = range("Roundness", "", 7, 2, 9, 0.5, "");
-		private final Setting.Choice letters = choice("Font", "", 0, "Inter", "Veyra");
 		private final Setting.Choice size = choice("Size", "", 1, "Small", "Medium", "Large");
 
 		Active() {
@@ -313,11 +357,10 @@ public final class HudModules {
 		}
 
 		private Type type() {
-			boolean own = letters.is("Veyra");
 			return switch (size.index) {
-				case 0 -> own ? Type.LOGO_SMALL : Type.STRONG;
-				case 1 -> own ? Type.LOGO_LIST : Type.LIST;
-				default -> own ? Type.LOGO : Type.TITLE;
+				case 0 -> Type.STRONG;
+				case 1 -> Type.LIST;
+				default -> Type.TITLE;
 			};
 		}
 
@@ -349,8 +392,9 @@ public final class HudModules {
 				float r = Math.min(round.f(), (end - top) / 2);
 				Draw.Side near = v -> corner(v, top, end, r), far = v -> outline(v, ends, wide, r) - corner(v, top, end, r);
 				if (back.on) {
-										if (right) d.silhouette(top, end, v -> edge - far.at(v), v -> edge - near.at(v), 0xF80C0C0D);
-					else d.silhouette(top, end, v -> edge + near.at(v), v -> edge + far.at(v), 0xF80C0C0D);
+					boolean glass = Frost.here();
+					if (right) d.silhouette(top, end, v -> edge - far.at(v), v -> edge - near.at(v), glass ? 0xFF08080A : 0xF80C0C0D, glass ? Frost.dark() : -1);
+					else d.silhouette(top, end, v -> edge + near.at(v), v -> edge + far.at(v), glass ? 0xFF08080A : 0xF80C0C0D, glass ? Frost.dark() : -1);
 				}
 			}
 			for (int i = 0; i < n; i++) {

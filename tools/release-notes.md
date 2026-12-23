@@ -1,8 +1,14 @@
 - Two editions, PvP and Legit, chosen per instance
-- New menu with three panes and twelve themes
+- New dropdown menu with panels you can drag, and optional frosted glass
 - Hit Crystal, Auto Crystal, Anchor Macro, Auto Heal and Inventory Totem
 - Hitboxes, Name Tags, Halo, Aura, Cape and a combo card with reach
 - Liquid metal, plasma and crystal for hands and 3D ESP, with a colour cycle
 - Speed category: background limit, entity and particle limits, Smart Detail
 - Launcher: speed mods on by default, memory, Vulkan for 26.2 and later, updates with a checksum
 - Fixed effects that disappeared or were cut in half after a while
+- World Look: twelve looks for the whole world, plus Moods, World Colours and an armour shader
+- Emotes with a wheel, walk styles and new cosmetics
+- Mace Bot and Auto Rocket Mace, trained sparring bots
+- Every swap is a real slot change; Shield Breaker breaks and stuns in the same tick
+- Trigger Bot hits from exactly 3 blocks
+- The launcher says in plain words why the game stopped and turns off mods that refuse each other

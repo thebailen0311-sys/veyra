@@ -62,6 +62,7 @@ public final class Modules {
 		spear = add(new SpearAim());
 		rotations = add(new dev.halcyon.combat.Rotations());
 		pilot = add(new Pilot());
+		add(new dev.halcyon.bot.RocketModule());
 		breaker = add(new HitSwap.ShieldBreaker());
 		swap = add(new HitSwap.AttributeSwap());
 		mace = add(new dev.halcyon.combat.MaceModules.AutoMace());

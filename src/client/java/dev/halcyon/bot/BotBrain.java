@@ -21,7 +21,7 @@ import net.minecraft.world.phys.Vec3;
 final class BotBrain {
 	enum Plan {
 		DUEL("Trading hits"), LAUNCH("Wind launch"), CATCH("Pearl catch"), GRAPPLE("Pearl grapple"), LUNGE("Spear lunge"),
-		LANCE("Charging lance"), GUARD("Shielding"), DODGE("Dodging a dive"), SIDESTEP("Sidestepping"), HEAL("Eating"), EAT("Eating steak"), DIVE("Diving"), IDLE("Waiting");
+		LANCE("Charging lance"), GUARD("Shielding"), DODGE("Dodging a dive"), SIDESTEP("Sidestepping"), HEAL("Eating"), EAT("Eating steak"), COUNTER("Counter launch"), ROCKET("Rocket mace"), DIVE("Diving"), IDLE("Waiting");
 
 		final String title;
 
@@ -74,9 +74,36 @@ final class BotBrain {
 	/** Push away from other enemies close by, and how many of them there are. */
 	Vec3 crowd = Vec3.ZERO;
 	int others;
-	private String choice;
+	private String choice, choiceIn = "";
 	private double choiceHealth, choiceTheirs;
 	private int healRest;
+	/** Trained numbers for the kit in hand; set from outside only while training. */
+	Tactics tactics;
+	/** Where they are heading on the whole, which is what counts when they strafe. */
+	private Vec3 course = Vec3.ZERO;
+	/** The next ground hit sprints and knocks back; after it the sprint is let go for a moment. */
+	private boolean knock;
+	private int tap;
+	/** Only rocket smashes, whenever there is something to fly with. */
+	boolean rocketsOnly;
+	private int rocketRest, armoured, lastSmash = -1000;
+	/** Blocks to dive from, or 0 for the trained height. */
+	double rocketHeight;
+	/** Ticks between the last two rocket smashes. */
+	int cycle;
+
+	private boolean wearsElytra() {
+		return bot.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).is(Items.ELYTRA);
+	}
+
+	private boolean canRocket() {
+		return !hands.item(Kit.ROCKET).isEmpty() && (wearsElytra() || !hands.item(Kit.ELYTRA).isEmpty());
+	}
+
+	private double knob(Tactics.Knob k) {
+		if (tactics == null) tactics = Tactics.of(canRocket() ? Kit.ROCKET_MACE : hands.item(Kit.SPEAR).isEmpty() ? Kit.MACE_KIT : Kit.SPEAR_MACE);
+		return tactics.get(k);
+	}
 	private float errorYawGoal, errorPitchGoal;
 
 	BotBrain(Player bot, Hands hands, Skill skill, FightModule moves) {
@@ -127,6 +154,8 @@ final class BotBrain {
 		planTicks++;
 		if (flashTicks > 0) flashTicks--;
 		if (punish > 0) punish--;
+		if (tap > 0) tap--;
+		if (rocketRest > 0) rocketRest--;
 		airTicks = bot.onGround() ? 0 : airTicks + 1;
 
 		if (target == null || !target.isAlive() || target instanceof Player p && p.isCreative() || target.isSpectator() || target.level() != bot.level()) {
@@ -146,7 +175,7 @@ final class BotBrain {
 		// The swap key acts on the item in hand at the end of this tick, so nothing else may change it.
 		if (swapTotem()) return;
 
-		boolean diving = !bot.onGround() && !bot.isInWater() && plan != Plan.CATCH && plan != Plan.LUNGE && plan != Plan.LANCE && plan != Plan.GRAPPLE
+		boolean diving = !bot.onGround() && !bot.isInWater() && plan != Plan.CATCH && plan != Plan.LUNGE && plan != Plan.LANCE && plan != Plan.GRAPPLE && plan != Plan.ROCKET
 			&& (bot.fallDistance > 1 || plan == Plan.DIVE || airTicks > 3 && bot.getY() > guess(0).y + 2.2);
 		if (diving) {
 			if (plan != Plan.DIVE) begin(Plan.DIVE);
@@ -155,7 +184,11 @@ final class BotBrain {
 		}
 		if (plan == Plan.DIVE) begin(Plan.DUEL);
 
-		boolean dodging = plan == Plan.GUARD || plan == Plan.DODGE || plan == Plan.SIDESTEP;
+		boolean dodging = plan == Plan.GUARD || plan == Plan.COUNTER || plan == Plan.DODGE || plan == Plan.SIDESTEP;
+		if (plan == Plan.ROCKET) {
+			rocket();
+			return;
+		}
 		if (!dodging && plan != Plan.CATCH && threatened()) defend();
 		else if (!dodging && plan != Plan.CATCH && charged()) sidestepFrom();
 		else if (plan == Plan.DUEL || plan == Plan.IDLE) choose();
@@ -169,6 +202,8 @@ final class BotBrain {
 			case GUARD -> guard();
 			case DODGE -> dodge();
 			case SIDESTEP -> sidestep();
+			case COUNTER -> counter();
+			case ROCKET -> rocket();
 			case HEAL -> eat(Kit.APPLE);
 			case EAT -> eat(Kit.FOOD);
 			default -> duel();
@@ -181,6 +216,7 @@ final class BotBrain {
 		Vec3 pos = target.position();
 		Vec3 vel = lastTargetPos == null || lastTargetPos.distanceToSqr(pos) > 25 ? Vec3.ZERO : pos.subtract(lastTargetPos);
 		lastTargetPos = pos;
+		course = course.lerp(vel, 0.12);
 		memory.addFirst(new Seen(pos, vel, target.onGround(), target.isBlocking(),
 			target.isUsingItem() && target.getUseItem().has(DataComponents.KINETIC_WEAPON), target.getMainHandItem().has(DataComponents.PIERCING_WEAPON)));
 		while (memory.size() > skill.reaction() + 1) memory.removeLast();
@@ -200,7 +236,9 @@ final class BotBrain {
 		}
 		// People change direction; trust far predictions less.
 		double trust = Math.min(ticks, 8) + Math.max(0, ticks - 8) * 0.35;
-		return new Vec3(p.x + seen.vel.x * trust, Math.max(p.y, seen.pos.y - 12), p.z + seen.vel.z * trust);
+		// The next few ticks follow what they do now, everything after that the way they drift on the whole.
+		double near = Math.min(trust, 4), far = trust - near;
+		return new Vec3(p.x + seen.vel.x * near + course.x * far, Math.max(p.y, seen.pos.y - 12), p.z + seen.vel.z * near + course.z * far);
 	}
 
 	private double gap() {
@@ -273,7 +311,7 @@ final class BotBrain {
 		if (plan == Plan.IDLE) begin(Plan.DUEL);
 		// Healing does not wait for its turn.
 		if (healRest > 0) healRest--;
-		else if (bot.onGround() && health() <= (others > 1 ? 11 : 9) && ready(Kit.APPLE)) {
+		else if (bot.onGround() && health() <= knob(Tactics.Knob.HEAL) + (others > 1 ? 2 : 0) && ready(Kit.APPLE)) {
 			settle();
 			begin(Plan.HEAL);
 			healRest = 50;
@@ -286,8 +324,15 @@ final class BotBrain {
 			begin(Plan.EAT);
 			return;
 		}
+		// The mace kit has no steak; golden apples fill you up as well.
+		if (rehearse == null && bot.onGround() && food <= 7 && !ready(Kit.FOOD) && healRest <= 0 && ready(Kit.APPLE)) {
+			settle();
+			begin(Plan.HEAL);
+			healRest = 50;
+			return;
+		}
 		if (!bot.onGround() || --think > 0) return;
-		think = 3 + random.nextInt(5) + Math.round((1 - skill.technique()) * 16);
+		think = (int) knob(Tactics.Knob.THINK) + random.nextInt((int) Math.max(1, knob(Tactics.Knob.SPREAD))) + Math.round((1 - skill.technique()) * 16);
 		hands.restock();
 
 		double gap = gap();
@@ -299,28 +344,29 @@ final class BotBrain {
 
 		FightModule s = moves;
 		boolean mace = !s.style.is("Spear"), spear = !s.style.is("Mace");
-		Plan[] plans = {Plan.CATCH, Plan.LAUNCH, Plan.LANCE, Plan.LUNGE, Plan.GRAPPLE, Plan.DUEL};
+		Plan[] plans = {Plan.CATCH, Plan.LAUNCH, Plan.LANCE, Plan.LUNGE, Plan.GRAPPLE, Plan.ROCKET, Plan.DUEL};
 		double[] weight = new double[plans.length];
-		if (s.pearlCatch.on && mace && gap < 16 && ready(Kit.PEARL) && ready(Kit.WIND) && openSky(14)) weight[0] = 10;
+		if (s.pearlCatch.on && mace && gap < 16 && ready(Kit.PEARL) && ready(Kit.WIND) && openSky(14)) weight[0] = knob(Tactics.Knob.CATCH);
 		boolean dash = s.lunge.on && canDash();
-		if (mace && gap < (dash ? 12 : 7.5) && ready(Kit.WIND) && openSky(7)) weight[1] = 8;
-		if (dash && spear && gap > 6 && gap < 15) weight[2] = mace ? 3 : 6;
-		if (dash && gap > 5.5 && gap < 13) weight[3] = spear ? 3 : 1.5;
+		if (mace && gap < knob(Tactics.Knob.NEAR) + (dash ? 4.5 : 0) && ready(Kit.WIND) && openSky(7)) weight[1] = knob(Tactics.Knob.LAUNCH);
+		if (dash && spear && gap > 6 && gap < 15) weight[2] = knob(Tactics.Knob.LANCE) * (mace ? 1 : 2);
+		if (dash && gap > 5.5 && gap < 13) weight[3] = knob(Tactics.Knob.LUNGE) * (spear ? 1 : 0.5);
 		boolean running = seen.vel.dot(guess(0).subtract(bot.position()).normalize()) > 0.15;
-		if (s.grapple.on && ready(Kit.PEARL) && (gap > 11 || gap > 5.5 && running || gap > 3 && seen.pos.y - bot.getY() > 3)) weight[4] = running || !seen.ground ? 9 : 5;
+		if (s.grapple.on && ready(Kit.PEARL) && (gap > 11 || gap > 5.5 && running || gap > 3 && seen.pos.y - bot.getY() > 3)) weight[4] = knob(Tactics.Knob.GRAPPLE) * (running || !seen.ground ? 1.3 : 0.7);
 		// Trading blows on the ground is only the gap filler while something cools down.
-		weight[5] = mace ? 0.7 : gap < 4.5 ? 3 : 0.8;
+		weight[6] = mace ? knob(Tactics.Knob.DUEL) : gap < 4.5 ? 3 : 0.8;
 		// With more than one of them around, the air is the safer place.
 		if (others > 0) {
 			weight[0] *= 1.5;
 			weight[1] *= 1.4;
-			weight[5] *= 0.8;
+			weight[6] *= 0.8;
 		}
+		if (mace && canRocket() && gap < 40 && openSky(16)) weight[5] = rocketsOnly ? 1000 : knob(Tactics.Knob.ROCKET);
 		settle();
-		if (learned != null) for (int i = 0; i < plans.length; i++) weight[i] *= Math.max(plans[i] == Plan.CATCH || plans[i] == Plan.LAUNCH ? 1 : plans[i] == Plan.GRAPPLE ? 0.8 : 0, learned.favour(opponent(), plans[i].name()));
+		if (learned != null) for (int i = 0; i < plans.length; i++) weight[i] *= Math.max(plans[i] == Plan.CATCH || plans[i] == Plan.LAUNCH ? 1 : plans[i] == Plan.GRAPPLE ? 0.8 : 0, learned.favour(opponent(), plans[i].name(), situation()));
 
 		// Doing the same thing twice in a row is easy to read.
-		for (int i = 0; i < plans.length - 1; i++) if (plans[i] == lastPlan) weight[i] *= plans[i] == Plan.LAUNCH ? 0.7 : 0.4;
+		for (int i = 0; i < plans.length - 1; i++) if (plans[i] == lastPlan) weight[i] *= plans[i] == Plan.LAUNCH ? Math.min(1.2, knob(Tactics.Knob.REPEAT) * 1.75) : knob(Tactics.Knob.REPEAT);
 		double roll = 0;
 		for (double w : weight) roll += w;
 		roll *= random.nextDouble();
@@ -328,6 +374,7 @@ final class BotBrain {
 			roll -= weight[i];
 			if (roll < 0) {
 				choice = plans[i].name();
+				choiceIn = situation();
 				choiceHealth = health();
 				choiceTheirs = theirs();
 				if (plans[i] != Plan.DUEL) begin(lastPlan = plans[i]);
@@ -353,6 +400,12 @@ final class BotBrain {
 		return target.getHealth() + target.getAbsorptionAmount();
 	}
 
+	/** How far apart, who is ahead, and whether they are in the air: what a good move is depends on it. */
+	private String situation() {
+		double gap = gap(), lead = health() - theirs();
+		return (gap < 4 ? "near" : gap < 9 ? "mid" : "far") + (lead > 5 ? " ahead" : lead < -5 ? " behind" : "") + (seen.ground ? "" : " air");
+	}
+
 	private String opponent() {
 		return target.getStringUUID();
 	}
@@ -360,13 +413,13 @@ final class BotBrain {
 	/** Looks back at the last decision: what did it cost, what did it bring? */
 	private void settle() {
 		if (learned == null || choice == null || target == null) return;
-		learned.note(opponent(), choice, (choiceTheirs - theirs()) - (choiceHealth - health()));
+		learned.note(opponent(), choice, choiceIn, (choiceTheirs - theirs()) - (choiceHealth - health()));
 		choice = null;
 	}
 
 	/** Called when a round is decided, so the last decision gets its verdict too. */
 	void ended(boolean won) {
-		if (learned != null && choice != null && target != null) learned.note(opponent(), choice, won ? 20 : -20);
+		if (learned != null && choice != null && target != null) learned.note(opponent(), choice, choiceIn, won ? 20 : -20);
 		choice = null;
 	}
 
@@ -381,20 +434,21 @@ final class BotBrain {
 	// ---- plans ----
 
 	private void duel() {
+		if (wearsElytra() && dress(Kit.CHEST)) return;
 		FightModule s = moves;
 		aimAtBody();
 		double gap = gap();
 		Vec3 toward = guess(0).subtract(bot.position()).multiply(1, 0, 1).normalize();
 		Vec3 side = new Vec3(-toward.z, 0, toward.x).scale(strafeSide);
 		if (--strafeTicks <= 0) {
-			strafeTicks = 8 + random.nextInt(16);
+			strafeTicks = (int) knob(Tactics.Knob.STRAFE) + random.nextInt(8 + (int) knob(Tactics.Knob.STRAFE));
 			if (random.nextFloat() < 0.6F) strafeSide = -strafeSide;
 		}
 
-		boolean poke = s.style.is("Spear");
+		boolean poke = s.style.is("Spear") && !hands.item(Kit.SPEAR).isEmpty();
 		double reach = poke ? 4.5 : 3;
 		// A spear cannot reach anyone closer than two blocks, so the safest place is right in front of it.
-		double ideal = poke ? 3.7 : seen.spear ? 1.5 : 2.6;
+		double ideal = poke ? 3.7 : seen.spear ? 1.5 : knob(Tactics.Knob.GAP);
 		if (punish > 0) ideal = 2.2;
 		if (crowd.lengthSqr() > 0.01) {
 			// Circle so that the others end up behind the one we are fighting.
@@ -423,9 +477,19 @@ final class BotBrain {
 		// Sprint in, but let go early enough that the server sees it before a falling hit.
 		hands.sprint = gap > 3 && !(falling && gap < 4) && !(meter > 0.75F && !bot.onGround());
 		if (gap > 9 && bot.onGround()) hands.jump = true;
+		// A hit that sprints knocks back further; letting go right after it makes the next one count as well.
+		boolean ram = knock && bot.onGround() && !shielded;
+		if (ram) {
+			hands.walk(toward);
+			hands.sprint = tap == 0;
+		}
+		// Jumping as the knockback arrives turns part of it into your own movement.
+		if (skill.technique() >= 0.8F && bot.hurtTime >= 9 && bot.onGround()) hands.jump = true;
 		if (shielded) {
 			if (onTarget(0, 3) && target.isBlocking()) {
+				// Break it, and hit again with the axe before it can come back.
 				hands.select(Kit.AXE);
+				hands.attack(target);
 				hands.attack(target);
 				hands.select(Kit.SWORD);
 				landed("Shield break");
@@ -435,11 +499,14 @@ final class BotBrain {
 
 		float perTick = 1 / bot.getCurrentItemAttackStrengthDelay();
 		// Leave the ground so that the fall lines up with a full meter.
-		if (bot.onGround() && gap < 3.4 && meter + perTick * 7 >= 1 && meter < 1 + perTick) hands.jump = true;
+		if (!ram && bot.onGround() && gap < 3.4 && meter + perTick * knob(Tactics.Knob.JUMP) >= 1 && meter < 1 + perTick) hands.jump = true;
 		if (meter < 1 || !onTarget(0, 3) || target.hurtTime > 1) return;
 		boolean crit = falling && !bot.isSprinting();
-		boolean worthWaiting = punish == 0 && !bot.onGround() && !crit && Ballistics.fallTicks(bot.getDeltaMovement().y, 0.01) <= 6;
+		boolean worthWaiting = punish == 0 && !bot.onGround() && !crit && Ballistics.fallTicks(bot.getDeltaMovement().y, 0.01) <= knob(Tactics.Knob.CRIT);
 		if (worthWaiting) return;
+		if (ram && !bot.isSprinting()) return;
+		knock = skill.technique() >= 0.7F && random.nextFloat() < knob(Tactics.Knob.KNOCK);
+		tap = 2;
 		if (s.attributeSwap.on && hands.item(Kit.BREACH).getItem() instanceof MaceItem && tries()) {
 			// The hit is dealt with the sword's damage and speed but the breach mace's enchantment.
 			hands.select(Kit.BREACH);
@@ -449,6 +516,125 @@ final class BotBrain {
 		} else {
 			hands.attack(target);
 		}
+	}
+
+	/**
+	 * Elytra on in the air, a rocket straight up until there is enough height, then nose down onto them. The
+	 * chestplate goes back on just before contact: a smash does not count while gliding, but the speed and the
+	 * fall stay. The wind burst of the mace throws the bot back up, however strong it is, and the next round
+	 * starts from there without touching the ground.
+	 */
+	private void rocket() {
+		Vec3 me = bot.position();
+		double above = me.y - guess(0).y, vy = bot.getDeltaMovement().y;
+		boolean flying = bot.isFallFlying();
+		if (planTicks > 160 || !canRocket() && !flying || bot.isInWater()) {
+			if (wearsElytra() && dress(Kit.CHEST)) return;
+			begin(bot.onGround() ? Plan.DUEL : Plan.DIVE);
+			return;
+		}
+		if (step == 0) {
+			// Off the ground first, or straight out of the wind burst.
+			if (bot.onGround()) {
+				// Everything ready before the feet leave the floor, so the rocket goes off on the way up.
+				turn(bot.getYRot(), -88);
+				if (!wearsElytra()) dress(Kit.ELYTRA);
+				else if (bot.getXRot() < -55) hands.jump = true;
+				return;
+			}
+			if (!wearsElytra()) {
+				dress(Kit.ELYTRA);
+				return;
+			}
+			// Too low and sinking: land first, gliding along the floor leads nowhere.
+			if (vy <= 0 && ground(0.6)) return;
+			hands.glide();
+			step = 1;
+		}
+		if (step == 1) {
+			if (!bot.isFallFlying()) {
+				step = 0;
+				return;
+			}
+			// How high this climb still goes by itself; a strong wind burst needs no rocket at all.
+			double rise = 0;
+			for (double v = vy; v > 0; v = (v - 0.08) * 0.98) rise += v;
+			double want = rocketHeight > 0 ? rocketHeight : knob(Tactics.Knob.HEIGHT);
+			Vec3 over = guess(12).subtract(me).multiply(1, 0, 1);
+			float yaw = (float) (Math.toDegrees(Math.atan2(over.z, over.x)) - 90);
+			if (above >= want || above + rise * 0.6 >= want && above > want * 0.6) {
+				step = 2;
+			} else {
+				double lean = Math.min(35, over.horizontalDistance() * 2.5);
+				turn(yaw, (float) (-88 + lean));
+				if (rocketRest == 0 && bot.getXRot() < -40) {
+					hands.select(Kit.ROCKET);
+					hands.use(InteractionHand.MAIN_HAND);
+					rocketRest = 12;
+				}
+				return;
+			}
+		}
+		if (step == 2) {
+			if (bot.onGround()) {
+				step = 0;
+				return;
+			}
+			double speed = Math.max(0.6, bot.getDeltaMovement().length()), far = Math.max(0, target.getBoundingBox().getCenter().distanceTo(bot.getEyePosition()) - 2.4);
+			int arrive = (int) Math.ceil(far / speed);
+			Vec3 at = guess(Math.min(12, arrive) + hands.lag());
+			aim(new Vec3(at.x, at.y + 1, at.z));
+			if (flying && arrive > (rocketHeight > 0 && rocketHeight < 10 ? 5 : knob(Tactics.Knob.PUSH)) && rocketRest == 0 && bot.getXRot() > 30) {
+				hands.select(Kit.ROCKET);
+				hands.use(InteractionHand.MAIN_HAND);
+				rocketRest = 12;
+			}
+			if (arrive > knob(Tactics.Knob.ARMOUR) || bot.fallDistance < 1.5) {
+				// Missed and past them: up again from where we are.
+				if (above < -1 || planTicks > 100) step = 0;
+				return;
+			}
+			if (wearsElytra()) dress(Kit.CHEST);
+			armoured = bot.tickCount;
+			step = 3;
+			return;
+		}
+		// Falling with the speed of the dive, chestplate on.
+		aimAtBody();
+		if (wearsElytra()) dress(Kit.CHEST);
+		Vec3 steer = guess(2).subtract(me).multiply(1, 0, 1);
+		if (steer.horizontalDistance() > 0.4) hands.walk(steer);
+		boolean shielded = moves.stunSlam.on && target.isBlocking() && coveredFromAbove(true);
+		if (bot.onGround() || vy > 0.05) {
+			step = 0;
+			return;
+		}
+		// The chestplate ends the glide on the next server tick; our own screen hears about it later than that.
+		if (bot.fallDistance <= 1.5 || flying && bot.tickCount - armoured < 1 + hands.lag()) return;
+		hands.select(shielded ? Kit.AXE : Kit.MACE);
+		if (!onTarget(0, 3)) {
+			if (above < -0.5) step = 0;
+			return;
+		}
+		if (shielded) hands.attack(target);
+		hands.select(Kit.MACE);
+		hands.attack(target);
+		cycle = bot.tickCount - lastSmash;
+		lastSmash = bot.tickCount;
+		landed("Rocket smash");
+		if (cycle < 200) tally.merge("Rocket ticks", cycle, Integer::sum);
+		if (cycle < 200) tally.merge("Rocket pairs", 1, Integer::sum);
+		boolean on = rocketsOnly || random.nextDouble() * 20 < knob(Tactics.Knob.ROCKET);
+		if (on && health() > knob(Tactics.Knob.HEAL) * 0.6) begin(Plan.ROCKET);
+		else begin(Plan.DIVE);
+	}
+
+	/** Right click with a chest piece swaps it with the one that is worn. */
+	private boolean dress(int role) {
+		if (hands.item(role).isEmpty()) return false;
+		hands.select(role);
+		hands.use(InteractionHand.MAIN_HAND);
+		return true;
 	}
 
 	private void launch() {
@@ -557,7 +743,7 @@ final class BotBrain {
 		if (!openSky(19) || moves.height.is("Short")) return false;
 		if (moves.height.is("High")) return true;
 		boolean pressed = gap() < 3.5 || charged() || !seen.ground || others > 1, running = seen.vel.horizontalDistance() > 0.24;
-		return health() > 9 && random.nextFloat() < (pressed ? 0.25F : running ? 0.45F : 0.8F);
+		return health() > 9 && random.nextFloat() < knob(Tactics.Knob.HIGH) * (pressed ? 0.3 : running ? 0.55 : 1);
 	}
 
 	private void grapple() {
@@ -720,7 +906,7 @@ final class BotBrain {
 			if (target.hurtTime >= 9 && hands.struck(target)) spearHit = true;
 			if (!spearHit && !onTarget(0, 2.6)) return;
 		}
-		boolean reachSwap = s.reachSwap.on && !stun && skill.technique() >= 0.5F;
+		boolean reachSwap = s.reachSwap.on && !hands.item(Kit.SPEAR).isEmpty() && !stun && skill.technique() >= 0.5F;
 		int opener = stun ? Kit.AXE : reachSwap ? Kit.SPEAR : s.attributeSwap.on ? Kit.SWORD : Kit.MACE;
 		if (!hands.holding(Kit.WIND) || airTicks > 2) hands.select(opener);
 
@@ -738,7 +924,7 @@ final class BotBrain {
 			boolean close = onTarget(0, 3), far = reachSwap && onTarget(2, 4.5);
 			// Every further block of fall is more damage. Hold the swing while the next tick is still certain.
 			double above = bot.getY() - target.getBoundingBox().maxY, speed = -bot.getDeltaMovement().y;
-			if (skill.technique() >= 0.8F && need.horizontalDistance() < 1.5 && above > speed + 0.5) return;
+			if (skill.technique() >= 0.8F && need.horizontalDistance() < 1.5 && above > speed + knob(Tactics.Knob.HOLD)) return;
 			if (!stun && (close || far)) {
 				hands.select(Kit.MACE);
 				hands.attack(target);
@@ -778,13 +964,32 @@ final class BotBrain {
 		boolean shield = shieldReady();
 		// A shield needs five ticks to come up, and an axe in their hand means it will not hold.
 		boolean axe = target.getMainHandItem().is(net.minecraft.tags.ItemTags.AXES);
-		if (shield && !axe && impact >= 6 && random.nextFloat() < 0.6F) begin(Plan.GUARD);
+		if (shield && !axe && impact >= 6 && random.nextFloat() < knob(Tactics.Knob.GUARD)) begin(Plan.GUARD);
+		else if (skill.technique() >= 0.9F && impact >= 3 && impact <= 8 && ready(Kit.WIND) && openSky(7) && random.nextFloat() < knob(Tactics.Knob.COUNTER)) begin(Plan.COUNTER);
 		// Moving early only tells them where to steer. Wait until they can no longer correct.
-		else if (impact <= 9) {
+		else if (impact <= knob(Tactics.Knob.DODGE)) {
 			begin(Plan.DODGE);
 			escape = across(guess(0), seen.vel);
 			hurtBefore = bot.hurtTime;
 		}
+	}
+
+	/** Up past them on a wind charge the moment they come down: their smash hits nothing, ours follows. */
+	private void counter() {
+		Vec3 to = guess(2).subtract(bot.position());
+		hands.select(Kit.WIND);
+		turn((float) (Math.toDegrees(Math.atan2(to.z, to.x)) - 90), 90);
+		if (seen.ground || planTicks > 14 || !ready(Kit.WIND)) {
+			begin(Plan.DUEL);
+			return;
+		}
+		if (bot.getXRot() <= 84 || !bot.onGround() || impact() + skill.reaction() > 5) return;
+		hands.jump = true;
+		hands.use(InteractionHand.MAIN_HAND);
+		landed("Counter launch");
+		hands.select(Kit.MACE);
+		begin(Plan.DIVE);
+		airTicks = 1;
 	}
 
 	/** A shield in the off hand or, more often, in the hotbar. */
@@ -894,7 +1099,7 @@ final class BotBrain {
 		begin(Plan.DUEL);
 		if (!count || !safe) return;
 		if (dodged) landed(what);
-		punish = 16;
+		punish = (int) knob(Tactics.Knob.PUNISH);
 		think = 14;
 	}
 
@@ -920,7 +1125,7 @@ final class BotBrain {
 				begin(Plan.DUEL);
 				return;
 			}
-			if (gap() > 4.5 || planTicks > 30) {
+			if (gap() > knob(Tactics.Knob.ROOM) || planTicks > 30) {
 				hands.select(meal);
 				hands.use(InteractionHand.MAIN_HAND);
 				if (step == 1) planTicks = 0;

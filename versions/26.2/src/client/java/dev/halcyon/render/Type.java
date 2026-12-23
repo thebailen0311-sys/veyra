@@ -11,11 +11,11 @@ import java.util.Map;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.RenderPipelines;
 
-/** Text styles, Inter for reading and our own Veyra Display for the name. Glyphs are rasterised at the exact pixel size they are shown at, so text stays crisp at any window size. */
+/** Text styles, all of them Inter. Glyphs are rasterised at the exact pixel size they are shown at, so text stays crisp at any window size. */
 public enum Type {
-	LOGO(13, 2),
-	LOGO_SMALL(9, 2),
-	LOGO_LIST(11, 2),
+	LOGO(13, 1),
+	LOGO_SMALL(9, 1),
+	LOGO_LIST(11, 1),
 	LIST(11, 1),
 	LIST_PLAIN(11, 0),
 	LIST_LARGE(13, 0),
@@ -38,8 +38,8 @@ public enum Type {
 		this.face = face;
 	}
 
-	private static final Font[] FACES = new Font[3];
-	private static final String[] FILES = {"inter-medium", "inter-bold", "veyra-display"};
+	private static final Font[] FACES = new Font[2];
+	private static final String[] FILES = {"inter-medium", "inter-bold"};
 
 	private static Font family(int face) {
 		if (FACES[face] == null) FACES[face] = load(FILES[face]);

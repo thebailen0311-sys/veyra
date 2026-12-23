@@ -15,6 +15,7 @@ public record Skill(String name, String bot, int reaction, float turn, float err
 		new Skill("Easy", "Wren", 8, 17, 4.2F, 0.25F, 0),
 		new Skill("Medium", "Kestrel", 5, 30, 2.0F, 0.7F, 1),
 		new Skill("Hard", "Merlin", 3, 48, 0.9F, 0.8F, 3),
-		new Skill("Insane", "Peregrine", 1, 80, 0.3F, 1.0F, 6)
+		new Skill("Insane", "Peregrine", 1, 80, 0.3F, 1.0F, 6),
+		new Skill("Unbeatable", "Apex", 0, 140, 0.04F, 1.0F, 8)
 	};
 }

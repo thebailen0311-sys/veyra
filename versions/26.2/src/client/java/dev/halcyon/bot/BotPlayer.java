@@ -104,19 +104,37 @@ public final class BotPlayer extends ServerPlayer {
 			setYHeadRot(getYRot());
 		}
 
+		/** The mace kit has a breach mace where the other one has its spear, and no food. */
+		private int slot(int role) {
+			ItemStack third = getInventory().getItem(Kit.SPEAR);
+			return switch (role) {
+				case Kit.SPEAR -> third.has(DataComponents.PIERCING_WEAPON) ? Kit.SPEAR : -1;
+				case Kit.BREACH -> third.getItem() instanceof net.minecraft.world.item.MaceItem ? Kit.SPEAR : -1;
+				case Kit.WIND -> getInventory().getItem(Kit.WIND).is(Items.WIND_CHARGE) ? Kit.WIND : -1;
+				case Kit.ROCKET -> getInventory().getItem(Kit.WIND).is(Items.FIREWORK_ROCKET) ? Kit.WIND : -1;
+				// Elytra and chestplate take turns in the same slot.
+				case Kit.ELYTRA -> getInventory().getItem(Kit.FOOD).is(Items.ELYTRA) ? Kit.FOOD : -1;
+				case Kit.CHEST -> getInventory().getItem(Kit.FOOD).is(net.minecraft.tags.ItemTags.CHEST_ARMOR) ? Kit.FOOD : -1;
+				case Kit.FOOD -> getInventory().getItem(Kit.FOOD).has(DataComponents.FOOD) ? Kit.FOOD : -1;
+				default -> role;
+			};
+		}
+
 		@Override
 		void select(int role) {
-			if (!holding(role)) connection.handleSetCarriedItem(new ServerboundSetCarriedItemPacket(role));
+			int slot = slot(role);
+			if (slot >= 0 && getInventory().getSelectedSlot() != slot) connection.handleSetCarriedItem(new ServerboundSetCarriedItemPacket(slot));
 		}
 
 		@Override
 		boolean holding(int role) {
-			return getInventory().getSelectedSlot() == role;
+			return getInventory().getSelectedSlot() == slot(role);
 		}
 
 		@Override
 		ItemStack item(int role) {
-			return getInventory().getItem(role);
+			int slot = slot(role);
+			return slot < 0 ? ItemStack.EMPTY : getInventory().getItem(slot);
 		}
 
 		@Override
@@ -133,6 +151,11 @@ public final class BotPlayer extends ServerPlayer {
 		@Override
 		void use(InteractionHand hand) {
 			connection.handleUseItem(new ServerboundUseItemPacket(hand, 0, getYRot(), getXRot()));
+		}
+
+		@Override
+		void glide() {
+			if (!isFallFlying()) connection.handlePlayerCommand(new ServerboundPlayerCommandPacket(BotPlayer.this, ServerboundPlayerCommandPacket.Action.START_FALL_FLYING));
 		}
 
 		@Override

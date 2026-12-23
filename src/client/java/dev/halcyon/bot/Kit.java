@@ -13,7 +13,9 @@ import net.minecraft.world.item.enchantment.Enchantments;
 
 /** The same gear for both sides. */
 final class Kit {
-	static final int SWORD = 0, AXE = 1, MACE = 2, SPEAR = 3, PEARL = 4, WIND = 5, APPLE = 6, FOOD = 7, SHIELD = 8, BREACH = 9;
+	static final int SWORD = 0, AXE = 1, MACE = 2, SPEAR = 3, PEARL = 4, WIND = 5, APPLE = 6, FOOD = 7, SHIELD = 8, BREACH = 9, ROCKET = 10, ELYTRA = 11, CHEST = 12, ROLES = 13;
+	/** Which setup: spear mace, mace, or rocket mace. */
+	static final int SPEAR_MACE = 0, MACE_KIT = 1, ROCKET_MACE = 2;
 
 	private final ServerPlayer player;
 
@@ -21,24 +23,36 @@ final class Kit {
 		this.player = player;
 	}
 
-	static void give(ServerPlayer player, int totems) {
-		new Kit(player).fill(totems);
+	static void give(ServerPlayer player, int totems, int kit) {
+		new Kit(player).fill(totems, kit);
 	}
 
-	private void fill(int totems) {
+	private void fill(int totems, int kit) {
+		boolean mace = kit != SPEAR_MACE;
 		Inventory inv = player.getInventory();
 		inv.clearContent();
 		inv.setItem(SWORD, item(Items.NETHERITE_SWORD, Enchantments.SHARPNESS, 5, Enchantments.UNBREAKING, 3));
 		inv.setItem(AXE, item(Items.NETHERITE_AXE, Enchantments.SHARPNESS, 5, Enchantments.UNBREAKING, 3));
-		inv.setItem(MACE, item(Items.MACE, Enchantments.DENSITY, 5, Enchantments.WIND_BURST, 1, Enchantments.UNBREAKING, 3));
+		inv.setItem(MACE, item(Items.MACE, Enchantments.DENSITY, 5, Enchantments.WIND_BURST, dev.halcyon.core.Modules.spar.burst.index + 1, Enchantments.UNBREAKING, 3));
 		inv.setItem(SPEAR, item(Items.NETHERITE_SPEAR, Enchantments.SHARPNESS, 5, Enchantments.LUNGE, 3, Enchantments.UNBREAKING, 3));
+		if (mace) {
+			// The mace kit: a breach mace for the ground instead of the spear, bottles instead of steak.
+			inv.setItem(SWORD, item(Items.NETHERITE_SWORD, Enchantments.SHARPNESS, 5, Enchantments.SWEEPING_EDGE, 3, Enchantments.KNOCKBACK, 1, Enchantments.UNBREAKING, 3));
+			inv.setItem(SPEAR, item(Items.MACE, Enchantments.BREACH, 4, Enchantments.UNBREAKING, 3));
+		}
 		inv.setItem(PEARL, new ItemStack(Items.ENDER_PEARL, 16));
 		inv.setItem(WIND, new ItemStack(Items.WIND_CHARGE, 64));
 		inv.setItem(APPLE, new ItemStack(Items.GOLDEN_APPLE, 24));
-		inv.setItem(FOOD, new ItemStack(Items.COOKED_BEEF, 64));
+		inv.setItem(FOOD, new ItemStack(mace ? Items.EXPERIENCE_BOTTLE : Items.COOKED_BEEF, 64));
 		for (int i = 1; i < totems; i++) inv.setItem(9 + i, new ItemStack(Items.TOTEM_OF_UNDYING));
 		inv.setItem(18, new ItemStack(Items.ENDER_PEARL, 16));
 
+		if (kit == ROCKET_MACE) {
+			// Rockets where the wind charges were, the elytra where the bottles were.
+			inv.setItem(WIND, new ItemStack(Items.FIREWORK_ROCKET, 64));
+			inv.setItem(FOOD, item(Items.ELYTRA, Enchantments.UNBREAKING, 3));
+			inv.setItem(20, new ItemStack(Items.WIND_CHARGE, 64));
+		}
 		player.setItemSlot(EquipmentSlot.HEAD, armor(Items.NETHERITE_HELMET));
 		player.setItemSlot(EquipmentSlot.CHEST, armor(Items.NETHERITE_CHESTPLATE));
 		player.setItemSlot(EquipmentSlot.LEGS, armor(Items.NETHERITE_LEGGINGS));

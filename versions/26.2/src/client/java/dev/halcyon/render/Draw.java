@@ -104,16 +104,17 @@ public final class Draw {
 	/** Position, colour, place inside the box, half its size, then corner radius and border width or shadow size. */
 	private static final VertexFormat BOX = VertexFormat.builder(0).addAttribute("Position", GpuFormat.RGB32_FLOAT).addAttribute("Color", GpuFormat.RGBA8_UNORM)
 		.addAttribute("UV0", GpuFormat.RG32_FLOAT).addAttribute("UV1", GpuFormat.RG16_SINT).addAttribute("UV2", GpuFormat.RG16_SINT).build();
-	private static final RenderPipeline SHAPE = shapePipeline();
+	private static final RenderPipeline SHAPE = shapePipeline(false), GLASS = shapePipeline(true);
 
-	private static RenderPipeline shapePipeline() {
+	private static RenderPipeline shapePipeline(boolean glass) {
 		RenderPipeline.Builder b = Pipe.matrices()
-			.withLocation(Identifier.fromNamespaceAndPath("halcyon", "pipeline/shape"))
+			.withLocation(Identifier.fromNamespaceAndPath("halcyon", glass ? "pipeline/glass" : "pipeline/shape"))
 			.withVertexShader(Identifier.fromNamespaceAndPath("halcyon", "core/shape"))
 			.withFragmentShader(Identifier.fromNamespaceAndPath("halcyon", "core/shape"))
 			.withVertexBinding(0, BOX)
 			.withPrimitiveTopology(PrimitiveTopology.QUADS)
 			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT));
+		if (glass) b.withShaderDefine("GLASS").withBindGroupLayout(Pipe.samplers("Sampler0"));
 		return RenderPipelines.register(b.build());
 	}
 
@@ -139,12 +140,18 @@ public final class Draw {
 	 * steps alike come out smooth, and the whole thing is a single piece without seams.
 	 */
 	public void silhouette(float top, float bottom, Side left, Side right, int color) {
+		silhouette(top, bottom, left, right, color, -1);
+	}
+
+	/** With a darkness of 0 or more the shape is frosted glass. */
+	public void silhouette(float top, float bottom, Side left, Side right, int color, float dark) {
+		TextureSetup behind = dark >= 0 ? Post.frosted() : null;
 		float unit = 1 / pixels;
 		int rows = Math.round((bottom - top) * pixels);
 		if (rows < 1) return;
 		int solid = color;
 		Mesh m = new Mesh(rows * 12);
-		m.box = new int[] {32000, 32000, 0, 0};
+		m.box = new int[] {32000, 32000, 0, behind == null ? 0 : Math.round((500 + dark * 100) * 16)};
 		for (int i = 0; i < rows; i++) {
 			float y0 = top + i * unit, y1 = y0 + unit, l0 = Float.MAX_VALUE, l1 = -Float.MAX_VALUE, r0 = Float.MAX_VALUE, r1 = -Float.MAX_VALUE;
 			for (int k = 0; k < 4; k++) {
@@ -163,7 +170,7 @@ public final class Draw {
 			strip(m, l1, r0, y0, y1, solid, solid);
 			strip(m, r0, r1, y0, y1, solid, solid & 0xFFFFFF);
 		}
-		submit(m, SHAPE, TextureSetup.noTexture());
+		submit(m, behind == null ? SHAPE : GLASS, behind == null ? TextureSetup.noTexture() : behind);
 	}
 
 	private static void strip(Mesh m, float x0, float x1, float y0, float y1, int a, int b) {
@@ -194,6 +201,14 @@ public final class Draw {
 	/** Slow, soft vapor in the given colours, clipped to a rounded box. */
 	public void vapor(float x, float y, float w, float h, float r, Paint paint) {
 		submit(box(x, y, w, h, r, 1000, paint), SHAPE, TextureSetup.noTexture());
+	}
+
+	/** A pane of frosted glass, or false when there is no blurred picture of the world to show through it. */
+	public boolean glass(float x, float y, float w, float h, float r, float dark) {
+		TextureSetup behind = Post.frosted();
+		if (behind == null) return false;
+		submit(box(x, y, w, h, r, 500 + dark * 100, (u, v) -> 0xFF08080A), GLASS, behind);
+		return true;
 	}
 
 	/** Stroke that sits just inside the shape. */

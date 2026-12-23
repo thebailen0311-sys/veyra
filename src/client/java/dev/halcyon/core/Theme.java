@@ -16,6 +16,15 @@ public final class Theme {
 		new Theme("Sunset", 0xFF6B4A, 0xFFC2A0),
 		new Theme("Forest", 0x4E9A5B, 0xD8E6A8),
 		new Theme("Coffee", 0xA9805C, 0xF0DEC4),
+		new Theme("Toxic", 0x9BFF1F, 0x1FFFB0),
+		new Theme("Lava", 0xFF2D0A, 0xFFD21F),
+		new Theme("Blood", 0x8E0B1E, 0xFF4A55),
+		new Theme("Aurora", 0x14E39A, 0x2AA9FF),
+		new Theme("Voltage", 0xFFE600, 0x19E3FF),
+		new Theme("Matrix", 0x0FA84A, 0x9CFFB8),
+		new Theme("Heatwave", 0xFF3D6E, 0xFF9A3D),
+		new Theme("Glacier", 0x1B6FA8, 0xB8F2FF),
+		new Theme("Copper", 0xC2552B, 0x4FC2A8),
 		new Theme("Custom", 0xF4F4F6, 0x9C9CA6)
 	);
 

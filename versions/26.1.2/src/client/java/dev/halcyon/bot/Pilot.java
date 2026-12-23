@@ -51,11 +51,16 @@ public final class Pilot extends FightModule {
 	private LivingEntity target;
 	private boolean driving, wasAlive;
 	private int look;
+	private final dev.halcyon.core.Setting.Choice gear;
+	/** Set while Auto Rocket Mace runs it: rockets whenever they can fly. */
+	public boolean rockets;
+	public double rocketHeight;
 	private Learned learned;
 	private float lastHealth;
 
 	public Pilot() {
-		super("Spear Mace Bot", "Plays for you: moves, aims, lunges and slams", Category.COMBAT);
+		super("Mace Bot", "Plays the mace kit or the spear mace kit for you", Category.COMBAT);
+		gear = choice("Kit", "Auto uses what is in your hotbar: a spear, or an elytra with rockets", 0, "Auto", "Mace only");
 		addTechniques();
 		action("Forget everything", "", () -> "Forget what it learned", () -> memory().forget());
 		presets(1, new String[] {"Smooth", "Balanced", "Fast"}, new double[][] {{32, 3, 1.0}, {62, 1, 0.3}, {90, 0, 0.05}}, turn, reaction, error);
@@ -67,7 +72,7 @@ public final class Pilot extends FightModule {
 	}
 
 	private Learned memory() {
-		if (learned == null) learned = new Learned();
+		if (learned == null) learned = new Learned("halcyon-learned.json");
 		return learned;
 	}
 
@@ -137,6 +142,9 @@ public final class Pilot extends FightModule {
 		brain.totemFirst = offhand.is("Totem");
 		survey(self);
 		brain.setTarget(target);
+		brain.rocketsOnly = rockets;
+		brain.rocketHeight = rockets ? rocketHeight : 0;
+		hands.leaveSpear = gear.is("Mace only");
 		hands.before(self);
 		brain.tick();
 		hands.after(self);
@@ -219,11 +227,12 @@ public final class Pilot extends FightModule {
 		private final Minecraft mc = Minecraft.getInstance();
 		private LocalPlayer self;
 		private float fromYaw, fromPitch, toYaw, toPitch, nextYaw, nextPitch, shownYaw, shownPitch;
-		private final int[] slots = new int[10];
+		private final int[] slots = new int[Kit.ROLES];
 		private Ballistics.Pearl flying;
 		private int flyingFor;
 		private Vec3 thrownFrom, thrownAt, thrownWith;
 		private boolean measured;
+		boolean leaveSpear;
 
 		void grab(LocalPlayer self) {
 			refillFrom = -1;
@@ -253,6 +262,7 @@ public final class Pilot extends FightModule {
 			nextYaw = toYaw;
 			nextPitch = toPitch;
 			sort();
+			later();
 			if (flying != null) {
 				flying.step();
 				if (!measured) measure();
@@ -320,10 +330,13 @@ public final class Pilot extends FightModule {
 				if (s.is(ItemTags.SWORDS)) slots[Kit.SWORD] = i;
 				else if (s.is(ItemTags.AXES)) slots[Kit.AXE] = i;
 				else if (s.getItem() instanceof MaceItem) slots[has(s, Enchantments.BREACH) ? Kit.BREACH : Kit.MACE] = i;
-				else if (s.has(DataComponents.PIERCING_WEAPON)) slots[Kit.SPEAR] = i;
+				else if (s.has(DataComponents.PIERCING_WEAPON) && !leaveSpear) slots[Kit.SPEAR] = i;
 				else if (s.is(Items.SHIELD)) slots[Kit.SHIELD] = i;
 				else if (s.is(Items.ENDER_PEARL)) slots[Kit.PEARL] = i;
 				else if (s.is(Items.WIND_CHARGE)) slots[Kit.WIND] = i;
+				else if (s.is(Items.FIREWORK_ROCKET)) slots[Kit.ROCKET] = i;
+				else if (s.is(Items.ELYTRA)) slots[Kit.ELYTRA] = i;
+				else if (s.is(ItemTags.CHEST_ARMOR)) slots[Kit.CHEST] = i;
 				else if (s.is(Items.GOLDEN_APPLE) || s.is(Items.ENCHANTED_GOLDEN_APPLE)) slots[Kit.APPLE] = i;
 				else if (filling(s) > meal) {
 					meal = filling(s);
@@ -365,8 +378,28 @@ public final class Pilot extends FightModule {
 			nextPitch = Mth.clamp(toPitch + (float) (Math.rint((pitch - toPitch) / step) * step), -90, 90);
 		}
 
+		private int clicked = -1, laterSlot = -1;
+		private LivingEntity laterTarget;
+
+		/** One click per tick: whatever a plan wants on top waits for the next one, with the item really changed. */
+		private boolean spent() {
+			return clicked == self.tickCount;
+		}
+
+		private void later() {
+			if (laterSlot >= 0) self.getInventory().setSelectedSlot(laterSlot);
+			LivingEntity target = laterTarget;
+			laterSlot = -1;
+			laterTarget = null;
+			if (target != null && target.isAlive()) attack(target);
+		}
+
 		@Override
 		void select(int role) {
+			if (spent()) {
+				if (slots[role] >= 0) laterSlot = slots[role];
+				return;
+			}
 			if (slots[role] < 0 || slots[role] == self.getInventory().getSelectedSlot()) return;
 			if (self.isUsingItem() && self.getUsedItemHand() == InteractionHand.MAIN_HAND) release();
 			self.getInventory().setSelectedSlot(slots[role]);
@@ -384,6 +417,11 @@ public final class Pilot extends FightModule {
 
 		@Override
 		void attack(Entity target) {
+			if (spent()) {
+				laterTarget = target instanceof LivingEntity l ? l : null;
+				return;
+			}
+			clicked = self.tickCount;
 			release();
 			Vec3 eye = self.getEyePosition();
 			// Vanilla looked under the crosshair with the item held a moment ago; so did the brain.
@@ -392,7 +430,15 @@ public final class Pilot extends FightModule {
 		}
 
 		@Override
+		void glide() {
+			if (self.isFallFlying() || !self.tryToStartFallFlying()) return;
+			self.connection.send(new net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket(self, net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.START_FALL_FLYING));
+		}
+
+		@Override
 		void stab() {
+			if (spent()) return;
+			clicked = self.tickCount;
 			release();
 			mc.hitResult = self.raycastHitResult(1, self);
 			((ClickBridge) mc).halcyon$attack();
@@ -400,6 +446,8 @@ public final class Pilot extends FightModule {
 
 		@Override
 		void use(InteractionHand hand) {
+			if (spent()) return;
+			clicked = self.tickCount;
 			boolean pearl = self.getItemInHand(hand).is(Items.ENDER_PEARL) && !self.getCooldowns().isOnCooldown(self.getItemInHand(hand));
 			mc.hitResult = self.raycastHitResult(1, self);
 			((ClickBridge) mc).halcyon$use();

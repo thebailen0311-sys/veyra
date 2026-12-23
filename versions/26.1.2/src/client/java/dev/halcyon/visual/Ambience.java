@@ -25,10 +25,18 @@ public final class Ambience {
 	}
 
 	public static void register() {
+		Moods.register();
+		WorldLook.register();
+		Tones.register();
 		sky = Modules.add(new Sky());
 		fog = Modules.add(new Fog());
 		time = Modules.add(new Time());
 		air = Modules.add(new Air());
+	}
+
+	static void useSky(int style) {
+		sky.style.index = style;
+		sky.setEnabled(true);
 	}
 
 	private static double now() {

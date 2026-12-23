@@ -33,6 +33,11 @@ public final class Anim {
 		return v;
 	}
 
+	/** Remembers a measured value for the next frame; read it back with {@code to(key, 0, 0)}. */
+	public void set(String key, float value) {
+		values.put(key, value);
+	}
+
 	public void forget(String key) {
 		values.remove(key);
 	}

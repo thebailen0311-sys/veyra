@@ -57,7 +57,7 @@ static class Hardware {
 
 /// Looks for a newer launcher on GitHub and swaps it in after checking its SHA-256.
 static class Update {
-	public const string Version = "1.4.0";
+	public const string Version = "1.5.0";
 	public static string Tag = "", File = "", Sums = "";
 
 	/// "owner/name", from a file built into the launcher. Empty: no updates.
@@ -765,6 +765,57 @@ static class Modrinth {
 		Web.File(file.Text("url"), Path.Combine(folder, name), ((Dictionary<string, object>) file["hashes"]).Text("sha1"));
 		i.Mods.Add(new Mod { File = name, Title = title, Project = project, Icon = icon, Kind = kind, On = true });
 		i.Save();
+	}
+}
+
+/// Reads from Fabric's own report which mods refuse each other.
+static class Clashes {
+	/// Mod ids to turn off, each with the name of what it does not run with. Only the last start counts.
+	public static Dictionary<string, string> Find(string[] log) {
+		int from = Array.FindLastIndex(log, l => l.StartsWith("--- "));
+		var bad = new Dictionary<string, string>();
+		for (int n = Math.Max(0, from); n < log.Length; n++) {
+			var m = Regex.Match(log[n], "^\\s*- Mod '[^']+' \\(([a-z0-9_-]+)\\) \\S+ is incompatible with .*mod '([^']+)' \\(([a-z0-9_-]+)\\)");
+			if (!m.Success) continue;
+			string id = m.Groups[1].Value, other = m.Groups[2].Value;
+			// The one that has already been picked goes, not both.
+			if (bad.ContainsKey(m.Groups[3].Value) || m.Groups[3].Value == "minecraft") continue;
+			bad[id] = bad.ContainsKey(id) ? bad[id] + " or " + other : other;
+		}
+		return bad;
+	}
+
+	/// One plain sentence on why the game did not run, or "" when the log does not tell.
+	public static string Why(string[] log) {
+		int from = Math.Max(0, Array.FindLastIndex(log, l => l.StartsWith("--- ")));
+		string[] now = log.Skip(from).Where(l => l.IndexOf("accessToken", StringComparison.OrdinalIgnoreCase) < 0).ToArray();
+		string all = string.Join("\n", now);
+		if (all.Contains("Could not reserve enough space") || all.Contains("Invalid maximum heap size")) return "Your PC does not have that much free memory. Lower Memory in this instance's settings.";
+		if (all.Contains("OutOfMemoryError") || all.Contains("insufficient memory for the Java Runtime")) return "Minecraft ran out of memory. Close other programs or change Memory in this instance's settings.";
+		if (all.Contains("UnsupportedClassVersionError")) return "A mod needs a newer Java than this Minecraft version uses. Update or turn off the mod you added last.";
+		if (all.Contains("Pixel format not accelerated") || all.Contains("does not appear to support OpenGL")) return "Your graphics driver did not start. Update it, then restart your PC.";
+		var m = Regex.Match(all, "Mod '([^']+)' \\([a-z0-9_-]+\\) \\S+ requires (.+?) of (?:mod )?'?([^',\\n(]+)'?[^\\n]*?, (which is missing|but only the wrong version)");
+		if (m.Success) return m.Groups[1].Value + " needs " + (m.Groups[4].Value == "which is missing" ? "" : "another version of ") + m.Groups[3].Value.Trim() + ". Add it under Mods, or turn " + m.Groups[1].Value + " off.";
+		m = Regex.Match(all, "(?:from mod|provided by) '?([a-z][a-z0-9_-]+)'?", RegexOptions.RightToLeft);
+		if (m.Success && m.Groups[1].Value != "minecraft" && m.Groups[1].Value != "java" && Regex.IsMatch(all, "Mixin\\w*(Exception|Error)|InjectionError|entrypoint")) return "The mod \"" + m.Groups[1].Value + "\" stopped the start. Update it or turn it off.";
+		string line = now.LastOrDefault(l => l.StartsWith("Caused by:")) ?? now.LastOrDefault(l => Regex.IsMatch(l, "\\w(Exception|Error)\\b"));
+		if (line == null) return "";
+		line = Regex.Replace(line, "^(\\[[^\\]]*\\]\\s*:?\\s*)+|^Caused by:\\s*", "").Trim();
+		return line.Length > 160 ? line.Substring(0, 157) + "..." : line;
+	}
+
+	/// The jar in this instance that carries the mod with this id.
+	public static Mod Owner(Instance i, string id) {
+		foreach (Mod m in i.Mods.Where(x => x.Kind == Kinds.Mod && x.On)) {
+			try {
+				using (ZipArchive z = ZipFile.OpenRead(Kinds.Place(i, m))) {
+					var e = z.GetEntry("fabric.mod.json");
+					if (e == null) continue;
+					using (var r = new StreamReader(e.Open())) if (Regex.IsMatch(r.ReadToEnd(), "\"id\"\\s*:\\s*\"" + Regex.Escape(id) + "\"")) return m;
+				}
+			} catch (Exception) { }
+		}
+		return null;
 	}
 }
 

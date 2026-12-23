@@ -62,6 +62,7 @@ public final class Esp {
 		flat = Modules.add(new Flat());
 		solid = Modules.add(new Solid());
 		Modules.add(new HandShader());
+		ArmorShader.register();
 		tracers = Modules.add(new Tracers());
 		finder = Modules.add(new Finder());
 	}

@@ -20,7 +20,7 @@ import net.fabricmc.loader.api.FabricLoader;
  */
 public final class Learned {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("halcyon-learned.json");
+	private final Path file;
 	private static final String EVERYONE = "everyone";
 	private static final int MAX_OPPONENTS = 200;
 	/** Weight an old result keeps each time a new one comes in. */
@@ -33,10 +33,11 @@ public final class Learned {
 	private final Map<String, Map<String, Result>> results = new HashMap<>();
 	private boolean dirty;
 
-	Learned() {
+	Learned(String name) {
+		file = FabricLoader.getInstance().getConfigDir().resolve(name);
 		try {
 			String text;
-			if (Files.exists(FILE)) text = Files.readString(FILE);
+			if (Files.exists(file)) text = Files.readString(file);
 			else try (var in = Learned.class.getResourceAsStream("/assets/halcyon/trained.json")) {
 				// Nothing learned here yet: start from what it picked up in training.
 				if (in == null) return;
@@ -45,11 +46,17 @@ public final class Learned {
 			Map<String, Map<String, Result>> read = GSON.fromJson(text, new TypeToken<Map<String, Map<String, Result>>>() { }.getType());
 			if (read != null) results.putAll(read);
 		} catch (IOException | RuntimeException e) {
-			Halcyon.LOG.warn("Could not read {}; the bot starts fresh", FILE, e);
+			Halcyon.LOG.warn("Could not read {}; the bot starts fresh", file, e);
 		}
 	}
 
-	void note(String opponent, String move, double swing) {
+	/** Noted twice: for the move itself, and for the move in this kind of situation. */
+	void note(String opponent, String move, String when, double swing) {
+		note(opponent, move, swing);
+		note(opponent, move + "@" + when, swing);
+	}
+
+	private void note(String opponent, String move, double swing) {
 		double value = Math.max(-20, Math.min(20, swing));
 		add(EVERYONE, move, value);
 		if (results.containsKey(opponent) || results.size() < MAX_OPPONENTS) add(opponent, move, value);
@@ -60,6 +67,10 @@ public final class Learned {
 		Result r = results.computeIfAbsent(who, w -> new HashMap<>()).computeIfAbsent(move, m -> new Result());
 		r.weight = r.weight * FADE + 1;
 		r.total = r.total * FADE + value;
+	}
+
+	double favour(String opponent, String move, String when) {
+		return Math.max(0.25, Math.min(4, favour(opponent, move) * Math.sqrt(favour(opponent, move + "@" + when))));
 	}
 
 	/** How much to favour a move against this opponent: 1 is neutral, 0.3 to 3 at the extremes. */
@@ -80,7 +91,9 @@ public final class Learned {
 	/** Short description for the tests and the log. */
 	String summary() {
 		StringBuilder out = new StringBuilder();
-		results.getOrDefault(EVERYONE, Map.of()).forEach((move, r) -> out.append(String.format(java.util.Locale.ROOT, "%s %+.1f (x%.2f)  ", move, r.total / r.weight, favour(EVERYONE, move))));
+		results.getOrDefault(EVERYONE, Map.of()).forEach((move, r) -> {
+			if (!move.contains("@")) out.append(String.format(java.util.Locale.ROOT, "%s %+.1f (x%.2f)  ", move, r.total / r.weight, favour(EVERYONE, move)));
+		});
 		return out.toString();
 	}
 
@@ -94,12 +107,12 @@ public final class Learned {
 		if (!dirty) return;
 		dirty = false;
 		try {
-			Path tmp = FILE.resolveSibling("halcyon-learned.json.tmp");
-			Files.createDirectories(FILE.getParent());
+			Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+			Files.createDirectories(file.getParent());
 			Files.writeString(tmp, GSON.toJson(results));
-			Files.move(tmp, FILE, StandardCopyOption.REPLACE_EXISTING);
+			Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
 		} catch (IOException e) {
-			Halcyon.LOG.warn("Could not save {}", FILE, e);
+			Halcyon.LOG.warn("Could not save {}", file, e);
 		}
 	}
 }

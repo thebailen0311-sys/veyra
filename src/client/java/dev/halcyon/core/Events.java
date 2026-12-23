@@ -33,6 +33,9 @@ public final class Events {
 		Combat.afterTick(mc.player);
 		VisualModules.tick();
 		HudModules.tick();
+		dev.halcyon.cosmetic.Emotes.tick();
+		dev.halcyon.misc.Presence.tick();
+		dev.halcyon.visual.Tones.tick();
 		dev.halcyon.visual.Extras.tick();
 		dev.halcyon.misc.Speed.tick();
 	}
@@ -47,10 +50,12 @@ public final class Events {
 		dev.halcyon.visual.Esp.composite();
 		long start = System.nanoTime();
 		World3D.begin(camera);
+		dev.halcyon.visual.WorldLook.apply();
 		try {
 			VisualModules.render(partial);
 		} finally {
 			World3D.end(view);
+			dev.halcyon.render.Post.frost(dev.halcyon.hud.Frost.wanted());
 		}
 		worldNanos += System.nanoTime() - start;
 	}

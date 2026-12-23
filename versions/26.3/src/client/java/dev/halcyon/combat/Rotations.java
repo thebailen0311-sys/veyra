@@ -9,8 +9,8 @@ public final class Rotations extends Module {
 	private final Setting.Choice mode = choice("Rotation mode", "Per module follows each module's own Silent aim switch. Client always turns your camera, Silent never does", 0, "Per module", "Client", "Silent");
 	final Setting.Choice smooth = choice("Smooth mode", "Linear is even, Smooth starts and stops softly, Eased is quick then gentle", 1, "Linear", "Smooth", "Eased");
 	private final Setting.Toggle one = toggle("One speed for all", "Off: every module turns with its own speed and smoothing", true);
-	private final Setting.Range speed = when(range("Speed", "", 12, 1, 20, 0.5, ""), () -> one.on);
-	private final Setting.Range soft = when(range("Smoothing", "", 2, 1, 10, 0.5, ""), () -> one.on && !smooth.is("Linear"));
+	private final Setting.Range speed = when(range("Speed", "", 14, 1, 20, 0.5, ""), () -> one.on);
+	private final Setting.Range soft = when(range("Smoothing", "", 1.5, 1, 10, 0.5, ""), () -> one.on && !smooth.is("Linear"));
 	private final Setting.Range threshold = range("Reset threshold", "How close to your camera a turn has to be to let go", 1, 0.5, 10, 0.5, "°");
 	private final Setting.Range after = range("Reset after", "Holds the last direction this long before turning back", 2, 0, 20, 1, " ticks");
 	private final Setting.Toggle inventory = toggle("Stop in inventory", "Turns back while a screen is open", true);

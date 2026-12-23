@@ -100,7 +100,7 @@ public final class Extras {
 		private int checked = -1;
 
 		NameTags() {
-			super("Name Tags", "Clean tags with health; only for players you can see", Category.VISUALS, false);
+			super("Name Tags", "Clean tags with health, and the Veyra mark for others who use it", Category.VISUALS, false);
 		}
 
 		@Override
@@ -130,7 +130,7 @@ public final class Extras {
 				if (self ? !own.on || !outside || p.isInvisible() : !clear.contains(p.getId()) || Esp.flat.hidesTag(p.getId())) continue;
 				Vec3 at = new Vec3(Mth.lerp(partial, p.xo, p.getX()), Mth.lerp(partial, p.yo, p.getY()) + p.getBbHeight() + 0.42, Mth.lerp(partial, p.zo, p.getZ()));
 				float[] s = Projection.toScreen(at);
-				if (s != null) tag(d, p, s[0] / d.scale, s[1] / d.scale, s[2], self);
+				if (s != null) tag(d, p, s[0] / d.scale, s[1] / d.scale, s[2], self || dev.halcyon.misc.Presence.uses(p.getUUID()));
 			}
 		}
 
@@ -139,7 +139,7 @@ public final class Extras {
 			float k = size.f() * Mth.clamp(1.15F - far / 70, 0.72F, 1), h = 14 * k, before = d.fade();
 			Type type = k > 0.9F ? Type.STRONG : Type.SMALL_STRONG;
 			String name = p.getName().getString(), hp = health.on ? Integer.toString((int) Math.ceil(p.getHealth() + p.getAbsorptionAmount())) : "";
-			String more = distance.on && !self ? Math.round(mc.player.distanceTo(p)) + " m" : "";
+			String more = distance.on && p != mc.player ? Math.round(mc.player.distanceTo(p)) + " m" : "";
 			var info = ping.on && mc.getConnection() != null ? mc.getConnection().getPlayerInfo(p.getUUID()) : null;
 			if (info != null) more += (more.isEmpty() ? "" : "  ") + info.getLatency() + " ms";
 			float logo = self ? h * 0.62F + 4 : 0, w = 12 + logo + type.width(name) + (hp.isEmpty() ? 0 : 6 + type.width(hp)) + (more.isEmpty() ? 0 : 6 + Type.SMALL.width(more)), left = x - w / 2;

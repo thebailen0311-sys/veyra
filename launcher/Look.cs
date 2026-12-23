@@ -64,7 +64,7 @@ class Look {
 	}
 }
 
-/// Soft electric piano notes and a finger on wood, and half a minute of slow chords for the background.
+/// Short dry clicks, rushes of air and two impacts, and half a minute of slow chords for the background.
 static class Sound {
 	static readonly Dictionary<string, MediaPlayer[]> Clips = new Dictionary<string, MediaPlayer[]>();
 	static readonly Dictionary<string, int> Turn = new Dictionary<string, int>();
@@ -74,10 +74,10 @@ static class Sound {
 	public static bool Enabled = true;
 
 	public static void Init() {
-		string dir = Path.Combine(Path.GetTempPath(), "veyra-launcher", "sounds-2");
+		string dir = Path.Combine(Path.GetTempPath(), "veyra-launcher", "sounds-3");
 		try {
 			Directory.CreateDirectory(dir);
-			foreach (string n in new[] { "click", "hover", "open", "success", "fail", "on", "off", "lofi" }) {
+			foreach (string n in new[] { "click", "hover", "open", "success", "fail", "on", "off", "page", "intro", "launch", "tick", "lofi" }) {
 				string file = Path.Combine(dir, n + ".wav");
 				if (!File.Exists(file)) {
 					using (Stream from = Store.Resource(n + ".wav")) {

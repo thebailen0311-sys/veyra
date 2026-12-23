@@ -10,6 +10,9 @@ import net.minecraft.world.item.MaceItem;
 /** Fixed order for everything that acts at the start of a tick, so two features never fight over a click. */
 public final class Combat {
 	private static boolean smashed, acted;
+	/** Ticks with more than one click, and what was in the hand at each click; for the tests. */
+	public static int doubles;
+	public static StringBuilder log;
 
 	/** One hand action per tick: true once a feature has clicked in this one. */
 	static boolean acted() {
@@ -18,6 +21,9 @@ public final class Combat {
 
 	/** Vanilla's click routines report here while our own code is running. */
 	public static void clicked() {
+		if (acted) doubles++;
+		LocalPlayer self = Minecraft.getInstance().player;
+		if (log != null && self != null) log.append(self.tickCount).append(':').append(self.getMainHandItem().getItem()).append(' ');
 		acted = true;
 	}
 
@@ -62,12 +68,13 @@ public final class Combat {
 	public static void afterTick(LocalPlayer self) {
 		if (self.isDeadOrDying()) return;
 		Modules.inventoryTotem.tick(self);
+		Refill.tick(self);
 		if (Minecraft.getInstance().screen != null) Modules.pilot.whileOpen(self);
 	}
 
 	public static void onAttack(Entity target) {
 		LocalPlayer self = Minecraft.getInstance().player;
 		smashed |= self.getMainHandItem().getItem() instanceof MaceItem && MaceItem.canSmashAttack(self);
-		if (target instanceof LivingEntity && !Modules.pilot.driving()) Modules.sprintReset.hit(Minecraft.getInstance().player);
+		if (target instanceof LivingEntity && !Modules.pilot.driving()) Modules.sprintReset.hit(Minecraft.getInstance().player, target);
 	}
 }

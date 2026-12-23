@@ -173,6 +173,73 @@ public final class Post {
 		}
 	}
 
+	private static final String[] WORLDS = {"NEON", "FROST", "EMBER", "INK", "SCAN", "DEEP", "GOLD", "STORM", "BLOOD", "MATRIX", "FILM", "GAMEBOY"};
+	private static final RenderPipeline[] WORLD = new RenderPipeline[WORLDS.length];
+	private static final RenderPipeline COPY = pipeline("world_copy", "world", "WorldInfo", "COPY", false, "InSampler");
+	private static final Target SCENE = new Target("scene");
+	private static GpuBuffer worldInfo;
+	private static double moved;
+	private static long movedAt;
+
+	static {
+		for (int i = 0; i < WORLDS.length; i++) WORLD[i] = pipeline("world_" + WORLDS[i].toLowerCase(), "world", "WorldInfo", WORLDS[i], false, "InSampler", "BlurSampler");
+	}
+
+	/** Redraws the finished world through one of the looks. */
+	public static void world(int style, int first, int second, float strength, float clear, float sky, float pace, double x, double y, double z) {
+		var main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		var device = RenderSystem.getDevice();
+		long now = System.nanoTime();
+		moved = (moved + Math.min(0.2, (now - movedAt) / 1.0E9) * pace) % 3600;
+		movedAt = now;
+		if (worldInfo == null) worldInfo = device.createBuffer(() -> "Halcyon world", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 128);
+		try (MemoryStack stack = MemoryStack.stackPush()) {
+			Std140Builder b = Std140Builder.onStack(stack, 128).putMat4f(Projection.inverse());
+			// Wrapped so the patterns stay sharp far out in the world.
+			color(color(b, first), second).putVec4((float) moved, strength, clear, sky).putVec4((float) Math.IEEEremainder(x, 512), (float) Math.IEEEremainder(y, 512), (float) Math.IEEEremainder(z, 512), 0);
+			device.createCommandEncoder().writeToBuffer(worldInfo.slice(), b.get());
+		}
+		GpuTextureView scene = SCENE.at(main.width, main.height);
+		run(COPY, "WorldInfo", worldInfo, scene, main.getColorTextureView());
+		try (RenderPass pass = device.createCommandEncoder().createRenderPass(() -> "Halcyon world", main.getColorTextureView(), Optional.empty())) {
+			pass.setPipeline(WORLD[style]);
+			pass.setUniform("WorldInfo", worldInfo);
+			pass.bindTexture("InSampler", scene, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+			pass.bindTexture("BlurSampler", main.getDepthTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+			pass.draw(3, 1, 0, 0);
+		}
+	}
+
+	private static final Target[] FROST = {new Target("frost 1"), new Target("frost 2"), new Target("frost 3"), new Target("frost 4"), new Target("frost 5"), new Target("frost 6")};
+	private static net.minecraft.client.gui.render.TextureSetup frosted;
+	private static GpuTextureView frostedView;
+
+	/** The blurred world for panels to show, or null when nobody asked for it. */
+	static net.minecraft.client.gui.render.TextureSetup frosted() {
+		return frosted;
+	}
+
+	/** Blurs what is on screen now: down to a sixteenth and back up to a quarter, which costs next to nothing. */
+	public static void frost(boolean wanted) {
+		if (!wanted) {
+			frosted = null;
+			frostedView = null;
+			return;
+		}
+		var main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		GpuTextureView from = main.getColorTextureView();
+		int[] by = {2, 4, 8, 16, 8, 4};
+		for (int i = 0; i < by.length; i++) {
+			GpuTextureView to = FROST[i].at(Math.max(1, main.width / by[i]), Math.max(1, main.height / by[i]));
+			pass(BLOOM_DOWN, to, from);
+			from = to;
+		}
+		if (from != frostedView) {
+			frostedView = from;
+			frosted = net.minecraft.client.gui.render.TextureSetup.singleTexture(from, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+		}
+	}
+
 	private static float seconds() {
 		return (System.nanoTime() - START) / 1.0E9F;
 	}

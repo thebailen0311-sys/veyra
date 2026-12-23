@@ -46,24 +46,29 @@ public final class CrystalModules {
 
 		final void aiming(int start) {
 			aim = choice("Aim", "Off uses your own crosshair. Camera turns your view, Silent only what the server sees", start, "Off", "Camera", "Silent");
-			speed = when(range("Aim speed", "", 9, 1, 10, 0.5, ""), () -> !aim.is("Off") && Rotations.own());
-			smoothing = when(range("Smoothing", "How softly a turn starts and ends", 2, 1, 10, 0.5, ""), () -> !aim.is("Off") && Rotations.own());
+			speed = when(range("Aim speed", "", 9, 1, 10, 0.5, ""), () -> !aim.is("Off"));
+			smoothing = when(range("Smoothing", "How softly a turn starts and settles", 2, 1, 10, 0.5, ""), () -> !aim.is("Off"));
 		}
 
 		final void toward(Vec3 point) {
-			if (point != null && !aim.is("Off")) Look.toward(point, aim.is("Silent"), speed.get() + 10, smoothing.get());
+			if (point != null && !aim.is("Off")) Look.gently(point, aim.is("Silent"), speed.get(), smoothing.get());
 		}
 
 		static int slot(Predicate<ItemStack> wanted) {
 			return HitSwap.slot(wanted);
 		}
 
-		/** Takes the item into the hand. False when there is none. */
+		private int since = -1;
+
+		/** Takes the item into the hand. True once it has been there for a tick, so it is seen before it is used. */
 		final boolean take(LocalPlayer self, int slot) {
 			if (slot < 0) return false;
 			if (from < 0) from = self.getInventory().getSelectedSlot();
-			self.getInventory().setSelectedSlot(slot);
-			return true;
+			if (self.getInventory().getSelectedSlot() != slot) {
+				self.getInventory().setSelectedSlot(slot);
+				since = self.tickCount;
+			}
+			return self.tickCount != since;
 		}
 
 		final void use(LocalPlayer self, HitResult at) {
@@ -214,7 +219,7 @@ public final class CrystalModules {
 			if (laid || stone < 0 || on.canBeReplaced()) return;
 			BlockPos to = block.getBlockPos().relative(block.getDirection());
 			if (!mc.level.getBlockState(to).canBeReplaced() || !mc.level.getEntities(null, new AABB(to)).isEmpty()) return;
-			take(self, stone);
+			if (!take(self, stone)) return;
 			use(self, seen);
 			laid = true;
 			if (!aim.is("Off")) base = to.immutable();
@@ -372,7 +377,7 @@ public final class CrystalModules {
 					}
 					BlockPos to = mc.level.getBlockState(hit.getBlockPos()).canBeReplaced() ? hit.getBlockPos() : hit.getBlockPos().relative(hit.getDirection());
 					if (!mc.level.getBlockState(to).canBeReplaced() || !mc.level.getEntities(null, new AABB(to)).isEmpty()) return;
-					take(self, item);
+					if (!take(self, item)) return;
 					use(self, hit);
 					anchor = to.immutable();
 					next(Step.CHARGE, charge);
@@ -388,13 +393,13 @@ public final class CrystalModules {
 						return;
 					}
 					if (!onAnchor) return;
-					take(self, glow);
+					if (!take(self, glow)) return;
 					use(self, hit);
 					next(safe.on ? Step.SHIELD : Step.BLOW, safe.on ? shield : blow);
 				}
 				case SHIELD -> {
 					if (!hit.getBlockPos().equals(cover.below()) || hit.getDirection() != Direction.UP) return;
-					take(self, glow);
+					if (!take(self, glow)) return;
 					use(self, hit);
 					next(Step.BLOW, blow);
 				}
@@ -406,7 +411,7 @@ public final class CrystalModules {
 						stop("only glowstone in your hotbar");
 						return;
 					}
-					take(self, with);
+					if (!take(self, with)) return;
 					use(self, hit);
 					Toasts.success(name, "Anchor set off");
 					stop(null);
@@ -470,7 +475,10 @@ public final class CrystalModules {
 				// Down first, then the throw along the direction the server has.
 				Vec3 feet = self.getEyePosition().add(self.getDeltaMovement().x * 2, -4, self.getDeltaMovement().z * 2);
 				if (aim.is("Off") || Look.settled(feet, 14)) {
-					if (heals(self.getInventory().getItem(throwing)) && take(self, throwing)) ((ClickBridge) mc).halcyon$use();
+					if (heals(self.getInventory().getItem(throwing))) {
+						if (!take(self, throwing)) return;
+						((ClickBridge) mc).halcyon$use();
+					}
 					throwing = -1;
 					wait = delay.i();
 				} else toward(feet);
@@ -479,7 +487,7 @@ public final class CrystalModules {
 			if (wait > 0 || self.getHealth() > below.get() * 2) return;
 			int soup = what.is("Potions") ? -1 : slot(s -> s.is(Items.MUSHROOM_STEW)), potion = what.is("Soup") ? -1 : slot(AutoHeal::heals);
 			if (soup >= 0) {
-				take(self, soup);
+				if (!take(self, soup)) return;
 				((ClickBridge) mc).halcyon$use();
 				wait = delay.i();
 			} else if (potion >= 0) throwing = potion;

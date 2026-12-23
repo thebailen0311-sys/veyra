@@ -34,7 +34,7 @@ public final class MaceModules {
 		private final Setting.Range back = range("Swap back", "", 1, 1, 10, 1, " ticks");
 		private final Setting.Toggle stun = toggle("Auto stun slam", "Axe on a raised shield, then the mace", true);
 		private final Setting.Range stunChance = when(range("Stun chance", "", 100, 0, 100, 5, "%"), () -> stun.on);
-		private final Setting.Range stunDelay = when(range("Axe to mace delay", "0 hits in the same tick", 0, 0, 5, 1, " ticks"), () -> stun.on);
+		private final Setting.Range stunDelay = when(range("Axe to mace delay", "The mace is in your hand from the tick after the axe", 1, 1, 5, 1, " ticks"), () -> stun.on);
 		private final Setting.Choice breach = choice("Breach mace", "Auto uses it on short falls against armour", 0, "Auto", "Always", "Never");
 		private final Setting.Range breachBelow = when(range("Breach below", "Fall where density takes over", 4, 1.5, 12, 0.5, " m"), () -> breach.is("Auto"));
 		private final Setting.Toggle ground = toggle("Breach on the ground", "Charged hits land with the breach mace", false);
@@ -55,7 +55,7 @@ public final class MaceModules {
 		public AutoMace() {
 			super("Auto Mace", "Smashes when you fall onto someone", Category.COMBAT, false);
 			bold();
-			presets(1, new String[] {"Relaxed", "Balanced", "Fast"}, new double[][] {{120, 85, 4, 2}, {30, 100, 2, 0}, {0, 100, 1, 0}}, reaction, chance, back, stunDelay);
+			presets(1, new String[] {"Relaxed", "Balanced", "Fast"}, new double[][] {{120, 85, 6, 2}, {30, 100, 4, 1}, {0, 100, 3, 1}}, reaction, chance, back, stunDelay);
 		}
 
 		@Override
@@ -119,11 +119,8 @@ public final class MaceModules {
 				if (Targets.blocksFrom(aimed, self)) {
 					if (!stun.on || plain || axe < 0) return;
 					hit(self, axe);
-					if (stunDelay.i() == 0) strike(self, mace, "Stun slam");
-					else {
-						slam = aimed;
-						slamIn = stunDelay.i();
-					}
+					slam = aimed;
+					slamIn = stunDelay.i();
 				} else strike(self, mace, "Smash");
 			} else if (ground.on && self.onGround() && !Targets.blocksFrom(aimed, self) && Targets.isWeapon(self.getMainHandItem()) && self.getAttackStrengthScale(0.5F) >= 1 && aimed.hurtTime <= 1) {
 				int mace = HitSwap.slot(s -> s.getItem() instanceof MaceItem && HitSwap.has(s, Enchantments.BREACH));
@@ -164,8 +161,8 @@ public final class MaceModules {
 		private final Setting.Choice mode = choice("Attribute swap", "The dash uses the charge of the item you hold", 0, "On", "Off");
 		private final Setting.Toggle jump = toggle("Jump first", "On the ground the dash dies quickly", true);
 		private final Setting.Range before = when(range("Jump to dash", "", 1, 1, 6, 1, " ticks"), () -> jump.on);
-		private final Setting.Range hold = range("Swap to stab", "Ticks the spear is held before the stab", 0, 0, 10, 1, " ticks");
-		private final Setting.Range back = range("Swap back", "", 1, 0, 12, 1, " ticks");
+		private final Setting.Range hold = range("Swap to stab", "0 stabs with the charge of the item you held before, more lets you see the spear first", 0, 0, 10, 1, " ticks");
+		private final Setting.Range back = range("Swap back", "", 4, 1, 12, 1, " ticks");
 		private int from = -1, step, wait, age;
 
 		public LungeMacro() {

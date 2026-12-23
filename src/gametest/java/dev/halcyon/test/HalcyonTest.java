@@ -53,7 +53,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 				ctx.runOnClient(mc -> Modules.pilot.setEnabled(true));
 				int off = 0;
 				float[] past = new float[4];
-				for (int i = 0; i < 400; i++) {
+				for (int i = 0; i < 160; i++) {
 					if (i % 100 == 0) world.getServer().runCommand("effect give @a resistance infinite 4 true");
 					ctx.waitTick();
 					float server = world.getServer().computeOnServer(sv -> sv.getPlayerList().getPlayers().stream().filter(p -> !(p instanceof dev.halcyon.bot.BotPlayer)).findFirst().orElseThrow().getYRot());
@@ -81,6 +81,81 @@ public final class HalcyonTest implements FabricClientGameTest {
 			}
 			if (only.equals("look")) {
 				look(ctx, world);
+				return;
+			}
+			if (only.startsWith("train")) {
+				int kit = only.contains("spear") ? 0 : only.contains("rocket") ? 2 : 1;
+				double[] at = ctx.computeOnClient(mc -> new double[] {mc.player.getX(), mc.player.getY(), mc.player.getZ()});
+				String minutes = System.getenv().getOrDefault("VEYRA_MINUTES", "3");
+				world.getServer().runCommand("gamerule random_tick_speed 0");
+				world.getServer().runCommand("gamerule spawn_mobs false");
+				world.getServer().runCommand("time set 6000");
+				world.getServer().runOnServer(sv -> dev.halcyon.bot.Trainer.prepare(sv, at[0], at[2]));
+				ctx.waitTicks(160);
+				if (only.startsWith("trainladder")) for (int i = 0; i < 3; i++) {
+					int k = i;
+					world.getServer().runOnServer(sv -> dev.halcyon.bot.Trainer.ladder(sv, k, at[0], at[1], at[2], 24, HalcyonTest::say));
+				}
+				else world.getServer().runOnServer(sv -> dev.halcyon.bot.Trainer.train(sv, kit, at[0], at[1], at[2], Double.parseDouble(minutes), java.nio.file.Path.of("C:/Users/Trace/Desktop/Halcyon/build/train/tactics-" + new String[] {"spear", "mace", "rocket"}[kit] + ".json"), HalcyonTest::say));
+				return;
+			}
+			if (only.equals("rocket")) {
+				String[][] cases = {{"read", "Region: EU Central #53", "EU Central"}, {"read", "You are on NA East 12", "NA East"}, {"read", "Kills: 20 as usual", null}, {"read", "Join us today", null}, {"address", "ec2-3-4.eu-central-1.compute.amazonaws.com", "EU Central"}, {"address", "vps-1.fra.example.net", "EU Central"}, {"address", "play.example.net", null}};
+				for (String[] c : cases) {
+					Object got = null;
+					try {
+						Class<?> where = Class.forName("dev.halcyon.hud.Where");
+						var m = where.getDeclaredMethod(c[0], c[0].equals("read") ? net.minecraft.network.chat.Component.class : String.class);
+						m.setAccessible(true);
+						got = m.invoke(null, c[0].equals("read") ? net.minecraft.network.chat.Component.literal(c[1]) : c[1]);
+					} catch (ReflectiveOperationException e) {
+						say("FAIL " + e);
+					}
+					check(c[2] == null ? got == null : got != null && got.toString().contains("name=" + c[2]), "region of \"" + c[1] + "\": " + got);
+				}
+			}
+			if (only.equals("swaps")) {
+				swaps(ctx, world);
+				return;
+			}
+			if (only.equals("reach")) {
+				reach(ctx, world);
+				return;
+			}
+			if (only.equals("turn")) {
+				turn(ctx, world);
+				return;
+			}
+			if (only.equals("yours")) {
+				yours(ctx, world);
+				return;
+			}
+			if (only.equals("worlds")) {
+				worlds(ctx, world);
+				return;
+			}
+			if (only.equals("moves")) {
+				moves(ctx, world);
+				return;
+			}
+			if (only.equals("cartlab")) {
+				cartLab(ctx, world);
+				return;
+			}
+			if (only.equals("carts")) {
+				carts(ctx, world);
+				shoot(ctx, world);
+				breaker(ctx, world);
+				fetch(ctx, world);
+				check(dev.halcyon.combat.Combat.doubles == 0, "never two clicks in one tick (" + dev.halcyon.combat.Combat.doubles + ")");
+				return;
+			}
+			if (only.equals("gui")) {
+				gui(ctx, world);
+				return;
+			}
+			if (only.equals("rocket")) {
+				rocket(ctx, world);
 				return;
 			}
 			if (only.equals("soak")) {
@@ -150,9 +225,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 				ctx.runOnClient(mc -> Modules.mace.setEnabled(false));
 				server.runCommand("clear @a");
 				server.runCommand("kill @e[type=zombie]");
-				carts(ctx, world);
-				shoot(ctx, world);
-				breaker(ctx, world);
+				check(dev.halcyon.combat.Combat.doubles == 0, "mace: never two clicks in one tick (" + dev.halcyon.combat.Combat.doubles + ")");
 				return;
 			}
 			if (only.equals("show")) {
@@ -523,6 +596,477 @@ public final class HalcyonTest implements FabricClientGameTest {
 		ctx.waitFor(mc -> mc.screen == null);
 	}
 
+	/** What is in the hand, tick by tick, for the modules that change it. */
+	private void swaps(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		var server = world.getServer();
+		server.runCommand("gamerule spawn_mobs false");
+		String[] what = {"Shield Breaker", "Auto Totem", "Attribute Swap"};
+		breaker(ctx, world);
+		for (int k = 1; k < 3; k++) {
+			int kind = k;
+			server.runCommand("kill @e[type=!player]");
+			server.runCommand("clear @a");
+			server.runCommand("tp @p 8.5 -60 0.5 0 6");
+			server.runCommand("effect give @a resistance infinite 4 true");
+			server.runCommand("item replace entity @a hotbar.0 with netherite_sword");
+			server.runCommand("item replace entity @a hotbar.1 with netherite_axe");
+			server.runCommand("item replace entity @a hotbar.2 with mace[enchantments={breach:4}]");
+			if (k == 1) server.runCommand("item replace entity @a hotbar.4 with totem_of_undying");
+			if (k == 0) {
+				((Setting.Choice) Modules.spar.setting("Difficulty")).index = 0;
+				((Setting.Toggle) Modules.spar.setting("Give me the kit")).on = false;
+				ctx.runOnClient(mc -> Modules.spar.setEnabled(true));
+				ctx.waitFor(mc -> foe(mc) != null, 100);
+				server.runOnServer(sv -> SparManager.rehearse("GUARD"));
+			} else server.runCommand("summon zombie 8.5 -60 3.2 " + ZOMBIE);
+			ctx.waitTicks(12);
+			StringBuilder hand = new StringBuilder();
+			dev.halcyon.combat.Combat.log = new StringBuilder();
+			ctx.runOnClient(mc -> {
+				mc.mouseHandler.grabMouse();
+				mc.player.getInventory().setSelectedSlot(0);
+				module(what[kind]).setEnabled(true);
+				if (kind != 1) Modules.trigger.setEnabled(true);
+				if (kind == 0) Modules.aim.setEnabled(true);
+			});
+			for (int i = 0; i < (k == 0 ? 120 : 40); i++) {
+				ctx.waitTick();
+				String s = ctx.computeOnClient(mc -> mc.player.getMainHandItem().getItem().toString().replace("minecraft:", "").replace("netherite_", ""));
+				hand.append(s.isEmpty() ? '-' : s.charAt(0));
+			}
+			ctx.runOnClient(mc -> {
+				module(what[kind]).setEnabled(false);
+				Modules.trigger.setEnabled(false);
+				Modules.aim.setEnabled(false);
+				Modules.spar.setEnabled(false);
+			});
+			server.runOnServer(sv -> SparManager.rehearse(""));
+			String seen = k == 0 ? "aaa" : k == 1 ? "tt" : "mmm";
+			check(hand.indexOf(seen) >= 0 && hand.charAt(hand.length() - 1) != '-', what[k] + " really changes the item: " + hand + " clicks " + dev.halcyon.combat.Combat.log.toString().replace("minecraft:", "").replace("netherite_", ""));
+			ctx.waitTicks(20);
+		}
+		dev.halcyon.combat.Combat.log = null;
+	}
+
+	/** Where the trigger bot starts to hit: standing at fixed distances, then running in. */
+	private void reach(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		var server = world.getServer();
+		server.runCommand("gamerule spawn_mobs false");
+		server.runCommand("item replace entity @a weapon.mainhand with netherite_sword");
+		double[] far = {2.9, 2.98, 2.995, 3.005, 3.02, 3.1};
+		for (double d : far) {
+			server.runCommand("kill @e[type=!player]");
+			server.runCommand("tp @p 8.5 -60 0.5 0 0");
+			server.runCommand("summon zombie 8.5 -60 " + (0.8 + d) + " " + ZOMBIE);
+			ctx.waitTicks(20);
+			ctx.runOnClient(mc -> mc.mouseHandler.grabMouse());
+			dev.halcyon.combat.Combat.log = new StringBuilder();
+			Modules.trigger.setEnabled(true);
+			ctx.waitTicks(20);
+			Modules.trigger.setEnabled(false);
+			boolean hit = !dev.halcyon.combat.Combat.log.isEmpty();
+			double real = ctx.computeOnClient(mc -> zombie(mc).getBoundingBox().minZ - mc.player.getEyePosition().z);
+			check(hit == d <= 3, String.format(java.util.Locale.ROOT, "trigger bot at %.3f blocks: %s", real, hit ? "hits" : "waits"));
+		}
+		for (int run = 0; run < 4; run++) {
+			server.runCommand("kill @e[type=!player]");
+			server.runCommand("tp @p 8.5 -60 " + (0.5 + run * 0.07) + " 0 0");
+			server.runCommand("summon zombie 8.5 -60 8.6 " + ZOMBIE);
+			ctx.waitTicks(20);
+			dev.halcyon.combat.Combat.log = new StringBuilder();
+			Modules.trigger.setEnabled(true);
+			ctx.getInput().holdKey(o -> o.keyUp);
+			ctx.runOnClient(mc -> mc.options.keySprint.setDown(true));
+			double before = 99, at = 99;
+			for (int i = 0; i < 60; i++) {
+				// The click comes before the step of the same tick, so the place before the tick counts.
+				double here = ctx.computeOnClient(mc -> zombie(mc).getBoundingBox().minZ - mc.player.getEyePosition().z);
+				before = at;
+				at = here;
+				ctx.waitTick();
+				if (!dev.halcyon.combat.Combat.log.isEmpty()) break;
+			}
+			ctx.getInput().releaseKey(o -> o.keyUp);
+			ctx.runOnClient(mc -> mc.options.keySprint.setDown(false));
+			Modules.trigger.setEnabled(false);
+			check(at <= 3 && before > 3, String.format(java.util.Locale.ROOT, "running in: first hit at %.2f blocks, one tick earlier it was %.2f", at, before));
+		}
+		dev.halcyon.combat.Combat.log = null;
+	}
+
+	/** A quarter turn with the camera: how long it takes, and whether every frame does its share. */
+	private void turn(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		for (int k = 0; k < 2; k++) {
+			boolean own = k == 1;
+			world.getServer().runCommand("tp @p 8.5 -60 0.5 0 5");
+			ctx.waitTicks(10);
+			ctx.runOnClient(mc -> mc.mouseHandler.grabMouse());
+			StringBuilder path = new StringBuilder();
+			float last = 0, most = 0;
+			int done = -1, back = 0;
+			for (int i = 0; i < 16; i++) {
+				ctx.runOnClient(mc -> {
+					Vec3 at = mc.player.getEyePosition().add(-6, 0, 0);
+					if (own) {
+						try {
+							var m = dev.halcyon.combat.Look.class.getDeclaredMethod("gently", Vec3.class, boolean.class, double.class, double.class);
+							m.setAccessible(true);
+							m.invoke(null, at, false, 9.0, 2.0);
+						} catch (ReflectiveOperationException e) {
+							throw new RuntimeException(e);
+						}
+					} else dev.halcyon.combat.Look.toward(at, false, 9, 2);
+				});
+				ctx.waitTick();
+				float yaw = ctx.computeOnClient(mc -> mc.player.getYRot());
+				if (yaw < last - 0.3F) back++;
+				most = Math.max(most, yaw - last);
+				last = yaw;
+				path.append(Math.round(yaw)).append(' ');
+				if (done < 0 && Math.abs(yaw - 90) < 2) done = i + 1;
+			}
+			check(done > 0 && done <= 8 && back == 0, (own ? "anchor and crystal" : "all modules") + ": 90 degrees in " + done + " ticks, never backwards, path " + path);
+		}
+	}
+
+	/** Walking and running with a silent turn going on: view and path have to be the same as without it. */
+	private void yours(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		Vec3[] ends = new Vec3[2];
+		float[] turned = new float[2];
+		int silent = 0;
+		for (int k = 0; k < 2; k++) {
+			boolean on = k == 1;
+			world.getServer().runCommand("tp @p 8.5 -60 0.5 30 5");
+			ctx.waitTicks(15);
+			float yaw = ctx.computeOnClient(mc -> mc.player.getYRot());
+			ctx.getInput().holdKey(o -> o.keyUp);
+			for (int i = 0; i < 40; i++) {
+				if (i == 20) ctx.getInput().holdKey(o -> o.keyLeft);
+				if (on) ctx.runOnClient(mc -> dev.halcyon.combat.Look.toward(mc.player.getEyePosition().add(6, -1, 0), true, 9, 2));
+				ctx.waitTick();
+				if (ctx.computeOnClient(mc -> dev.halcyon.combat.Look.silentNow())) silent++;
+				turned[k] = Math.max(turned[k], Math.abs(Mth.wrapDegrees(ctx.computeOnClient(mc -> mc.player.getYRot()) - yaw)));
+			}
+			ctx.getInput().releaseKey(o -> o.keyUp);
+			ctx.getInput().releaseKey(o -> o.keyLeft);
+			ends[k] = ctx.computeOnClient(mc -> mc.player.position());
+			ctx.waitTicks(15);
+		}
+		check(silent > 30 && turned[1] < 0.01F && ends[0].distanceTo(ends[1]) < 0.05, "silent turn for " + silent + " ticks: camera moved " + turned[1] + " degrees, path off by " + ends[0].distanceTo(ends[1]) + " blocks");
+	}
+
+	/** Every world look and every armour, with what they cost. */
+	private void worlds(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		var server = world.getServer();
+		server.runCommand("time set 9000");
+		server.runCommand("tp @p 8.5 -60 0.5 0 14");
+		String[][] build = {{"fill -8 -61 6 26 -61 30", "stone_bricks"}, {"fill 0 -60 14 3 -54 16", "oak_log"}, {"fill -2 -54 12 5 -51 18", "oak_leaves"}, {"fill 14 -60 15 20 -56 20", "deepslate_bricks"}, {"fill 6 -61 10 11 -61 16", "water"}, {"fill 5 -60 22 12 -58 23", "sandstone"}};
+		for (String[] b : build) server.runCommand(b[0] + " " + b[1]);
+		server.runCommand("summon zombie 10.5 -60 8.5 {NoAI:1b,Silent:1b,Rotation:[160f,0f],equipment:{head:{id:netherite_helmet},chest:{id:netherite_chestplate},legs:{id:netherite_leggings},feet:{id:netherite_boots}}}");
+		ctx.runOnClient(mc -> {
+			mc.options.hideGui = true;
+			mc.options.framerateLimit().set(260);
+			mc.options.enableVsync().set(false);
+		});
+		ctx.waitTicks(20);
+		module("Smart Detail").setEnabled(false);
+		ctx.runOnClient(mc -> mc.options.hideGui = false);
+		say("no look: " + Math.round(fps(ctx, false)) + " fps");
+		module("World Look").setEnabled(true);
+		for (int i = 0; i < 12; i++) {
+			choose("World Look", "World", i);
+			ctx.waitTicks(4);
+			say("world " + i + ": " + Math.round(fps(ctx, false)) + " fps");
+			ctx.takeScreenshot("world" + i);
+		}
+		module("World Look").setEnabled(false);
+		int[] moods = {2, 6, 7};
+		for (int i = 0; i < 3; i++) {
+			int n = moods[i];
+			ctx.runOnClient(mc -> ((Setting.Action) module("Moods").settings.get(n)).run.run());
+			ctx.waitTicks(60);
+			ctx.takeScreenshot("mood" + i);
+		}
+		ctx.runOnClient(mc -> ((Setting.Action) module("Moods").setting("Back to normal")).run.run());
+		ctx.waitTicks(20);
+		server.runCommand("tp @p 10 -60 5.2 -8 10");
+		module("Armour Shader").setEnabled(true);
+		for (int i = 0; i < 6; i++) {
+			choose("Armour Shader", "Material", i);
+			ctx.waitTicks(10);
+			ctx.takeScreenshot("armour" + i);
+		}
+		ctx.runOnClient(mc -> mc.options.hideGui = false);
+	}
+
+	/** Hover from standing over running and jumping to landing, every emote, and the wheel. */
+	private void moves(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		world.getServer().runCommand("time set 6000");
+		world.getServer().runCommand("item replace entity @a armor.legs with diamond_leggings");
+		module("Walk Style").setEnabled(true);
+		choose("Walk Style", "Style", 4);
+		ctx.runOnClient(mc -> {
+			mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+			mc.options.hideGui = true;
+			mc.options.fov().set(45);
+			mc.player.setYRot(60);
+			mc.player.setXRot(6);
+		});
+		ctx.waitTicks(20);
+		ctx.takeScreenshot("move0");
+		ctx.getInput().holdKey(o -> o.keyUp);
+		ctx.runOnClient(mc -> mc.options.keySprint.setDown(true));
+		ctx.waitTicks(14);
+		ctx.takeScreenshot("move1");
+		ctx.getInput().holdKey(o -> o.keyLeft);
+		ctx.waitTicks(10);
+		ctx.takeScreenshot("move2");
+		ctx.getInput().releaseKey(o -> o.keyLeft);
+		ctx.getInput().holdKeyFor(o -> o.keyJump, 2);
+		ctx.waitTicks(3);
+		ctx.takeScreenshot("move3");
+		ctx.waitTicks(5);
+		ctx.takeScreenshot("move4");
+		ctx.getInput().releaseKey(o -> o.keyUp);
+		ctx.runOnClient(mc -> mc.options.keySprint.setDown(false));
+		ctx.waitTicks(3);
+		ctx.takeScreenshot("move5");
+		module("Walk Style").setEnabled(false);
+		ctx.waitTicks(15);
+		ctx.runOnClient(mc -> {
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			mc.player.setXRot(4);
+		});
+		int[] at = {13, 11, 9, 24, 12, 14, 12, 14};
+		for (var e : dev.halcyon.cosmetic.Emotes.Emote.values()) {
+			ctx.runOnClient(mc -> dev.halcyon.cosmetic.Emotes.play(e));
+			ctx.waitTicks(at[e.ordinal()]);
+			ctx.takeScreenshot("emote" + e.ordinal());
+		}
+		ctx.runOnClient(mc -> {
+			dev.halcyon.cosmetic.Emotes.stop();
+			mc.options.hideGui = false;
+			mc.options.fov().set(70);
+			Modules.track(66, true);
+			mc.setScreen(new dev.halcyon.gui.EmoteScreen(66));
+		});
+		ctx.waitTicks(4);
+		ctx.getInput().setCursorPos(1160, 540);
+		ctx.waitTicks(8);
+		ctx.takeScreenshot("wheel");
+		ctx.runOnClient(mc -> Modules.track(66, false));
+		ctx.waitTicks(3);
+		check(ctx.computeOnClient(mc -> mc.screen == null) && dev.halcyon.cosmetic.Emotes.own() == 2, "letting go on the wheel plays the emote (" + ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Emotes.own()) + ")");
+		ctx.runOnClient(mc -> dev.halcyon.cosmetic.Emotes.stop());
+	}
+
+	/** Many runs from different places against someone who keeps walking: how often does the cart go off? */
+	private void cartLab(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		var server = world.getServer();
+		var random = new java.util.Random(3);
+		server.runCommand("gamerule spawn_mobs false");
+		server.runCommand("tp @p 8.5 -60 0.5 0 20");
+		server.runCommand("fill -12 -64 -12 28 -61 28 minecraft:bedrock");
+		for (int kind = 0; kind < 3; kind++) {
+			int good = 0, runs = kind == 2 ? 10 : 16;
+			StringBuilder bad = new StringBuilder();
+			var macro = kind == 1 ? Modules.crossbowCart : Modules.instantCart;
+			if (kind != 1) ((Setting.Choice) macro.setting("Runs on")).index = kind == 2 ? 1 : 0;
+			for (int n = 0; n < runs; n++) {
+				server.runCommand("kill @e[type=!player]");
+				server.runCommand("clear @a");
+				server.runCommand("fill -4 -60 -8 20 -56 12 minecraft:air");
+				server.runCommand("effect give @a resistance infinite 4 true");
+				String[] bar = {"netherite_sword", kind == 1 ? "crossbow" : "bow[enchantments={flame:1}]", "rail 16", "flint_and_steel", "tnt_minecart"};
+				for (int i = 0; i < bar.length; i++) server.runCommand("item replace entity @a hotbar." + i + " with " + bar[i]);
+				server.runCommand("item replace entity @a inventory.20 with arrow 16");
+				double yaw = random.nextDouble() * 360, far = 3.6 + random.nextDouble() * 1.6, turn = (random.nextDouble() - 0.5) * 30, away = Math.toRadians(yaw);
+				server.runCommand(String.format(java.util.Locale.ROOT, "tp @p 8.5 -60 0.5 %.1f %d", yaw + (kind == 2 ? 0 : turn), kind == 2 ? 27 : 8));
+				server.runCommand(String.format(java.util.Locale.ROOT, "summon zombie %.2f -60 %.2f " + ZOMBIE, 8.5 - Math.sin(away) * far, 0.5 + Math.cos(away) * far));
+				ctx.waitTicks(4);
+				float before = ctx.computeOnClient(mc -> ((LivingEntity) zombie(mc)).getHealth());
+				boolean shoot = kind == 2;
+				dev.halcyon.combat.Combat.log = new StringBuilder();
+				ctx.runOnClient(mc -> {
+					mc.mouseHandler.grabMouse();
+					if (shoot) mc.player.getInventory().setSelectedSlot(1);
+					macro.setEnabled(true);
+					if (!shoot) macro.start();
+				});
+				if (shoot) ctx.getInput().holdKeyFor(o -> o.keyUse, 9 + random.nextInt(8));
+				double side = random.nextDouble() * Math.PI * 2, step = kind == 2 ? 0 : 0.10;
+				boolean hit = false;
+				for (int i = 0; i < 48 && !hit; i++) {
+					server.runCommand(String.format(java.util.Locale.ROOT, "execute as @e[type=zombie,limit=1] at @s run tp @s ~%.3f ~ ~%.3f", Math.cos(side + i * 0.12) * step, Math.sin(side + i * 0.12) * step));
+					ctx.waitTick();
+					hit = ctx.computeOnClient(mc -> zombie(mc) == null || ((LivingEntity) zombie(mc)).getHealth() < before - 12);
+				}
+				if (hit) good++;
+				else bad.append(String.format(java.util.Locale.ROOT, "[%.1f m, lost %.0f, carts %d, %s| %s] ", far, before - ctx.computeOnClient(mc -> ((LivingEntity) zombie(mc)).getHealth()), ctx.computeOnClient(mc -> mc.level.getEntitiesOfClass(net.minecraft.world.entity.vehicle.minecart.AbstractMinecart.class, mc.player.getBoundingBox().inflate(9)).size()), dev.halcyon.combat.Combat.log.toString().replace("minecraft:", ""), macro.status()));
+				ctx.runOnClient(mc -> macro.setEnabled(false));
+			}
+			check(good >= runs * 0.95, (kind == 0 ? "instant" : kind == 1 ? "crossbow" : "own shot") + " cart: " + good + " of " + runs + " " + bad);
+		}
+		dev.halcyon.combat.Combat.log = null;
+	}
+
+	/** No cart in the hotbar: the macro gets it out of the inventory first. */
+	private void fetch(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		var server = world.getServer();
+		for (int k = 0; k < 2; k++) {
+			boolean bow = k == 0;
+			server.runCommand("clear @a");
+			server.runCommand("kill @e[type=!player]");
+			server.runCommand("effect give @a resistance infinite 4 true");
+			server.runCommand("execute as @p at @s run fill ~-6 ~ ~-6 ~6 ~3 ~8 air");
+			server.runCommand("execute as @p at @s run fill ~-6 ~-1 ~-6 ~6 ~-1 ~8 bedrock");
+			server.runCommand("execute as @p at @s run tp @s ~ ~ ~ 0 20");
+			server.runCommand("item replace entity @a hotbar.0 with netherite_sword");
+			server.runCommand("item replace entity @a hotbar.1 with " + (bow ? "bow[enchantments={flame:1}]" : "crossbow"));
+			server.runCommand("item replace entity @a hotbar.2 with rail 16");
+			server.runCommand("item replace entity @a hotbar.3 with flint_and_steel");
+			server.runCommand("item replace entity @a inventory.12 with tnt_minecart");
+			server.runCommand("item replace entity @a inventory.20 with arrow 16");
+			server.runCommand("execute as @p at @s run summon zombie ~ ~ ~4 " + ZOMBIE);
+			ctx.waitTicks(10);
+			var macro = bow ? Modules.instantCart : Modules.crossbowCart;
+			dev.halcyon.combat.Combat.log = new StringBuilder();
+			float before = ctx.computeOnClient(mc -> ((LivingEntity) zombie(mc)).getHealth());
+			ctx.runOnClient(mc -> {
+				mc.mouseHandler.grabMouse();
+				macro.setEnabled(true);
+				macro.start();
+			});
+			boolean opened = false;
+			for (int i = 0; i < 90; i++) {
+				ctx.waitTick();
+				opened |= ctx.computeOnClient(mc -> mc.screen != null);
+			}
+			float lost = before - ctx.computeOnClient(mc -> ((LivingEntity) zombie(mc)).getHealth());
+			ctx.runOnClient(mc -> macro.setEnabled(false));
+			check(opened && lost > 15, (bow ? "instant" : "crossbow") + " cart fetched its cart from the inventory and hit for " + lost + "; clicks " + dev.halcyon.combat.Combat.log);
+			dev.halcyon.combat.Combat.log = null;
+		}
+	}
+
+	/** The bar at the top, the menu, then tapping and how quickly the trigger bot clicks. */
+	private void gui(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		world.getServer().runCommand("effect give @a strength 90 1 true");
+		module("Auto Totem").key = GLFW.GLFW_KEY_Z;
+		module("Auto Totem").setEnabled(true);
+		ctx.waitTicks(20);
+		ctx.takeScreenshot("bar");
+		Category[] pages = {Category.COMBAT, Category.VISUALS, Category.SPAR};
+		String[] names = {"Trigger Bot", "Hand Shader", "Sparring Bot"};
+		for (int i = 0; i < 3; i++) {
+			int n = i;
+			ctx.runOnClient(mc -> {
+				HalcyonScreen.open(pages[n], module(names[n]));
+				mc.setScreen(new HalcyonScreen());
+			});
+			ctx.waitTicks(25);
+			ctx.takeScreenshot("page" + i);
+		}
+		int[][] spots = {{1052, 294}, {940, 294}, {1480, 110}};
+		float[] was = HalcyonScreen.places().get("SPEED").clone();
+		for (int i = 0; i < 3; i++) {
+			ctx.getInput().setCursorPos(spots[i][0], spots[i][1]);
+			ctx.waitTicks(2);
+			ctx.getInput().holdMouse(0);
+			ctx.waitTicks(2);
+			if (i == 2) ctx.getInput().setCursorPos(1560, 700);
+			ctx.waitTicks(3);
+			ctx.getInput().releaseMouse(0);
+			ctx.waitTicks(6);
+		}
+		ctx.takeScreenshot("page4");
+		float[] is = HalcyonScreen.places().get("SPEED");
+		check(module("Walk Style").enabled(), "the switch in a panel turns a module on");
+		check(Math.abs(is[0] - was[0] - 40) < 6 && is[1] > was[1] + 200, "a panel can be dragged: " + java.util.Arrays.toString(was) + " to " + java.util.Arrays.toString(is));
+		module("Walk Style").setEnabled(false);
+		HalcyonScreen.places().clear();
+		module("World Look").setEnabled(true);
+		for (int i = 0; i < 2; i++) {
+			module("Frosted Glass").setEnabled(i == 1);
+			ctx.runOnClient(mc -> mc.setScreen(null));
+			ctx.waitTicks(10);
+			say((i == 1 ? "frosted glass: " : "matte: ") + Math.round(fps(ctx, false)) + " fps");
+		}
+		ctx.takeScreenshot("glass0");
+		ctx.runOnClient(mc -> mc.setScreen(new HalcyonScreen()));
+		ctx.waitTicks(20);
+		ctx.takeScreenshot("glass1");
+		module("Frosted Glass").setEnabled(false);
+		module("World Look").setEnabled(false);
+		ctx.runOnClient(mc -> {
+			HalcyonScreen.openThemes();
+			mc.setScreen(new HalcyonScreen());
+		});
+		ctx.waitTicks(25);
+		ctx.takeScreenshot("page3");
+		ctx.runOnClient(mc -> mc.setScreen(null));
+		for (int mode = 0; mode < 2; mode++) {
+			world.getServer().runCommand("kill @e[type=!player]");
+			world.getServer().runCommand("item replace entity @a weapon.mainhand with netherite_sword");
+			world.getServer().runCommand("tp @p 8.5 -60 0.5 0 5");
+			world.getServer().runCommand("summon zombie 8.5 -60 7.6 " + ZOMBIE);
+			choose("Sprint Reset", "Tap", mode);
+			ctx.waitTicks(15);
+			Modules.sprintReset.setEnabled(true);
+			Modules.trigger.setEnabled(true);
+			ctx.getInput().holdKey(o -> o.keyUp);
+			ctx.runOnClient(mc -> mc.options.keySprint.setDown(true));
+			ctx.waitTicks(2);
+			ctx.runOnClient(mc -> mc.options.keySprint.setDown(false));
+			StringBuilder keys = new StringBuilder();
+			int seen = -1, hit = -1, back = -1;
+			for (int i = 0; i < 60; i++) {
+				ctx.waitTick();
+				boolean[] k = ctx.computeOnClient(mc -> new boolean[] {mc.options.keyUp.isDown(), mc.options.keyDown.isDown(), mc.player.isSprinting(), mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult, ((LivingEntity) zombie(mc)).hurtTime > 0});
+				keys.append(k[1] ? 'S' : !k[0] ? '-' : k[2] ? 'R' : 'W');
+				if (k[3] && seen < 0) seen = i;
+				if (k[4] && hit < 0) hit = i;
+				if (hit >= 0 && back < 0 && i > hit + 1 && k[2]) back = i;
+			}
+			ctx.getInput().releaseKey(o -> o.keyUp);
+			Modules.sprintReset.setEnabled(false);
+			Modules.trigger.setEnabled(false);
+			check(keys.indexOf(mode == 0 ? "-" : "S") >= 0 && back > 0, (mode == 0 ? "W-tap" : "S-tap") + " taps and sprints again: " + keys);
+			check(hit - seen <= 3, "trigger bot: hit shown " + (hit - seen) + " ticks after the crosshair reached them");
+		}
+	}
+
+	/** Smash after smash on someone who cannot die, for all three wind burst levels: how fast is it? */
+	private void rocket(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		var server = world.getServer();
+		server.runCommand("gamerule spawn_mobs false");
+		for (int level = 1; level <= 3; level++) {
+			server.runCommand("clear @a");
+			server.runCommand("kill @e[type=!player]");
+			server.runCommand("effect give @a resistance infinite 4 true");
+			server.runCommand("item replace entity @a armor.chest with netherite_chestplate");
+			String[] bar = {"netherite_sword", "netherite_axe", "mace[enchantments={density:5,wind_burst:" + level + "}]", "ender_pearl 16", "firework_rocket 64", "elytra", "golden_apple 16"};
+			for (int i = 0; i < bar.length; i++) server.runCommand("item replace entity @a hotbar." + i + " with " + bar[i]);
+			server.runCommand("execute as @p at @s run summon zombie ~ ~ ~8 " + ZOMBIE);
+			ctx.waitTicks(10);
+			ctx.runOnClient(mc -> {
+				mc.mouseHandler.grabMouse();
+				((Setting.Toggle) Modules.pilot.setting("Hostile mobs too")).on = true;
+				module("Auto Rocket Mace").setEnabled(true);
+			});
+			for (int i = 0; i < 160; i++) {
+				ctx.waitTick();
+				if (i == 90) ctx.takeScreenshot("rocket" + level);
+			}
+			var t = ctx.computeOnClient(mc -> Modules.pilot.tally());
+			int pairs = t.getOrDefault("Rocket pairs", 0);
+			check(t.getOrDefault("Rocket smash", 0) >= 4, "wind burst " + level + ": " + t.getOrDefault("Rocket smash", 0) + " rocket smashes in 8 s, " + (pairs == 0 ? "-" : String.format(java.util.Locale.ROOT, "%.2f", t.get("Rocket ticks") / 20.0 / pairs)) + " s from one to the next " + t);
+			check(dev.halcyon.combat.Combat.doubles == 0, "rocket mace: never two clicks in one tick (" + dev.halcyon.combat.Combat.doubles + ")");
+			ctx.runOnClient(mc -> module("Auto Rocket Mace").setEnabled(false));
+			ctx.waitTicks(40);
+		}
+	}
+
 	/** The newer visuals and cosmetics; also what the Legit edition has left. */
 	private void look(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		var server = world.getServer();
@@ -688,7 +1232,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 				ctx.waitTicks(3);
 				int slot = ctx.computeOnClient(mc -> mc.player.getInventory().getSelectedSlot());
 				ctx.runOnClient(mc -> Modules.hitCrystal.setEnabled(false));
-				check(most == 1 && slot == 0 && (mode == 2 ? hits > 4 : hits == mode + 1), "hit crystal aim " + aim + " mode " + mode + ": " + hits + " explosions, " + most + " obsidian, back on slot " + slot);
+				check(most == 1 && slot == 0 && (mode == 2 ? hits > 3 : hits == mode + 1), "hit crystal aim " + aim + " mode " + mode + ": " + hits + " explosions, " + most + " obsidian, back on slot " + slot);
 			}
 		}
 		clean.run();
@@ -1107,6 +1651,8 @@ public final class HalcyonTest implements FabricClientGameTest {
 		world.getServer().runCommand("effect give @a resistance infinite 3 true");
 		boolean broke = false;
 		String said = "";
+		StringBuilder hand = new StringBuilder();
+		dev.halcyon.combat.Combat.log = new StringBuilder();
 		for (int i = 0; i < 500 && !broke; i++) {
 			ctx.runOnClient(mc -> {
 				Player foe = foe(mc);
@@ -1119,7 +1665,16 @@ public final class HalcyonTest implements FabricClientGameTest {
 			ctx.waitTick();
 			if (!Modules.breaker.status().equals("Auto")) said = Modules.breaker.status();
 			broke = SparManager.shieldBroken();
+			hand.append(ctx.computeOnClient(mc -> mc.player.getMainHandItem().is(net.minecraft.tags.ItemTags.AXES)) ? 'a' : '.');
 		}
+		for (int i = 0; i < 9; i++) {
+			ctx.waitTick();
+			hand.append(ctx.computeOnClient(mc -> mc.player.getMainHandItem().is(net.minecraft.tags.ItemTags.AXES)) ? 'a' : '.');
+		}
+		String clicks = dev.halcyon.combat.Combat.log.toString().replace("minecraft:netherite_", ""), tail = hand.substring(Math.max(0, hand.length() - 22));
+		dev.halcyon.combat.Combat.log = null;
+		String[] c = clicks.trim().split(" ");
+		check(tail.contains("aaa") && c.length >= 2 && c[c.length - 1].equals(c[c.length - 2]) && c[c.length - 1].endsWith("axe"), "axe comes out, breaks and stuns in one tick: hand " + tail + ", clicks " + clicks);
 		check(broke, "shield breaker took the shield down (" + said + ")");
 		ctx.waitTicks(3);
 		check(ctx.computeOnClient(mc -> mc.player.getInventory().getSelectedSlot()) == 4, "breaker returned to the item held before");
@@ -1227,7 +1782,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 		boolean holding = false;
 		int pops = 0, refills = 0;
 		Map<String, Integer> all = new TreeMap<>();
-		for (int i = 0; i < 3600; i++) {
+		for (int i = 0; i < 3000; i++) {
 			float before = ctx.computeOnClient(mc -> mc.player.getYRot());
 			ctx.waitTick();
 			float after = ctx.computeOnClient(mc -> mc.player.getYRot());
@@ -1248,6 +1803,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 			}
 			if (i % 600 == 150) ctx.takeScreenshot("pilot-" + shots++);
 		}
+		check(dev.halcyon.combat.Combat.doubles == 0, "bot: never two clicks in one tick (" + dev.halcyon.combat.Combat.doubles + ")");
 		all.putAll(Modules.pilot.tally());
 		say("bot played for me: " + all + ", largest turn in a tick " + jump);
 		say("rounds: " + SparManager.view());

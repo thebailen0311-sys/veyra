@@ -12,6 +12,8 @@ import java.nio.file.StandardCopyOption;
 import net.fabricmc.loader.api.FabricLoader;
 
 public final class Config {
+	private static final java.util.Set<String> BAR = java.util.Set.of("Watermark", "Region", "FPS", "Latency", "Time");
+	private static final java.util.Set<String> SLOW = java.util.Set.of("Preset", "Longest wait", "Charge", "Reaction", "Speed", "Smoothing", "Aim speed", "Swap back", "Axe to mace delay"), SLOW_MODULES = java.util.Set.of("Trigger Bot", "Rotations", "Hit Crystal", "Auto Crystal", "Anchor Macro", "Auto Heal", "Shield Breaker", "Attribute Swap", "Auto Mace", "Lunge Macro");
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve(Edition.LEGIT ? "halcyon-legit.json" : "halcyon.json");
 
@@ -76,13 +78,21 @@ public final class Config {
 				Theme.custom().second = root.getAsJsonArray("custom").get(1).getAsInt();
 			}
 			if (root.has("theme")) Theme.select(root.get("theme").getAsString());
+			if (root.has("open")) for (var e : root.getAsJsonArray("open")) dev.halcyon.gui.HalcyonScreen.opened().add(e.getAsString());
+			if (root.has("panels")) {
+				for (var e : root.getAsJsonObject("panels").entrySet()) dev.halcyon.gui.HalcyonScreen.places().put(e.getKey(), GSON.fromJson(e.getValue(), float[].class));
+			}
 			JsonObject modules = root.has("modules") ? root.getAsJsonObject("modules") : new JsonObject();
 			for (Module m : Modules.all()) {
 				if (!modules.has(m.name)) continue;
 				JsonObject o = modules.getAsJsonObject(m.name);
+				// The bar at the top is new: its pieces start in their new places once.
+				if (!root.has("hud") && BAR.contains(m.name)) continue;
 				if (o.has("on") && m.remembered()) m.restore(o.get("on").getAsBoolean());
 				if (o.has("key")) m.key = o.get("key").getAsInt();
-				for (Setting s : m.settings) if (o.has(s.name)) s.load(o.get(s.name));
+				// The trigger bot waited and the aim floated by default; old files start from the new values once.
+				boolean slow = SLOW_MODULES.contains(m.name) && (!root.has("hud") || root.get("hud").getAsInt() < 3);
+				for (Setting s : m.settings) if (o.has(s.name) && !(slow && SLOW.contains(s.name))) s.load(o.get(s.name));
 			}
 			if (root.has("legit") && root.has("paused")) {
 				Legit.restore(root.get("legit").getAsBoolean(), root.getAsJsonArray("paused").asList().stream().map(JsonElement::getAsString).toList());
@@ -100,6 +110,9 @@ public final class Config {
 		JsonObject root = new JsonObject();
 		root.addProperty("theme", Theme.current().name);
 		root.add("custom", GSON.toJsonTree(new int[] {Theme.custom().first, Theme.custom().second}));
+		root.addProperty("hud", 3);
+		root.add("open", GSON.toJsonTree(dev.halcyon.gui.HalcyonScreen.opened()));
+		root.add("panels", GSON.toJsonTree(dev.halcyon.gui.HalcyonScreen.places()));
 		root.addProperty("legit", Legit.on());
 		root.add("paused", GSON.toJsonTree(Legit.paused()));
 		JsonObject modules = new JsonObject();

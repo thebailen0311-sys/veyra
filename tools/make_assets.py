@@ -101,41 +101,6 @@ def glyphs():
     return g
 
 
-def font():
-    from fontTools.fontBuilder import FontBuilder
-    from fontTools.pens.ttGlyphPen import TTGlyphPen
-    g = glyphs()
-    order, cmap, table, metrics = [".notdef", "space"], {32: "space"}, {}, {".notdef": (400, 0), "space": (260, 0)}
-    for n in order:
-        table[n] = TTGlyphPen(None).glyph()
-    for ch, (w, strokes) in g.items():
-        name = "u%04X" % ord(ch)
-        pen = TTGlyphPen(None)
-        for pts, closed in strokes:
-            for contour in stroke(pts, bool(closed)):
-                pen.moveTo((round(contour[0][0]) + 45, round(contour[0][1])))
-                for p in contour[1:]:
-                    pen.lineTo((round(p[0]) + 45, round(p[1])))
-                pen.closePath()
-        order.append(name)
-        table[name] = pen.glyph()
-        metrics[name] = (int(w) + 90, 45)
-        cmap[ord(ch)] = name
-        cmap[ord(ch.lower())] = name
-    fb = FontBuilder(1000, isTTF=True)
-    fb.setupGlyphOrder(order)
-    fb.setupCharacterMap(cmap)
-    fb.setupGlyf(table)
-    fb.setupHorizontalMetrics(metrics)
-    fb.setupHorizontalHeader(ascent=800, descent=-200)
-    fb.setupNameTable({"familyName": "Veyra Display", "styleName": "Regular", "uniqueFontIdentifier": "VeyraDisplay-1.0",
-                        "fullName": "Veyra Display", "psName": "VeyraDisplay-Regular", "version": "Version 1.0"})
-    fb.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200, sCapHeight=700)
-    fb.setupPost()
-    fb.save(OUT + "font/veyra-display.ttf")
-
-
-# ---------------------------------------------------------------- textures
 rng = np.random.default_rng(7)
 
 
@@ -323,23 +288,73 @@ def note(n):
     return 440 * 2 ** ((n - 69) / 12)
 
 
+def band(x, low, high):
+    """Keeps what lies between two frequencies, with soft shoulders."""
+    f = np.fft.rfftfreq(len(x), 1 / RATE)
+    keep = 1 / (1 + (low / np.maximum(f, 1)) ** 4) / (1 + (f / high) ** 4)
+    return np.fft.irfft(np.fft.rfft(x) * keep, len(x))
+
+
+def ping(freq, decay, seconds=0.25, drop=0.0, bright=0.25):
+    """A short dry tone, like a fingernail on glass. drop bends it down in the first moment."""
+    t = np.arange(int(RATE * seconds)) / RATE
+    phase = 2 * np.pi * (freq * t + freq * drop * 0.004 * (1 - np.exp(-t / 0.004)))
+    return (np.sin(phase) + bright * np.sin(phase * 2.76) * np.exp(-t / (decay * 0.35))) * np.exp(-t / decay) * (1 - np.exp(-t / 0.0004))
+
+
+def snap(seconds=0.02, low=1800, high=9000, decay=0.0016):
+    """The dry edge of a click."""
+    t = np.arange(int(RATE * seconds)) / RATE
+    return band(rng.standard_normal(len(t)), low, high) * np.exp(-t / decay)
+
+
+def rush(seconds, start, end, width=500, peak=0.6):
+    """Air moving past: noise around a frequency that slides."""
+    n = int(RATE * seconds)
+    k = np.arange(n) / n
+    sweep = np.cumsum(start * (end / start) ** k) / RATE
+    shape = np.where(k < peak, (k / peak) ** 2, ((1 - k) / (1 - peak)) ** 1.5)
+    return band(rng.standard_normal(n), 10, width) * np.sin(2 * np.pi * sweep) * shape * 4
+
+
+def layer(length, *parts):
+    out = np.zeros(int(RATE * length))
+    for at, gain, x in parts:
+        i = int(at * RATE)
+        x = x[:len(out) - i]
+        out[i:i + len(x)] += x * gain
+    return out * np.minimum(1, np.arange(len(out))[::-1] / (0.004 * RATE))
+
+
+def boom(seconds=0.9, freq=52, decay=0.22):
+    t = np.arange(int(RATE * seconds)) / RATE
+    return np.sin(2 * np.pi * (freq * t + freq * 0.05 * (1 - np.exp(-t / 0.03)))) * np.exp(-t / decay) * (1 - np.exp(-t / 0.002))
+
+
 def sounds(encoder):
-    F3, A3, C4, D4, E4, G4, A4, C5 = (note(n) for n in (53, 57, 60, 62, 64, 67, 69, 72))
-    s = {
-        "hover": (0.045, mix(0.12, 1500, (0, 0.5, tap(230, 0.06, 0.2)))),
-        "click": (0.30, mix(0.22, 1900, (0, 0.8, tap(175)))),
-        "slide": (0.05, mix(0.10, 1500, (0, 0.5, tap(260, 0.05, 0.15)))),
-        "on": (0.26, mix(0.95, 2300, (0, 0.55, keys(C4, 0.9, 4.6)), (0.085, 0.6, keys(G4, 0.85, 4.4)))),
-        "off": (0.24, mix(0.85, 1700, (0, 0.55, keys(G4, 0.8, 6.0)), (0.085, 0.6, keys(D4, 0.75, 5.4)))),
-        "success": (0.26, mix(1.2, 2300, (0, 0.5, keys(A4, 1.1, 4.0)), (0.11, 0.5, keys(C5, 1.05, 3.8)))),
-        "fail": (0.26, mix(0.8, 1100, (0, 0.6, keys(A3, 0.75, 6.0)), (0.10, 0.6, keys(F3, 0.7, 5.6)))),
-        "open": (0.28, mix(1.9, 2000, (0, 0.5, keys(F3, 1.8, 2.4)), (0.05, 0.42, keys(A3, 1.8, 2.4)), (0.10, 0.42, keys(C4, 1.75, 2.4)), (0.15, 0.46, keys(E4, 1.7, 2.3)))),
-        "close": (0.22, mix(1.1, 1500, (0, 0.5, keys(E4, 1.0, 4.4)), (0.07, 0.5, keys(A3, 1.0, 4.0)))),
+    """Short, dry and clean. Nothing here is a melody except the two that report success."""
+    client = {
+        "hover": (0.045, layer(0.03, (0, 0.6, ping(3100, 0.0035, 0.03)), (0, 0.5, snap(decay=0.0007)))),
+        "slide": (0.05, layer(0.03, (0, 0.7, ping(2500, 0.0030, 0.03)), (0, 0.5, snap(decay=0.0007)))),
+        "click": (0.26, layer(0.07, (0, 0.75, ping(1750, 0.0075, 0.07, 1.5)), (0, 0.9, snap()), (0, 0.45, ping(240, 0.014, 0.07)))),
+        "on": (0.24, layer(0.16, (0, 0.8, ping(1480, 0.014, 0.1, 0.8)), (0, 0.6, snap()), (0.055, 1.0, ping(2220, 0.022, 0.1, 0.5)), (0.055, 0.5, snap()))),
+        "off": (0.22, layer(0.15, (0, 0.9, ping(1980, 0.013, 0.1, 0.8)), (0, 0.5, snap()), (0.055, 0.9, ping(1180, 0.018, 0.09, 0.8)), (0.055, 0.4, snap()))),
+        "success": (0.24, layer(0.42, (0, 0.7, ping(1568, 0.045)), (0.065, 0.75, ping(2093, 0.055)), (0.13, 0.9, ping(3136, 0.085)), (0, 0.4, snap()), (0.13, 0.3, snap()))),
+        "fail": (0.26, layer(0.24, (0, 0.9, band(ping(310, 0.030, 0.12, 1.5, 0.6), 60, 1500)), (0.085, 1.0, band(ping(232, 0.040, 0.15, 1.5, 0.6), 60, 1300)), (0, 0.3, snap(high=4000)), (0.085, 0.3, snap(high=4000)))),
+        "open": (0.20, layer(0.20, (0, 0.55, rush(0.12, 500, 2600)), (0.085, 0.9, ping(1900, 0.016, 0.1, 0.8)), (0.085, 0.7, snap()))),
+        "close": (0.17, layer(0.17, (0, 0.8, ping(1500, 0.012, 0.08, 1.2)), (0, 0.6, snap()), (0.012, 0.5, rush(0.12, 2200, 450, peak=0.25)))),
+    }
+    launcher = {
+        "page": (0.16, layer(0.22, (0, 1.0, rush(0.20, 700, 2400, 700, 0.45)), (0.10, 0.25, ping(2600, 0.010, 0.06)))),
+        "intro": (0.42, layer(1.7, (0, 0.5, rush(0.50, 260, 3400, 900, 0.93)), (0.50, 1.3, boom(1.1, 50, 0.26)), (0.50, 0.9, snap(0.06, 900, 9000, 0.008)), (0.50, 0.30, ping(1568, 0.30, 1.1)), (0.56, 0.22, ping(2093, 0.35, 1.1)), (0.62, 0.20, ping(3136, 0.40, 1.0)))),
+        "launch": (0.46, layer(2.2, (0, 0.55, rush(0.95, 180, 5200, 1100, 0.96)), (0, 0.25, ping(220, 0.8, 0.95) * np.linspace(0, 1, int(RATE * 0.95)) ** 2), (0.95, 1.5, boom(1.2, 44, 0.34)), (0.95, 1.0, snap(0.08, 700, 9000, 0.012)), (0.97, 0.5, rush(0.9, 5200, 300, 1500, 0.04)), (0.98, 0.22, ping(2093, 0.5, 1.2)), (1.04, 0.18, ping(3136, 0.55, 1.1)))),
+        "tick": (0.10, layer(0.05, (0, 0.8, ping(2700, 0.006, 0.05)), (0, 0.4, snap(decay=0.0008)))),
     }
     os.makedirs("launcher/sounds", exist_ok=True)
-    for name, (level, data) in s.items():
+    for name, (level, data) in {**client, **launcher}.items():
         data = data / np.max(np.abs(data)) * level
-        encoder(OUT + "sounds/" + name + ".ogg", data)
+        if name in client:
+            encoder(OUT + "sounds/" + name + ".ogg", data)
         with wave.open("launcher/sounds/" + name + ".wav", "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
@@ -409,7 +424,6 @@ def encoder():
 if __name__ == "__main__":
     # "python tools/make_assets.py sounds" makes only the sounds.
     if "sounds" not in sys.argv:
-        font()
         textures()
     sounds(encoder())
     lofi()

@@ -84,7 +84,45 @@ static class Ui {
 		b.MouseEnter += delegate { Tint(b, hot); to(1.02); Sound.Play("hover"); };
 		b.MouseLeave += delegate { Tint(b, idle); to(1); };
 		b.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { to(0.965); e.Handled = true; };
-		b.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e) { to(1.02); Sound.Play("click"); e.Handled = true; act(); };
+		b.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e) { to(1.02); Sound.Play("click"); Fx.Click(e); e.Handled = true; act(); };
+		return b;
+	}
+
+	/// A soft light under the mouse that follows it across the surface, and a surface that leans toward it.
+	public static T Follow<T>(T b, double lean = 4) where T : Border {
+		var glow = new RadialGradientBrush { RadiusX = 0.55, RadiusY = 1.1, MappingMode = BrushMappingMode.RelativeToBoundingBox, Opacity = 0 };
+		glow.GradientStops.Add(new GradientStop(Color.FromArgb(46, 255, 255, 255), 0));
+		glow.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 1));
+		var light = new Border { CornerRadius = b.CornerRadius, Background = glow, IsHitTestVisible = false, Margin = new Thickness(-b.Padding.Left, -b.Padding.Top, -b.Padding.Right, -b.Padding.Bottom) };
+		var g = new Grid();
+		var was = b.Child;
+		b.Child = null;
+		g.Children.Add(light);
+		if (was != null) g.Children.Add(was);
+		b.Child = g;
+		var tilt = new SkewTransform();
+		var move = new TranslateTransform();
+		var all = new TransformGroup();
+		if (b.RenderTransform != null && !(b.RenderTransform is MatrixTransform)) all.Children.Add(b.RenderTransform);
+		all.Children.Add(tilt);
+		all.Children.Add(move);
+		b.RenderTransformOrigin = new Point(0.5, 0.5);
+		b.RenderTransform = all;
+		b.MouseMove += delegate(object s, MouseEventArgs e) {
+			Point p = e.GetPosition(b);
+			double x = p.X / Math.Max(1, b.ActualWidth), y = p.Y / Math.Max(1, b.ActualHeight);
+			glow.Center = glow.GradientOrigin = new Point(x, y);
+			move.BeginAnimation(TranslateTransform.XProperty, Ease((x - 0.5) * lean, 160));
+			move.BeginAnimation(TranslateTransform.YProperty, Ease((y - 0.5) * lean * 0.6, 160));
+			tilt.BeginAnimation(SkewTransform.AngleYProperty, Ease((x - 0.5) * lean * 0.12, 200));
+		};
+		b.MouseEnter += delegate { glow.BeginAnimation(Brush.OpacityProperty, Ease(1, 160)); };
+		b.MouseLeave += delegate {
+			glow.BeginAnimation(Brush.OpacityProperty, Ease(0, 260));
+			move.BeginAnimation(TranslateTransform.XProperty, Ease(0, 320));
+			move.BeginAnimation(TranslateTransform.YProperty, Ease(0, 320));
+			tilt.BeginAnimation(SkewTransform.AngleYProperty, Ease(0, 320));
+		};
 		return b;
 	}
 
@@ -295,6 +333,109 @@ class Flow {
 	}
 }
 
+/// Short-lived shapes above everything: rings, splinters and the big moments.
+static class Fx {
+	public static Canvas Layer;
+	/// The three pieces of the mark.
+	static readonly string[] Pieces = { "M1.2 4 L7.6 4 L12.9 16.6 L11.6 22.2 Z", "M22.8 4 L17.4 4 L13.9 12.4 L15.3 15.8 Z", "M12.5 1.6 C12.8 4.7 13.7 5.6 16.4 6 C13.7 6.4 12.8 7.3 12.5 10.4 C12.2 7.3 11.3 6.4 8.6 6 C11.3 5.6 12.2 4.7 12.5 1.6 Z" };
+	static readonly Random Dice = new Random();
+
+	static DoubleAnimation Move(double from, double to, int ms, int wait, IEasingFunction ease) {
+		return new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms)) { BeginTime = TimeSpan.FromMilliseconds(wait), EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd };
+	}
+
+	static void Gone(UIElement e, AnimationTimeline last, DependencyProperty on) {
+		last.Completed += delegate { if (Layer != null) Layer.Children.Remove(e); };
+		e.BeginAnimation(on, last);
+	}
+
+	public static void Ring(Point at, double from, double to, double thick, int ms, int wait = 0) {
+		if (Layer == null) return;
+		var ring = new System.Windows.Shapes.Ellipse { Width = 2, Height = 2, Stroke = new SolidColorBrush(Look.Now.Accent), StrokeThickness = thick / to * 2, IsHitTestVisible = false, Opacity = 0, RenderTransformOrigin = new Point(0.5, 0.5) };
+		var size = new ScaleTransform(from, from);
+		ring.RenderTransform = size;
+		Canvas.SetLeft(ring, at.X - 1);
+		Canvas.SetTop(ring, at.Y - 1);
+		Layer.Children.Add(ring);
+		var ease = new QuarticEase { EasingMode = EasingMode.EaseOut };
+		size.BeginAnimation(ScaleTransform.ScaleXProperty, Move(from, to, ms, wait, ease));
+		size.BeginAnimation(ScaleTransform.ScaleYProperty, Move(from, to, ms, wait, ease));
+		Gone(ring, Move(0.9, 0, ms, wait, new CubicEase { EasingMode = EasingMode.EaseIn }), UIElement.OpacityProperty);
+	}
+
+	/// Slivers shaped like the strokes of the mark, flying outward.
+	public static void Splinters(Point at, int n, double far, int ms, int wait = 0) {
+		if (Layer == null) return;
+		for (int i = 0; i < n; i++) {
+			double a = Math.PI * 2 * (i + Dice.NextDouble() * 0.7) / n, reach = far * (0.5 + Dice.NextDouble() * 0.7), size = 5 + Dice.NextDouble() * 7;
+			var p = new System.Windows.Shapes.Path { Data = Geometry.Parse("M0 0 L3 0 L5 9 L4 12 Z"), Fill = new SolidColorBrush(Dice.Next(3) == 0 ? Look.Now.Accent : Colors.White), Stretch = Stretch.Uniform, Width = size, Height = size * 1.6, IsHitTestVisible = false, Opacity = 0, RenderTransformOrigin = new Point(0.5, 0.5) };
+			var spin = new RotateTransform(a * 180 / Math.PI + 90);
+			var move = new TranslateTransform();
+			p.RenderTransform = new TransformGroup { Children = { spin, move } };
+			Canvas.SetLeft(p, at.X - size / 2);
+			Canvas.SetTop(p, at.Y - size);
+			Layer.Children.Add(p);
+			var ease = new QuinticEase { EasingMode = EasingMode.EaseOut };
+			move.BeginAnimation(TranslateTransform.XProperty, Move(0, Math.Cos(a) * reach, ms, wait, ease));
+			move.BeginAnimation(TranslateTransform.YProperty, Move(0, Math.Sin(a) * reach, ms, wait, ease));
+			spin.BeginAnimation(RotateTransform.AngleProperty, Move(spin.Angle, spin.Angle + (Dice.NextDouble() - 0.5) * 220, ms, wait, ease));
+			Gone(p, Move(1, 0, ms, wait, new QuadraticEase { EasingMode = EasingMode.EaseIn }), UIElement.OpacityProperty);
+		}
+	}
+
+	public static void Click(MouseButtonEventArgs e) {
+		if (Layer == null) return;
+		Point at = e.GetPosition(Layer);
+		Ring(at, 3, 17, 2, 420);
+		Splinters(at, 5, 24, 380);
+	}
+
+	/// The mark comes together out of its three pieces. Impact is where they meet, in milliseconds.
+	public static Grid Assemble(double size, int impact) {
+		var g = new Grid { Width = size, Height = size };
+		double[][] away = { new[] { -2.6, -0.9, -75.0 }, new[] { 2.8, -1.1, 85.0 }, new[] { 0.1, 2.9, 200.0 } };
+		for (int i = 0; i < 3; i++) {
+			// Every piece keeps the whole 24 by 24 field, so they line up without any measuring.
+			var piece = new System.Windows.Shapes.Path { Data = Geometry.Parse("M0 0 M24 24 " + Pieces[i]), Fill = new SolidColorBrush(i == 2 ? Look.Now.Accent : Color.FromRgb(244, 244, 246)), Width = 24, Height = 24, RenderTransformOrigin = new Point(0.5, 0.5), Opacity = 0 };
+			var spin = new RotateTransform(away[i][2]);
+			var move = new TranslateTransform(away[i][0] * 60, away[i][1] * 60);
+			piece.RenderTransform = new TransformGroup { Children = { spin, move } };
+			var box = new Viewbox { Child = new Canvas { Width = 24, Height = 24, Children = { piece } }, Width = size, Height = size };
+			g.Children.Add(box);
+			int start = i * 60, length = impact - start;
+			var fly = new QuinticEase { EasingMode = EasingMode.EaseIn };
+			piece.BeginAnimation(UIElement.OpacityProperty, Move(0, 1, 160, start, null));
+			spin.BeginAnimation(RotateTransform.AngleProperty, Move(away[i][2], 0, length, start, fly));
+			move.BeginAnimation(TranslateTransform.XProperty, Move(away[i][0] * 14, 0, length, start, fly));
+			move.BeginAnimation(TranslateTransform.YProperty, Move(away[i][1] * 14, 0, length, start, fly));
+		}
+		var knock = new ScaleTransform(1, 1);
+		g.RenderTransformOrigin = new Point(0.5, 0.5);
+		g.RenderTransform = knock;
+		var hit = new DoubleAnimationUsingKeyFrames { BeginTime = TimeSpan.FromMilliseconds(impact) };
+		hit.KeyFrames.Add(new EasingDoubleKeyFrame(1.16, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(60)), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+		hit.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(520)), new ElasticEase { Oscillations = 2, Springiness = 5, EasingMode = EasingMode.EaseOut }));
+		knock.BeginAnimation(ScaleTransform.ScaleXProperty, hit);
+		knock.BeginAnimation(ScaleTransform.ScaleYProperty, hit);
+		return g;
+	}
+
+	/// The window itself takes the blow.
+	public static void Shake(FrameworkElement e, double by, int wait) {
+		var move = new TranslateTransform();
+		e.RenderTransform = move;
+		var x = new DoubleAnimationUsingKeyFrames { BeginTime = TimeSpan.FromMilliseconds(wait) };
+		var y = new DoubleAnimationUsingKeyFrames { BeginTime = TimeSpan.FromMilliseconds(wait) };
+		for (int i = 1; i <= 8; i++) {
+			double k = by * Math.Pow(0.66, i);
+			x.KeyFrames.Add(new LinearDoubleKeyFrame(i == 8 ? 0 : (i % 2 == 0 ? k : -k), KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(i * 34))));
+			y.KeyFrames.Add(new LinearDoubleKeyFrame(i == 8 ? 0 : (i % 3 == 0 ? k : -k) * 0.7, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(i * 34))));
+		}
+		move.BeginAnimation(TranslateTransform.XProperty, x);
+		move.BeginAnimation(TranslateTransform.YProperty, y);
+	}
+}
+
 class Launcher : Window {
 	const string HomeIcon = "M4 11 L12 4 L20 11 M6 9.5 L6 20 L18 20 L18 9.5", ModsIcon = "M4 4 L10 4 L10 10 L4 10 Z M14 4 L20 4 L20 10 L14 10 Z M4 14 L10 14 L10 20 L4 20 Z M14 14 L20 14 L20 20 L14 20 Z",
 		BrowseIcon = "M10.5 4 C14.1 4 17 6.9 17 10.5 C17 14.1 14.1 17 10.5 17 C6.9 17 4 14.1 4 10.5 C4 6.9 6.9 4 10.5 4 Z M15.4 15.4 L20.5 20.5", CloseIcon = "M6 6 L18 18 M18 6 L6 18", SmallIcon = "M6 12 L18 12", DownIcon = "M6 9 L12 15 L18 9",
@@ -380,6 +521,7 @@ class Launcher : Window {
 		var grain = new Border { Background = Flow.Grain(), IsHitTestVisible = false, CornerRadius = new CornerRadius(19) };
 		Grid.SetColumnSpan(grain, 2);
 		shell.Children.Insert(0, grain);
+		Fx.Layer = new Canvas { IsHitTestVisible = false };
 		card.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) {
 			Keyboard.ClearFocus();
 			if (e.GetPosition(card).Y < 60 && e.ButtonState == MouseButtonState.Pressed) DragMove();
@@ -388,6 +530,7 @@ class Launcher : Window {
 		var whole = new Grid();
 		whole.Children.Add(new Border { Margin = new Thickness(21), CornerRadius = new CornerRadius(20), Background = Ui.Paint("#0C0C0D"), Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 4, Opacity = 0.5 } });
 		whole.Children.Add(card);
+		whole.Children.Add(Fx.Layer);
 		Content = whole;
 
 		AllowDrop = true;
@@ -409,11 +552,11 @@ class Launcher : Window {
 	}
 
 	static void LoadFont() {
-		string dir = IOPath.Combine(IOPath.GetTempPath(), "veyra-launcher");
+		string dir = IOPath.Combine(IOPath.GetTempPath(), "veyra-launcher-inter");
 		try {
 			Directory.CreateDirectory(dir);
-			string file = IOPath.Combine(dir, "veyra-display.ttf");
-			if (!File.Exists(file)) using (Stream from = Store.Resource("veyra-display.ttf")) using (Stream to = File.Create(file)) from.CopyTo(to);
+			string file = IOPath.Combine(dir, "inter-bold.ttf");
+			if (!File.Exists(file)) using (Stream from = Store.Resource("inter-bold.ttf")) using (Stream to = File.Create(file)) from.CopyTo(to);
 			foreach (FontFamily f in Fonts.GetFontFamilies(new Uri(dir + "\\"))) Ui.Display = f;
 		} catch (Exception) {
 			// The system font does the job too.
@@ -459,16 +602,43 @@ class Launcher : Window {
 		if (greeted) return;
 		greeted = true;
 		shell.Opacity = 0;
-		var words = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-		words.Children.Add(Ui.Rise(new Border { Child = Ui.Mark(40, "#F4F4F6"), Margin = new Thickness(0, 0, 18, 0) }, 80, 26));
-		words.Children.Add(Ui.Rise(new TextBlock { Text = "VEYRA", FontFamily = Ui.Display, FontSize = 38, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center }, 260, 26));
-		words.Children.Add(Ui.Rise(new TextBlock { Text = "Client", FontFamily = Ui.Font, FontSize = 34, FontWeight = FontWeights.Light, Foreground = Ui.Paint("#9C9CA6"), Margin = new Thickness(14, 0, 0, 3), VerticalAlignment = VerticalAlignment.Center }, 470, 26));
+		// Three pieces fly in and strike together at half a second; the name shoots out of the blow.
+		const int Impact = 500;
+		var words = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+		var line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+		line.Children.Add(Fx.Assemble(92, Impact));
+		var name = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 0) };
+		int at = 0;
+		foreach (char ch in "Veyra") {
+			var letter = new TextBlock { Text = ch.ToString(), FontFamily = Ui.Display, FontWeight = FontWeights.Bold, FontSize = 64, Foreground = Brushes.White, Opacity = 0 };
+			var slide = new TranslateTransform(-46 - at * 16, 0);
+			letter.RenderTransform = slide;
+			letter.BeginAnimation(OpacityProperty, Ui.Ease(1, 220, Impact + 20 + at * 34));
+			slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(620)) { BeginTime = TimeSpan.FromMilliseconds(Impact + 20 + at * 34), EasingFunction = new BackEase { Amplitude = 0.55, EasingMode = EasingMode.EaseOut } });
+			name.Children.Add(letter);
+			at++;
+		}
+		var room = new Border { Child = name, Width = 0, ClipToBounds = false };
+		room.BeginAnimation(WidthProperty, Ui.Ease(214, 460, Impact));
+		line.Children.Add(room);
+		words.Children.Add(line);
+		Sound.Play("intro");
+		Fx.Shake(card, 11, Impact);
+		var middle = new Point(ActualWidth / 2, ActualHeight / 2);
+		Fx.Ring(middle, 20, 330, 5, 900, Impact);
+		Fx.Ring(middle, 10, 210, 2, 700, Impact + 90);
+		Fx.Splinters(middle, 26, 330, 900, Impact);
 		card.Child = null;
 		var stack = new Grid();
 		stack.Children.Add(shell);
 		stack.Children.Add(words);
 		card.Child = stack;
-		await Task.Delay(1350);
+		await Task.Delay(1750);
+		var leave = new ScaleTransform(1, 1);
+		words.RenderTransformOrigin = new Point(0.5, 0.5);
+		words.RenderTransform = leave;
+		leave.BeginAnimation(ScaleTransform.ScaleXProperty, Ui.Ease(1.5, 300));
+		leave.BeginAnimation(ScaleTransform.ScaleYProperty, Ui.Ease(1.5, 300));
 		words.BeginAnimation(OpacityProperty, Ui.Ease(0, 260));
 		await Task.Delay(230);
 		stack.Children.Remove(words);
@@ -619,6 +789,10 @@ class Launcher : Window {
 			to = "home";
 		}
 		int from = Array.FindIndex(Pages, p => p[0] == where), next = Array.FindIndex(Pages, p => p[0] == to);
+		if (next != from && page.ActualWidth > 0 && page.Children.Count > 0) {
+			Ghost(next > from ? -1 : 1);
+			Sound.Play("page");
+		}
 		where = to;
 		Rail();
 		page.Children.Clear();
@@ -628,7 +802,32 @@ class Launcher : Window {
 		else if (to == "look") LookPage();
 		else if (to == "instance") InstancePage();
 		else Browse();
-		Swell(next == from ? 8 : next > from ? 34 : -34);
+		Swell(next == from ? 8 : next > from ? 90 : -90);
+	}
+
+	/// A picture of the page you leave, pushed out while the next one follows.
+	void Ghost(int way) {
+		try {
+			var dpi = PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11;
+			var bmp = new RenderTargetBitmap((int) (page.ActualWidth * dpi), (int) (page.ActualHeight * dpi), 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
+			var draw = new DrawingVisual();
+			using (var dc = draw.RenderOpen()) dc.DrawRectangle(new VisualBrush(page) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, page.ActualWidth, page.ActualHeight));
+			bmp.Render(draw);
+			var old = new Image { Source = bmp, Width = page.ActualWidth, Height = page.ActualHeight, Margin = page.Margin, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, RenderTransformOrigin = new Point(0.5, 0.5) };
+			var size = new ScaleTransform(1, 1);
+			var move = new TranslateTransform();
+			old.RenderTransform = new TransformGroup { Children = { size, move } };
+			Grid.SetColumn(old, 1);
+			shell.Children.Add(old);
+			size.BeginAnimation(ScaleTransform.ScaleXProperty, Ui.Ease(0.93, 340));
+			size.BeginAnimation(ScaleTransform.ScaleYProperty, Ui.Ease(0.93, 340));
+			move.BeginAnimation(TranslateTransform.YProperty, Ui.Ease(way * 150, 340));
+			var fade = Ui.Ease(0, 260);
+			fade.Completed += delegate { shell.Children.Remove(old); };
+			old.BeginAnimation(OpacityProperty, fade);
+		} catch (Exception) {
+			// The next page simply appears without its companion.
+		}
 	}
 
 	/// Page change: the new page fades and glides in.
@@ -726,10 +925,10 @@ class Launcher : Window {
 		int n = it.Mods.Count(m => m.On);
 		words.Children.Add(Ui.Text(it.Game + (it.Veyra ? it.Legit ? " Legit" : " PvP" : "") + ", " + n + (n == 1 ? " item" : " items"), 11.5, "#8C8C95"));
 		row.Children.Add(words);
-		return Ui.Press(new Border { Height = 56, Margin = new Thickness(0, 0, 0, 5), CornerRadius = new CornerRadius(14), Padding = new Thickness(11, 0, 12, 0), Child = row }, on ? "#2A2A2E" : "#00222226", on ? "#303034" : "#1E1E21", delegate {
+		return Ui.Follow(Ui.Press(new Border { Height = 56, Margin = new Thickness(0, 0, 0, 5), CornerRadius = new CornerRadius(14), Padding = new Thickness(11, 0, 12, 0), Child = row }, on ? "#2A2A2E" : "#00222226", on ? "#303034" : "#1E1E21", delegate {
 			now = it;
 			Go("home");
-		});
+		}), 5);
 	}
 
 	void Home() {
@@ -767,7 +966,11 @@ class Launcher : Window {
 			else Play(label);
 		});
 		if (now == null) play.Margin = new Thickness(0, 28, 0, 0);
+		Ui.Follow(play, 7);
 		col.Children.Add(Ui.Rise(new Grid { Children = { play } }, 220));
+		// Fills up while the game gets ready.
+		load = new Border { Height = 3, CornerRadius = new CornerRadius(1.5), Background = new SolidColorBrush(Look.Now.Accent), HorizontalAlignment = HorizontalAlignment.Left, Width = 0, Margin = new Thickness(14, 7, 0, 0), Opacity = 0 };
+		if (now != null) col.Children.Add(load);
 		g.Children.Add(col);
 		if (now == null) return;
 
@@ -930,6 +1133,45 @@ class Launcher : Window {
 		page.Children.Add(g);
 	}
 
+	Border load;
+
+	void Progress(double part) {
+		if (load == null) return;
+		load.BeginAnimation(OpacityProperty, Ui.Ease(part > 0 && part < 1 ? 1 : 0, 200));
+		load.BeginAnimation(WidthProperty, Ui.Ease(Math.Max(0, Math.Min(1, part)) * 362, 300));
+	}
+
+	/// The game is on its way: everything goes dark, the mark strikes together and the window folds away.
+	async Task Launch(string name) {
+		var dark = new Border { CornerRadius = new CornerRadius(19), Background = new SolidColorBrush(Color.FromArgb(236, 8, 8, 9)), Opacity = 0 };
+		var col = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+		col.Children.Add(Fx.Assemble(150, 950));
+		var t = Ui.Text(name, 22, "#FFFFFF", true);
+		t.HorizontalAlignment = HorizontalAlignment.Center;
+		t.Margin = new Thickness(0, 22, 0, 0);
+		col.Children.Add(Ui.Rise(t, 1000, 26));
+		var sub = Ui.Text("Minecraft is starting", 13, "#8C8C95");
+		sub.HorizontalAlignment = HorizontalAlignment.Center;
+		sub.Margin = new Thickness(0, 4, 0, 0);
+		col.Children.Add(Ui.Rise(sub, 1090, 20));
+		dark.Child = col;
+		Grid.SetColumnSpan(dark, 2);
+		Panel.SetZIndex(dark, 20);
+		shell.Children.Add(dark);
+		dark.BeginAnimation(OpacityProperty, Ui.Ease(1, 420));
+		Sound.Play("launch");
+		var middle = new Point(ActualWidth / 2, ActualHeight / 2 - 34);
+		Fx.Shake(card, 18, 950);
+		Fx.Ring(middle, 30, 520, 7, 1200, 950);
+		Fx.Ring(middle, 20, 330, 3, 900, 1040);
+		Fx.Ring(middle, 10, 190, 2, 700, 1130);
+		Fx.Splinters(middle, 40, 520, 1200, 950);
+		await Task.Delay(2700);
+		if (!testing) WindowState = WindowState.Minimized;
+		await Task.Delay(300);
+		shell.Children.Remove(dark);
+	}
+
 	async void Play(TextBlock label) {
 		if (busy) return;
 		if (Accounts.Current == null) {
@@ -942,12 +1184,18 @@ class Launcher : Window {
 			try { alive = !running.HasExited; } catch (Exception) { }
 			if (alive) { Say("Minecraft is already running."); return; }
 		}
+		if (label.Parent != null) retries = 0;
 		busy = true;
 		Instance i = now;
 		bool ok = false;
 		label.Text = "Preparing";
 		Action<string, double> tell = delegate(string text, double part) {
-			Dispatcher.BeginInvoke(new Action(delegate { if (busy) label.Text = text; }));
+			Dispatcher.BeginInvoke(new Action(delegate {
+				if (!busy) return;
+				if (label.Text != text) Sound.Play("tick");
+				label.Text = text;
+				Progress(part);
+			}));
 		};
 		ok = await Work(delegate {
 			Accounts.EnsureUsable();
@@ -959,7 +1207,9 @@ class Launcher : Window {
 		});
 		busy = false;
 		label.Text = "Play";
+		Progress(0);
 		if (!ok) return;
+		var show = Launch(i.Name);
 		if (testing) {
 			Say("Ready. " + i.Name + " is prepared.");
 			return;
@@ -968,19 +1218,43 @@ class Launcher : Window {
 		Watch(running, i);
 	}
 
+	int retries;
+
+	/// Two mods that refuse to run together stop the game before it starts. Turns one of them off and tries again.
+	bool Untangle(Instance i, string[] log) {
+		var clash = Clashes.Find(log);
+		var off = new List<string>();
+		foreach (string id in clash.Keys) {
+			Mod m = Clashes.Owner(i, id);
+			if (m == null || !m.On || m.Project == Modrinth.FabricApi) continue;
+			Store.Toggle(i, m);
+			off.Add(m.Title + (clash[id] == "" ? "" : " (it does not run with " + clash[id] + ")"));
+		}
+		if (off.Count == 0) return false;
+		string what = "Turned off " + string.Join(", ", off.ToArray()) + ".";
+		if (retries++ < 3 && now == i) {
+			Say(what + " Starting again.");
+			Go("home");
+			Play(new TextBlock());
+		} else Say(what + " Press Play again.", true);
+		return true;
+	}
+
 	void Watch(Process p, Instance i) {
 		if (p == null) return;
 		Task.Run(delegate {
 			int code = 0; string text = "";
+			string[] lines = new string[0];
 			try { p.WaitForExit(); code = p.ExitCode; } catch (Exception) { }
 			try {
 				string log = IOPath.Combine(Store.Root, "launch.log");
-				string[] lines = File.Exists(log) ? File.ReadAllLines(log) : new string[0];
-				foreach (string line in lines.Reverse().Take(12)) if (line.IndexOf("Exception", StringComparison.OrdinalIgnoreCase) >= 0 || line.IndexOf("Error", StringComparison.OrdinalIgnoreCase) >= 0) { text = line; break; }
+				lines = File.Exists(log) ? File.ReadAllLines(log) : new string[0];
+				text = Clashes.Why(lines);
 			} catch (Exception) { }
 			Dispatcher.BeginInvoke(new Action(delegate {
 				if (running == p) running = null;
-				if (code != 0) Say("Minecraft closed with an error." + (text != "" ? " " + text : " See launch.log in the Veyra folder."), true);
+				if (code != 0 && Untangle(i, lines)) return;
+				if (code != 0) Say(text != "" ? text : "Minecraft closed with an error. See launch.log in the Veyra folder.", true);
 				else Say(i.Name + " closed.");
 			}));
 		});
@@ -1538,22 +1812,51 @@ class Launcher : Window {
 
 	[STAThread]
 	static int Main(string[] args) {
-		// --smoke <folder>: starts one real game with an offline account, watches for a few seconds, then stops it.
-		if (args.Length == 2 && args[0] == "--smoke") {
+		// --smoke <folder> [version] [vulkan] [clash]: starts one real game, watches until it is up, then stops it.
+		if (args.Length >= 2 && args[0] == "--smoke") {
+			string game = args.Length > 2 ? args[2] : "26.3";
 			string sm = IOPath.GetFullPath(args[1]);
 			Store.Root = IOPath.Combine(sm, "launcher");
 			Accounts.Load();
 			var acc = Accounts.AddOffline("SmokeTest");
-			Instance inst = Store.All().FirstOrDefault(x => x.Game == "26.3") ?? Store.Create("Smoke", "26.3");
+			Instance inst = Store.Create("Smoke " + game, game, false, true);
+			string copy = args.FirstOrDefault(x => x.StartsWith("mods="));
+			if (copy != null) {
+				foreach (string f in Directory.GetFiles(copy.Substring(5), "*.jar")) if (!IOPath.GetFileName(f).StartsWith("veyra-client")) File.Copy(f, IOPath.Combine(inst.ModFolder, IOPath.GetFileName(f)));
+				inst = Store.All().First(x => x.Id == inst.Id);
+				inst.Boost = false;
+			}
+			inst.Vulkan = args.Contains("vulkan");
+			inst.Save();
 			var lines = new List<string>();
-			string result;
+			string result = "";
 			try {
-				Process p = Game.Start(inst, acc, (t, part) => { lock (lines) lines.Add(t + " " + part.ToString("0.00")); });
-				Thread.Sleep(14000);
-				bool alive = false;
-				try { alive = !p.HasExited; } catch (Exception) { }
-				result = alive ? "OK alive after 14s (pid " + p.Id + ")" : "FAIL exited early code " + (alive ? 0 : (int) p.ExitCode);
-				try { if (alive) p.Kill(); } catch (Exception) { }
+				if (args.Contains("clash")) foreach (string id in new[] { "chloride", "sodium-extra" }) Modrinth.Install(inst, id, "", "", new HashSet<string>());
+				for (int turn = 0; turn < 4; turn++) {
+					Process p = Game.Start(inst, acc, (t, part) => { lock (lines) lines.Add(t); });
+					string log = IOPath.Combine(Store.Root, "launch.log");
+					bool up = false;
+					for (int n = 0; n < 150 && !p.HasExited && !up; n++) {
+						Thread.Sleep(500);
+						using (var f = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (var rd = new StreamReader(f)) up = rd.ReadToEnd().Contains("Sound engine started");
+					}
+					if (up) Thread.Sleep(4000);
+					if (!p.HasExited) {
+						result += up ? "OK the title screen is up" : "FAIL still loading after 75 s";
+						p.Kill();
+						break;
+					}
+					var clash = Clashes.Find(File.ReadAllLines(log));
+					string off = "";
+					foreach (string id in clash.Keys) {
+						Mod m = Clashes.Owner(inst, id);
+						if (m == null || !m.On) continue;
+						Store.Toggle(inst, m);
+						off += m.Title + " ";
+					}
+					result += "exit " + p.ExitCode + ", turned off: " + off + "; ";
+					if (off == "") { result = "FAIL " + result; break; }
+				}
 			} catch (Exception e) {
 				result = "FAIL " + e;
 			}
@@ -1593,6 +1896,17 @@ class Launcher : Window {
 				Modrinth.Install(first, packs.First().Project, packs.First().Title, packs.First().Icon, new HashSet<string>());
 				log.WriteLine("OK install pack: " + string.Join(", ", Directory.GetFiles(Kinds.Folder(first, Kinds.Pack)).Select(IOPath.GetFileName)) + " kind=" + first.Mods.Last().Kind);
 				log.WriteLine("OK java: " + Game.FindJava(21) + " | " + Game.FindJava(25));
+				string[,] whys = {
+					{ "- Mod 'Sodium Extra' (sodium-extra) 0.8.0 requires version 0.8.0 or later of sodium, which is missing!", "Sodium Extra needs sodium. " },
+					{ "- Mod 'Iris' (iris) 1.9 requires version 0.8.x of mod 'Sodium' (sodium), but only the wrong version is present: 0.7!", "Iris needs another version of Sodium. " },
+					{ "org.spongepowered.asm.mixin.injection.throwables.InjectionError: Critical injection failure in a.mixins.json:B from mod badmod\nCaused by: x", "The mod \"badmod\" stopped" },
+					{ "java.lang.OutOfMemoryError: Java heap space", "Minecraft ran out of memory" },
+					{ "[12:00:00] [main/ERROR]: hm\nCaused by: java.io.IOException: disk full", "java.io.IOException: disk full" },
+					{ "[12:00:00] [main/INFO]: Stopping!", "" } };
+				for (int n = 0; n < whys.GetLength(0); n++) {
+					string why = Clashes.Why(("--- start\n" + whys[n, 0]).Split('\n'));
+					log.WriteLine((whys[n, 1] == "" ? why == "" : why.StartsWith(whys[n, 1])) ? "OK reason: " + why : "FAIL reason: " + why);
+				}
 				log.WriteLine("OK versions: " + Store.Games().Count + ", instances " + Store.All().Count);
 			} catch (Exception e) {
 				log.WriteLine("FAIL " + e);
@@ -1607,8 +1921,10 @@ class Launcher : Window {
 				w.all = new List<Instance>();
 				w.now = null;
 				var intro = w.Intro();
-				await Task.Delay(1000);
-				Shoot(w, IOPath.Combine(dir, "intro.png"));
+				foreach (int ms in new[] { 330, 230, 200, 440 }) {
+					await Task.Delay(ms);
+					Shoot(w, IOPath.Combine(dir, "intro" + ms + ".png"));
+				}
 				await intro;
 				await Task.Delay(1000);
 				check("tutorial opens on the first start", w.tour != null);
@@ -1683,6 +1999,14 @@ class Launcher : Window {
 				check("play button starts working", !w.busy && Click(w, "Play") && w.busy);
 				for (int i = 0; i < 150 && w.busy; i++) await Task.Delay(200);
 				check("play finished: " + w.note.Text, !w.busy && w.note.Text.StartsWith("Ready"));
+				w.Go("home");
+				await Task.Delay(700);
+				var show = w.Launch("Test");
+				foreach (int ms in new[] { 700, 330, 260, 700 }) {
+					await Task.Delay(ms);
+					Shoot(w, IOPath.Combine(dir, "launch" + ms + ".png"));
+				}
+				await show;
 				check("speed mods came with a new instance", Boosted());
 				a.Shutdown();
 			};

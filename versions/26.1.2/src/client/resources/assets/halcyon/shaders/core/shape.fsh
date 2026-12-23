@@ -4,6 +4,10 @@
 
 // Every box, border and shadow of the interface: one quad, its edge worked out per pixel.
 
+#ifdef GLASS
+uniform sampler2D Sampler0;
+#endif
+
 in vec2 at;
 in vec4 tint;
 flat in vec2 halfSize;
@@ -38,6 +42,17 @@ void main() {
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
     float px = max(length(vec2(dFdx(at.x), dFdy(at.x))), 1e-4);
     float a = clamp(0.5 - d / px, 0.0, 1.0);
+#ifdef GLASS
+    // Frosted: the blurred world behind it, darkened, bent a little at the rim and lit from above.
+    a *= tint.a;
+    if (a < 0.002) discard;
+    float dark = (mode - 500.0) / 100.0, inner = smoothstep(0.0, 7.0, -d), noise = hash(gl_FragCoord.xy) - 0.5;
+    vec2 away = normalize(at + 1e-3) * (1.0 - inner) * 0.006;
+    vec3 back = texture(Sampler0, gl_FragCoord.xy / ScreenSize - vec2(away.x, -away.y)).rgb;
+    float top = 1.0 - clamp((at.y + halfSize.y) / 26.0, 0.0, 1.0);
+    fragColor = vec4(mix(back * 1.08 + 0.03, tint.rgb, dark) + (1.0 - inner) * 0.045 + top * 0.022 + noise * 0.016, a);
+    return;
+#endif
     if (mode > 900.0) a *= vapor((at + halfSize) / 190.0);
     else if (mode > 0.0) a *= clamp(0.5 + (d + mode) / px, 0.0, 1.0);
     if (mode < 0.0) {

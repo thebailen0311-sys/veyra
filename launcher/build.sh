@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds Veyra for every supported version, then the launcher with all of them inside. Run from the project root.
 set -e
-V=1.4.0
+export GRADLE_OPTS="-Dorg.gradle.priority=low"
+V=1.5.0
 mkdir -p dist
 # Older jars step aside, they are not deleted.
 mkdir -p build/old
@@ -15,12 +16,12 @@ for G in 26.1.2 26.2 26.3; do
  RES="$RES /res:dist\\\\veyra-$V-mc$G.jar,veyra-$G.jar"
 done
 SND=""
-for W in click hover open success fail on off lofi; do SND="$SND /res:launcher\\sounds\\$W.wav,$W.wav"; done
+for W in click hover open success fail on off page intro launch tick lofi; do SND="$SND /res:launcher\\sounds\\$W.wav,$W.wav"; done
 F=C:/Windows/Microsoft.NET/Framework64/v4.0.30319
 MSYS2_ARG_CONV_EXCL='*' $F/csc.exe /nologo /target:winexe /optimize+ /platform:anycpu /out:dist\\\\VeyraLauncher.new.exe \
  /win32icon:launcher\\\\veyra.ico \
  /r:$F/WPF/PresentationFramework.dll /r:$F/WPF/PresentationCore.dll /r:$F/WPF/WindowsBase.dll /r:$F/System.Xaml.dll /r:$F/System.Web.Extensions.dll /r:$F/Microsoft.VisualBasic.dll /r:$F/System.IO.Compression.dll /r:$F/System.IO.Compression.FileSystem.dll \
- $RES $SND /res:launcher\\\\veyra.ico,veyra.ico /res:src\\\\client\\\\resources\\\\assets\\\\halcyon\\\\font\\\\veyra-display.ttf,veyra-display.ttf launcher\\\\Launcher.cs launcher\\\\Core.cs launcher\\\\Look.cs /res:launcher\\\\repo.txt,repo.txt
+ $RES $SND /res:launcher\\\\veyra.ico,veyra.ico /res:src\\\\client\\\\resources\\\\assets\\\\halcyon\\\\font\\\\inter-bold.ttf,inter-bold.ttf launcher\\\\Launcher.cs launcher\\\\Core.cs launcher\\\\Look.cs /res:launcher\\\\repo.txt,repo.txt
 # An open launcher keeps its file busy, but Windows lets it be moved out of the way.
 [ -f dist/VeyraLauncher.exe ] && mkdir -p build/old && mv dist/VeyraLauncher.exe build/old/VeyraLauncher-$(date +%s).exe
 mv dist/VeyraLauncher.new.exe dist/VeyraLauncher.exe
