@@ -7,11 +7,17 @@ mkdir -p dist
 # Older jars step aside, they are not deleted.
 mkdir -p build/old
 for J in dist/veyra-*.jar; do [ -f "$J" ] && mv -f "$J" build/old/; done
-./gradlew build -x test -x runClientGameTest -x runGameTest -q
+one() { (cd "$1" && ./gradlew build -x test -x runClientGameTest -x runGameTest -q); }
+# Two at a time: separate projects, and light enough to run beside a game.
+one . & A=$!
+one versions/26.1.2 & B=$!
+wait $A; wait $B
+one versions/26.2 & A=$!
+one versions/26.3 & B=$!
+wait $A; wait $B
 cp build/libs/veyra-client-$V.jar dist/veyra-$V-mc1.21.11.jar
 RES="/res:dist\\\\veyra-$V-mc1.21.11.jar,veyra-1.21.11.jar"
 for G in 26.1.2 26.2 26.3; do
- (cd versions/$G && ./gradlew build -x test -x runClientGameTest -x runGameTest -q)
  cp versions/$G/build/libs/veyra-client-$V.jar dist/veyra-$V-mc$G.jar
  RES="$RES /res:dist\\\\veyra-$V-mc$G.jar,veyra-$G.jar"
 done
