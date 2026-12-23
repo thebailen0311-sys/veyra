@@ -17,6 +17,7 @@ public final class LayoutScreen extends UiScreen {
 	private boolean moving;
 	private float grabX, grabY, lineX = -1, lineY = -1;
 	private Module open;
+
 	private Picker picker;
 
 	public LayoutScreen() {

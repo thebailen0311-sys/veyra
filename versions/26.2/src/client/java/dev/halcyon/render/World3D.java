@@ -31,7 +31,7 @@ public final class World3D {
 	private static final double FAR = 72;
 
 	private enum Layer {
-		SIGIL, SHOCK, VEIL, FACET, RIBBON, ORB, FLARE, BOX, HOLO, EDGE, BOX_THROUGH, HOLO_THROUGH, EDGE_THROUGH, RETICLE, FLAME;
+		SIGIL, SHOCK, VEIL, FACET, RIBBON, ORB, FLARE, BOX, HOLO, EDGE, BOX_THROUGH, HOLO_THROUGH, EDGE_THROUGH, RETICLE, FLAME, GUIDE;
 
 		final RenderType type;
 		private float[] data = new float[5 * 256];
@@ -39,13 +39,13 @@ public final class World3D {
 		private int size;
 
 		Layer() {
-			RenderPipeline pipeline = RenderPipelines.register(name().equals("RETICLE") ? builder(name()).withDepthStencilState(Pipe.ALWAYS).build() : name().equals("FLAME") ? pipeline(name()) : ordinal() >= 7 ? boxPipeline(name()) : pipeline(name()));
+			RenderPipeline pipeline = RenderPipelines.register(name().equals("RETICLE") ? builder(name()).withDepthStencilState(Pipe.ALWAYS).build() : ordinal() >= 14 ? pipeline(name()) : ordinal() >= 7 ? boxPipeline(name()) : pipeline(name()));
 			type = RenderType.create("halcyon_" + name().toLowerCase(), RenderSetup.builder(pipeline).createRenderSetup());
 		}
 
 		/** Whether it gives off light; block and player boxes stay plain lines. */
 		boolean glows() {
-			return ordinal() < 7 && this != FACET || this == FLAME;
+			return ordinal() < 7 && this != FACET || ordinal() >= 14;
 		}
 
 		void vertex(double x, double y, double z, float u, float v, int c) {
@@ -91,6 +91,17 @@ public final class World3D {
 		if ((faces & 8) != 0) face(l, x0, y0, z1, low, x1, y0, z1, low, x1, y1, z1, high, x0, y1, z1, high);
 		if ((faces & 16) != 0) face(l, x0, y0, z0, low, x0, y0, z1, low, x0, y1, z1, high, x0, y1, z0, high);
 		if ((faces & 32) != 0) face(l, x1, y0, z0, low, x1, y0, z1, low, x1, y1, z1, high, x1, y1, z0, high);
+	}
+
+	/** Glowing outline of something that is about to be there: bright corners, a light running round, the colour rising. */
+	public static void guide(double x0, double y0, double z0, double x1, double y1, double z1, int low, int high) {
+		if ((low >>> 24) < 3 || !visible((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, 2)) return;
+		Layer l = Layer.GUIDE;
+		face(l, x0, y1, z0, high, x1, y1, z0, high, x1, y1, z1, high, x0, y1, z1, high);
+		face(l, x0, y0, z0, low, x1, y0, z0, low, x1, y1, z0, high, x0, y1, z0, high);
+		face(l, x0, y0, z1, low, x1, y0, z1, low, x1, y1, z1, high, x0, y1, z1, high);
+		face(l, x0, y0, z0, low, x0, y0, z1, low, x0, y1, z1, high, x0, y1, z0, high);
+		face(l, x1, y0, z0, low, x1, y0, z1, low, x1, y1, z1, high, x1, y1, z0, high);
 	}
 
 	private static void face(Layer l, double ax, double ay, double az, int ca, double bx, double by, double bz, int cb, double cx, double cy, double cz, int cc, double dx, double dy, double dz, int cd) {

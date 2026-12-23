@@ -61,6 +61,17 @@ public final class TriggerBot extends Module {
 		return state;
 	}
 
+	@Override
+	public void plan(dev.halcyon.visual.Guide.Plan p) {
+		if (target == null || !target.isAlive()) return;
+		p.target(target).step(switch (state) {
+			case "shield" -> "Shield up";
+			case "smash" -> "Smash";
+			case "hit" -> "Hit";
+			default -> "Locked on";
+		}, 0, 1);
+	}
+
 	public void beforeInput() {
 		releaseSprint = false;
 		if (!enabled()) return;

@@ -45,4 +45,4 @@ builds the four jars and the launcher into `dist/`. It needs a JDK 21, a JDK 25 
 | `launcher/` | launcher in C# and WPF |
 | `tools/` | scripts that make the textures, font and sounds |
 
-Not affiliated with Mojang or Microsoft. The Inter font is under the SIL Open Font License.
+Not affiliated with Mojang or Microsoft. The Schibsted Grotesk and Inter fonts are under the SIL Open Font License.

@@ -42,6 +42,10 @@ public final class Projection {
 		return right <= left || high <= low ? null : new int[] {left, low, right - left, high - low};
 	}
 
+	static Matrix4f matrix() {
+		return MATRIX;
+	}
+
 	static Matrix4f inverse() {
 		return INVERSE;
 	}

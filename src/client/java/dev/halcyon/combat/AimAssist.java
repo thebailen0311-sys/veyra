@@ -46,6 +46,12 @@ public final class AimAssist extends Module {
 	}
 
 	@Override
+	public void plan(dev.halcyon.visual.Guide.Plan p) {
+		if (target() == null || !target.isAlive()) return;
+		p.target(target).step("Aiming", 0, 1).aim(target.getBoundingBox().getCenter());
+	}
+
+	@Override
 	protected void onDisable() {
 		release();
 	}

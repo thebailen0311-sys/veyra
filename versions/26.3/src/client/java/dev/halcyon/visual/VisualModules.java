@@ -166,6 +166,7 @@ public final class VisualModules {
 		if (pearl.enabled()) pearl.render(partial);
 		flames.render();
 		Swing.render();
+		Guide.render(partial);
 		Ambience.render();
 		Extras.render(partial);
 		dev.halcyon.cosmetic.Glows.render(partial);
@@ -174,6 +175,7 @@ public final class VisualModules {
 
 	public static void overlay(Draw d, float partial) {
 		Extras.overlay(d, partial);
+		Guide.overlay(d, partial);
 		Esp.overlay(d, partial);
 		numbers.render(d);
 	}

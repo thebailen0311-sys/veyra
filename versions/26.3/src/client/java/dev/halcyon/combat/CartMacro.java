@@ -109,6 +109,34 @@ public final class CartMacro extends Module {
 		rest();
 	}
 
+	@Override
+	public void plan(dev.halcyon.visual.Guide.Plan p) {
+		if (!running() || cart == null || mc.player == null) return;
+		BlockPos spot = cart.above();
+		boolean rails = mc.level.getBlockState(spot).is(BlockTags.RAILS);
+		if (crossbow && fire != null) {
+			boolean burns = mc.level.getBlockState(fire.above()).is(BlockTags.FIRE);
+			int now = switch (step) {
+				case READY -> 0;
+				case FIRE -> 1;
+				case RAIL -> 2;
+				case CART -> 3;
+				default -> 4;
+			};
+			p.step(new String[] {"Load", "Fire", "Rail", "Cart", "Shoot"}[now], now, 5);
+			p.cell(fire.above(), 0.9, burns ? -1 : now <= 1 ? 0 : 1).cell(spot, now < 3 ? 0.14 : 0.72, now == 2 || now == 3 ? 0 : now > 3 ? -1 : 1);
+			p.aim(aim(now <= 1 ? fire : cart));
+		} else {
+			int now = switch (step) {
+				case DRAW -> 1;
+				case CART -> 2;
+				default -> 0;
+			};
+			p.step(new String[] {"Rail", "Draw", "Cart"}[now], now, 3).cell(spot, rails ? 0.72 : 0.14, 0).aim(aim(cart));
+		}
+		if (place.is("At opponent")) p.target(Targets.nearCrosshair(6.5, 60));
+	}
+
 	/** Gives the hands back and waits for the next trigger. */
 	private void rest() {
 		if (holding) mc.options.keyUse.setDown(Keys.held(mc.options.keyUse));
@@ -424,20 +452,25 @@ public final class CartMacro extends Module {
 		if (blocked(self, to, step == Step.READY || step == Step.DONE ? 0.45 : 0.35)) return false;
 		var line = mc.level.clip(new net.minecraft.world.level.ClipContext(eye, to.add(0, 0.01, 0), net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.NONE, self));
 		if (line.getType() != HitResult.Type.MISS && !line.getBlockPos().equals(block)) return false;
-		cart = block.immutable();
-		if (!crossbow) return true;
+		if (!crossbow) {
+			cart = block.immutable();
+			return true;
+		}
 		Vec3 back = eye.subtract(to).normalize();
 		for (double t = 0.3; t < 3; t += 0.05) {
 			BlockPos cell = BlockPos.containing(to.add(back.scale(t)).add(0, 0.01, 0));
-			if (cell.equals(cart.above())) continue;
+			if (cell.equals(block.above())) continue;
 			// Only the first cell in front of the cart, and only if the arrow crosses it low enough to be in it.
-			if (cell.getY() != cart.getY() + 1 || !floor(cell.below()) || !open(cell)) return false;
+			if (cell.getY() != block.getY() + 1 || !floor(cell.below()) || !open(cell)) return false;
 			// Only grazing the flames does not light an arrow: it has to go well through them.
 			int inside = 0;
 			for (double k = t; k < t + 1.8; k += 0.05) if (BlockPos.containing(to.add(back.scale(k)).add(0, -0.06, 0)).equals(cell)) inside++;
 			if (inside < 9) return false;
+			if (aim(cell.below()).distanceTo(self.position()) <= 1.1) return false;
+			// Both or neither: a cart without its fire is no plan.
+			cart = block.immutable();
 			fire = cell.below().immutable();
-			return aim(fire).distanceTo(self.position()) > 1.1;
+			return true;
 		}
 		return false;
 	}

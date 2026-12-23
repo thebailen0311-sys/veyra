@@ -38,6 +38,11 @@ public final class RocketModule extends FightModule {
 	}
 
 	@Override
+	public void plan(dev.halcyon.visual.Guide.Plan p) {
+		Modules.pilot.show(p);
+	}
+
+	@Override
 	public String status() {
 		return enabled() ? Modules.pilot.status() : "";
 	}

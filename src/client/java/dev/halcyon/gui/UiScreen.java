@@ -104,8 +104,7 @@ public abstract class UiScreen extends Screen {
 		my = (float) (minecraft.mouseHandler.ypos() * window.getGuiScaledHeight() / window.getScreenHeight() / d.scale);
 		d.fade(shown);
 		hotNow = tipNow = "";
-		d.rect(-2, -2, d.width() + 4, d.height() + 4, 0, 0x8C000000);
-		d.vapor(-2, -2, d.width() + 4, d.height() + 4, 0, (u, v) -> Theme.alpha(Theme.at(u), 0.34F));
+		if (!closing) d.light(mx, my);
 		draw(d);
 		d.fade(shown);
 		tabs(d);
@@ -134,7 +133,9 @@ public abstract class UiScreen extends Screen {
 			if (!offered(i)) continue;
 			float tw = Type.BODY.width(TABS[i]) + 28;
 			float on = anim.to("tab" + i, i == tab ? 1 : hover("tab" + i, cx, y + 4, tw, 18) ? 0.45F : 0, 18);
-			d.rect(cx, y + 4, tw, 18, 9, Theme.alpha(0xFFF4F4F6, (i == tab ? 1 : 0.16F) * on));
+			int back = Theme.alpha(0xFFF4F4F6, (i == tab ? 1 : 0.16F) * on);
+			if (i == tab) d.flow(cx, y + 4, tw, 18, 9, (u, v) -> back);
+			else d.rect(cx, y + 4, tw, 18, 9, back);
 			Svg.draw(d, TAB_ICONS[i], cx + 7, y + 8, 10, Theme.mix(Palette.SOFT, i == tab ? 0xFF0C0C0D : 0xFFFFFFFF, on));
 			d.text(Type.BODY, TABS[i], cx + 21, mid(y + 13, Type.BODY), Theme.mix(Palette.SOFT, i == tab ? 0xFF0C0C0D : 0xFFFFFFFF, on));
 			if (pressed(cx, y + 4, tw, 18) && i != tab) {
@@ -177,17 +178,7 @@ public abstract class UiScreen extends Screen {
 		}
 		float in = anim.to("tip", !tipNow.isEmpty() && System.currentTimeMillis() - tipSince > 450 ? 1 : 0, 20);
 		if (in < 0.02F || tipNow.isEmpty()) return;
-		java.util.List<String> lines = new java.util.ArrayList<>();
-		String line = "";
-		for (String word : tipText.split(" ")) {
-			String next = line.isEmpty() ? word : line + " " + word;
-			if (!line.isEmpty() && Type.SMALL.width(next) > 170) {
-				lines.add(line);
-				next = word;
-			}
-			line = next;
-		}
-		lines.add(line);
+		java.util.List<String> lines = wrap(tipText, 170);
 		float w = 0, h = lines.size() * 10 + 9;
 		for (String l : lines) w = Math.max(w, Type.SMALL.width(l) + 16);
 		float x = Math.max(4, Math.min(d.width() - w - 4, mx + 9)), y = my + 14 + h > d.height() - 4 ? my - h - 6 : my + 14, base = d.fade();
@@ -217,6 +208,30 @@ public abstract class UiScreen extends Screen {
 			dragW = trackW;
 		}
 		return id.equals(dragging) ? Math.max(0, Math.min(1, (mx - dragX) / dragW)) : Float.NaN;
+	}
+
+	protected final boolean dragging() {
+		return dragging != null;
+	}
+
+	/** Whether a key setting is listening. */
+	protected final boolean awaiting() {
+		return waiting != null;
+	}
+
+	protected static java.util.List<String> wrap(String text, float w) {
+		java.util.List<String> lines = new java.util.ArrayList<>();
+		String line = "";
+		for (String word : text.split(" ")) {
+			String next = line.isEmpty() ? word : line + " " + word;
+			if (!line.isEmpty() && Type.SMALL.width(next) > w) {
+				lines.add(line);
+				next = word;
+			}
+			line = next;
+		}
+		lines.add(line);
+		return lines;
 	}
 
 	protected final boolean dragging(Object id) {
@@ -308,13 +323,15 @@ public abstract class UiScreen extends Screen {
 	}
 
 	protected static void pill(Draw d, float x, float y, float on) {
-		d.rect(x, y, 17, 9, 4.5F, Theme.mix(Palette.CONTROL, Theme.primary(), on));
+		if (on < 0.02F) d.rect(x, y, 17, 9, 4.5F, Palette.CONTROL);
+		else d.flow(x, y, 17, 9, 4.5F, (u, v) -> Theme.mix(Palette.CONTROL, Theme.at(u * 0.5F), on));
 		d.circle(x + 4.5F + 8 * on, y + 4.5F, 3, Theme.mix(0xFF75757F, light(Theme.primary()) ? 0xFF0C0C0D : 0xFFFFFFFF, on));
 	}
 
 	protected final boolean button(Draw d, String id, String label, float x, float y, float w, float h, boolean strong) {
 		float on = anim.to(id, hover(id, x, y, w, h) ? 1 : 0, 18);
-		d.rect(x, y, w, h, h / 2, strong ? Theme.mix(Theme.primary(), 0xFFFFFFFF, 0.25F * on) : Theme.mix(0x1AFFFFFF, 0x34FFFFFF, on));
+		if (strong) d.flow(x, y, w, h, h / 2, (u, v) -> Theme.mix(Theme.at(u * 0.6F), 0xFFFFFFFF, 0.25F * on));
+		else d.rect(x, y, w, h, h / 2, Theme.mix(0x1AFFFFFF, 0x34FFFFFF, on));
 		int ink = !strong ? Theme.mix(Palette.SOFT, 0xFFFFFFFF, on) : light(Theme.primary()) ? 0xFF111114 : 0xFFFFFFFF;
 		d.textCenter(Type.SMALL_STRONG, Type.SMALL_STRONG.fit(label, w - 6), x + w / 2, mid(y + h / 2, Type.SMALL_STRONG), ink);
 		if (!pressed(x, y, w, h)) return false;
@@ -359,8 +376,9 @@ public abstract class UiScreen extends Screen {
 					changed.run();
 				}
 				float part = anim.to(id, (float) r.fraction(), 22), grow = anim.to(id + "!", dragging(r) || hover(id, x - 3, y + 11, w + 6, 12) ? 1 : 0, 18);
-				d.rect(x, ty, w, 2, 1, Palette.CONTROL);
-				d.rect(x, ty, Math.max(2, w * part), 2, 1, Theme.primary());
+				d.rect(x, ty - 0.5F, w, 3, 1.5F, Palette.CONTROL);
+				d.flow(x, ty - 0.5F, Math.max(3, w * part), 3, 1.5F, (u, v) -> Theme.at(u * part));
+				if (grow > 0.02F) d.glow(x + w * part - 3, ty - 2, 6, 6, 3, 5, Theme.alpha(Theme.at(part), 0.45F * grow));
 				d.circle(x + w * part, ty + 1, 3 + grow, 0xFFFFFFFF);
 				return 24;
 			}
@@ -374,7 +392,9 @@ public abstract class UiScreen extends Screen {
 						cy += 15;
 					}
 					float on = anim.to(id + i, i == c.index ? 1 : 0, 18), hot = anim.to(id + i + "h", hover(id + i, cx, cy, cw, 13) ? 1 : 0, 18);
-					d.rect(cx, cy, cw, 13, 6.5F, Theme.mix(Theme.mix(0x1AFFFFFF, 0x34FFFFFF, hot), Theme.primary(), on));
+					int plain = Theme.mix(0x1AFFFFFF, 0x34FFFFFF, hot);
+					if (on < 0.02F) d.rect(cx, cy, cw, 13, 6.5F, plain);
+					else d.flow(cx, cy, cw, 13, 6.5F, (u, v) -> Theme.mix(plain, Theme.at(u), on));
 					d.text(Type.SMALL, c.options[i], cx + 5, mid(cy + 6.5F, Type.SMALL), Theme.mix(Palette.SOFT, light(Theme.primary()) ? 0xFF111114 : 0xFFFFFFFF, on));
 					if (pressed(cx, cy, cw, 13)) {
 						c.index = i;

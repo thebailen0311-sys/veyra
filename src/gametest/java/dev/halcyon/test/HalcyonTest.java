@@ -158,6 +158,10 @@ public final class HalcyonTest implements FabricClientGameTest {
 				check(dev.halcyon.combat.Combat.doubles == 0, "never two clicks in one tick (" + dev.halcyon.combat.Combat.doubles + ")");
 				return;
 			}
+			if (only.equals("plans")) {
+				plans(ctx, world);
+				return;
+			}
 			if (only.equals("gui")) {
 				gui(ctx, world);
 				return;
@@ -1110,23 +1114,41 @@ public final class HalcyonTest implements FabricClientGameTest {
 			ctx.waitTicks(25);
 			ctx.takeScreenshot("page" + i);
 		}
-		int[][] spots = {{1052, 294}, {940, 294}, {1480, 110}};
-		float[] was = HalcyonScreen.places().get("SPEED").clone();
-		for (int i = 0; i < 3; i++) {
-			ctx.getInput().setCursorPos(spots[i][0], spots[i][1]);
+		ctx.runOnClient(mc -> {
+			HalcyonScreen.open(Category.COMBAT, null);
+			mc.setScreen(new HalcyonScreen());
+		});
+		ctx.waitTicks(20);
+		float[] was = HalcyonScreen.places().get("WINDOW").clone();
+		float unit = ctx.computeOnClient(mc -> dev.halcyon.render.Draw.unitPixels());
+		boolean before = Modules.trigger.enabled();
+		// The switch of the first row, then the top edge as a handle.
+		float[][] spots = {{was[0] + 118 + 8 + 192, was[1] + 82}, {was[0] + 420, was[1] + 4}};
+		for (int i = 0; i < 2; i++) {
+			ctx.getInput().setCursorPos(spots[i][0] * unit, spots[i][1] * unit);
 			ctx.waitTicks(2);
 			ctx.getInput().holdMouse(0);
 			ctx.waitTicks(2);
-			if (i == 2) ctx.getInput().setCursorPos(1560, 700);
+			if (i == 1) ctx.getInput().setCursorPos((spots[i][0] + 60) * unit, (spots[i][1] + 20) * unit);
 			ctx.waitTicks(3);
 			ctx.getInput().releaseMouse(0);
-			ctx.waitTicks(6);
+			ctx.waitTicks(4);
 		}
+		float[] is = HalcyonScreen.places().get("WINDOW");
+		check(Modules.trigger.enabled() != before, "the switch in a row turns a module on");
+		check(Math.abs(is[0] - was[0] - 60) < 3 && Math.abs(is[1] - was[1] - 20) < 3, "the window can be dragged: " + java.util.Arrays.toString(was) + " to " + java.util.Arrays.toString(is));
+		Modules.trigger.setEnabled(before);
+		ctx.getInput().pressKey(264);
+		ctx.waitTicks(3);
+		ctx.getInput().pressKey(257);
+		ctx.waitTicks(3);
+		check(Modules.aim.enabled(), "arrow keys and Enter switch a module");
+		Modules.aim.setEnabled(false);
+		ctx.getInput().pressKey(258);
+		ctx.waitTicks(2);
+		ctx.getInput().typeChars("cart");
+		ctx.waitTicks(12);
 		ctx.takeScreenshot("page4");
-		float[] is = HalcyonScreen.places().get("SPEED");
-		check(module("Walk Style").enabled(), "the switch in a panel turns a module on");
-		check(Math.abs(is[0] - was[0] - 40) < 6 && is[1] > was[1] + 200, "a panel can be dragged: " + java.util.Arrays.toString(was) + " to " + java.util.Arrays.toString(is));
-		module("Walk Style").setEnabled(false);
 		HalcyonScreen.places().clear();
 		module("World Look").setEnabled(true);
 		for (int i = 0; i < 2; i++) {
@@ -1686,6 +1708,86 @@ public final class HalcyonTest implements FabricClientGameTest {
 				ctx.waitTick();
 			}
 		}
+	}
+
+	/** Everything the modules can show in the world, and the crossbow cart on whatever the crosshair is on. */
+	private void plans(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		for (var m : Modules.all()) if (m.shown != null) {
+			check(!m.shown.on, m.name + " shows nothing until you ask for it");
+			m.shown.on = true;
+		}
+		var cart = Modules.crossbowCart;
+		((Setting.Choice) cart.setting("Place")).index = 1;
+		int down = 0;
+		for (int run = 0; run < 6; run++) {
+			world.getServer().runCommand("kill @e[type=!player]");
+			world.getServer().runCommand("fill -12 -64 -12 28 -61 28 minecraft:deepslate");
+			world.getServer().runCommand("fill -12 -60 -12 28 -52 28 minecraft:air");
+			world.getServer().runCommand("clear @a");
+			// The last three have no room for the fire: a wall, the sky, and right at your feet.
+			if (run == 3) world.getServer().runCommand("fill 7 -60 3 10 -59 3 minecraft:stone");
+			world.getServer().runCommand("tp @p 8.5 -60 0.5 0 " + new int[] {25, 23, 28, 25, -60, 80}[run]);
+			world.getServer().runCommand("item replace entity @a hotbar.0 with crossbow[enchantments={quick_charge:3}]");
+			world.getServer().runCommand("item replace entity @a hotbar.1 with rail 16");
+			world.getServer().runCommand("item replace entity @a hotbar.2 with tnt_minecart");
+			world.getServer().runCommand("item replace entity @a hotbar.3 with flint_and_steel");
+			world.getServer().runCommand("item replace entity @a hotbar.8 with arrow 16");
+			ctx.waitTicks(20);
+			ctx.runOnClient(mc -> {
+				mc.mouseHandler.grabMouse();
+				cart.setEnabled(true);
+				cart.start();
+			});
+			boolean fell = false;
+			String last = "";
+			for (int i = 0; i < 110 && ctx.computeOnClient(mc -> cart.running()); i++) {
+				ctx.waitTick();
+				String now = cart.status();
+				if (run == 0 && !now.equals(last) && !now.isEmpty()) ctx.takeScreenshot("plan-cart-" + now);
+				last = now;
+			}
+			ctx.waitTicks(12);
+			// Used up and nothing left standing there: it went off.
+			fell = ctx.computeOnClient(mc -> {
+				if (mc.player.getInventory().countItem(net.minecraft.world.item.Items.TNT_MINECART) > 0) return false;
+				for (var e : mc.level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart) return false;
+				return true;
+			});
+			if (fell) down++;
+			ctx.runOnClient(mc -> cart.setEnabled(false));
+			ctx.waitTicks(4);
+		}
+		check(down >= 3, "crossbow cart at the crosshair: " + down + " of 3 good spots shot, 3 bad spots without a crash");
+		((Setting.Choice) cart.setting("Place")).index = 0;
+		// Somebody to aim at, then crystals.
+		world.getServer().runCommand("fill -12 -60 -12 28 -52 28 minecraft:air");
+		world.getServer().runCommand("fill -12 -64 -12 28 -61 28 minecraft:deepslate");
+		world.getServer().runCommand("clear @a");
+		world.getServer().runCommand("item replace entity @a hotbar.0 with diamond_sword");
+		world.getServer().runCommand("tp @p 8.5 -60 0.5 0 12");
+		world.getServer().runCommand("summon zombie 8.5 -60 4.6 " + ZOMBIE);
+		ctx.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(0));
+		Modules.aim.setEnabled(true);
+		ctx.waitTicks(25);
+		ctx.takeScreenshot("plan-aim");
+		double shown = fps(ctx, false);
+		Modules.aim.shown.on = false;
+		ctx.waitTicks(30);
+		say("aim render: " + Math.round(shown) + " fps, without: " + Math.round(fps(ctx, false)));
+		Modules.aim.setEnabled(false);
+		world.getServer().runCommand("item replace entity @a hotbar.1 with obsidian 16");
+		world.getServer().runCommand("item replace entity @a hotbar.2 with end_crystal 16");
+		((Setting.Bind) Modules.hitCrystal.setting("Trigger key")).key = 74;
+		((Setting.Choice) Modules.hitCrystal.setting("Key")).index = 1;
+		Modules.hitCrystal.setEnabled(true);
+		ctx.waitTicks(15);
+		ctx.runOnClient(mc -> Modules.hitCrystal.pressed(74));
+		ctx.waitTicks(3);
+		ctx.takeScreenshot("plan-crystal");
+		ctx.waitTicks(3);
+		ctx.takeScreenshot("plan-crystal2");
+		Modules.hitCrystal.setEnabled(false);
+		for (var m : Modules.all()) if (m.shown != null) m.shown.on = false;
 	}
 
 	private void carts(ClientGameTestContext ctx, TestSingleplayerContext world) {

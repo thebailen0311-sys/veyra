@@ -201,11 +201,11 @@ public final class Post {
 		long now = System.nanoTime();
 		moved = (moved + Math.min(0.2, (now - movedAt) / 1.0E9) * pace) % 3600;
 		movedAt = now;
-		if (worldInfo == null) worldInfo = device.createBuffer(() -> "Halcyon world", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 128);
+		if (worldInfo == null) worldInfo = device.createBuffer(() -> "Halcyon world", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 192);
 		try (MemoryStack stack = MemoryStack.stackPush()) {
-			Std140Builder b = Std140Builder.onStack(stack, 128).putMat4f(Projection.inverse());
+			Std140Builder b = Std140Builder.onStack(stack, 192).putMat4f(Projection.inverse());
 			// Wrapped so the patterns stay sharp far out in the world.
-			color(color(b, first), second).putVec4((float) moved, strength, clear, sky).putVec4((float) Math.IEEEremainder(x, 512), (float) Math.IEEEremainder(y, 512), (float) Math.IEEEremainder(z, 512), 0);
+			color(color(b, first), second).putVec4((float) moved, strength, clear, sky).putVec4((float) Math.IEEEremainder(x, 512), (float) Math.IEEEremainder(y, 512), (float) Math.IEEEremainder(z, 512), 0).putMat4f(Projection.matrix());
 			device.createCommandEncoder().writeToBuffer(worldInfo.slice(), b.get());
 		}
 		GpuTextureView scene = SCENE.at(main.width, main.height);

@@ -169,6 +169,22 @@ public final class CrystalModules {
 			stop();
 		}
 
+		@Override
+		public void plan(dev.halcyon.visual.Guide.Plan p) {
+			if (!active || mc.player == null) return;
+			BlockPos on = base;
+			if (on == null && mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) on = hit.getBlockPos();
+			if (on == null) return;
+			BlockState s = mc.level.getBlockState(on);
+			boolean stone = s.is(Blocks.OBSIDIAN) || s.is(Blocks.BEDROCK), there = !mc.level.getEntitiesOfClass(EndCrystal.class, new AABB(on.above())).isEmpty();
+			int now = there ? 2 : stone ? 1 : 0;
+			p.step(new String[] {"Obsidian", "Crystal", "Hit"}[now], now, 3);
+			BlockPos bottom = stone ? on : on.above();
+			p.cell(bottom, 1, stone ? -1 : 0).cell(bottom.above(), 1.6, stone ? 0 : 1);
+			p.aim(there ? top(on).add(0, 1, 0) : top(on));
+			if (!aim.is("Off")) p.target(Targets.nearCrosshair(7, 120));
+		}
+
 		void tick(LocalPlayer self) {
 			if (!active) return;
 			if (!enabled() || mc.gui.screen() != null || mode.is("Hold") && !Modules.held(trigger.key) || self.isUsingItem()) {
@@ -255,6 +271,17 @@ public final class CrystalModules {
 		private final Setting.Range pop = range("Hit delay", "", 1, 0, 10, 1, " ticks");
 		private final Setting.Range safe = range("Safe distance", "Leaves crystals alone that are closer to you", 1.5, 0, 5, 0.1, " m");
 		private int wait;
+		private boolean running;
+
+		@Override
+		public void plan(dev.halcyon.visual.Guide.Plan p) {
+			if (!running || mc.player == null) return;
+			HitResult seen = Look.pick();
+			if (seen instanceof EntityHitResult e && e.getEntity() instanceof EndCrystal crystal) p.step("Hit", 1, 2).cell(crystal.blockPosition(), 1.6, 0).aim(crystal.getBoundingBox().getCenter());
+			else if (seen instanceof BlockHitResult b && b.getType() == HitResult.Type.BLOCK && holds(b.getBlockPos())) p.step("Place", 0, 2).cell(b.getBlockPos().above(), 1.6, 0).aim(top(b.getBlockPos()));
+			else return;
+			if (!aim.is("Off")) p.target(Targets.nearCrosshair(7, 120));
+		}
 
 		public AutoCrystal() {
 			super("Auto Crystal", "Places and hits crystals on the obsidian you aim at");
@@ -264,6 +291,7 @@ public final class CrystalModules {
 
 		void tick(LocalPlayer self) {
 			boolean run = enabled() && mc.gui.screen() == null && !self.isUsingItem() && (when.is("Always") || Keys.held(mc.options.keyUse)) && (!hand.on || self.getMainHandItem().is(Items.END_CRYSTAL));
+			running = run;
 			if (!run) {
 				wait = 0;
 				giveBack();
@@ -341,6 +369,30 @@ public final class CrystalModules {
 		@Override
 		protected void onDisable() {
 			stop(null);
+		}
+
+		@Override
+		public void plan(dev.halcyon.visual.Guide.Plan p) {
+			if (step == Step.IDLE || mc.player == null) return;
+			int now = switch (step) {
+				case PLACE -> 0;
+				case CHARGE -> 1;
+				case SHIELD -> 2;
+				default -> safe.on ? 3 : 2;
+			};
+			p.step(switch (step) {
+				case PLACE -> "Place";
+				case CHARGE -> "Charge";
+				case SHIELD -> "Cover";
+				default -> "Explode";
+			}, now, safe.on ? 4 : 3);
+			if (anchor == null) {
+				if (mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) p.cell(hit.getBlockPos().relative(hit.getDirection()), 1, 0);
+				return;
+			}
+			BlockPos cover = safe.on && step != Step.BLOW ? cover(mc.player) : null;
+			p.cell(anchor, 1, step == Step.SHIELD ? 1 : 0).cell(cover, 1, step == Step.SHIELD ? 0 : 1);
+			p.aim(step == Step.SHIELD && cover != null ? top(cover.below()) : face(mc.player));
 		}
 
 		void tick(LocalPlayer self) {
@@ -453,6 +505,13 @@ public final class CrystalModules {
 		public AutoHeal() {
 			super("Auto Heal", "Throws healing potions, or right clicks soup on servers with instant soup");
 			aiming(1);
+		}
+
+		@Override
+		public void plan(dev.halcyon.visual.Guide.Plan p) {
+			if (throwing < 0 || mc.player == null) return;
+			BlockPos feet = mc.player.blockPosition();
+			p.step("Heal", 0, 1).cell(feet, 0.1, 0);
 		}
 
 		private static boolean heals(ItemStack s) {

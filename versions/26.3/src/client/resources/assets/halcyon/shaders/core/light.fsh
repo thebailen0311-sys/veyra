@@ -166,6 +166,20 @@ void main() {
     cover = 0.85;
 #endif
 
+#ifdef GUIDE
+    // Planned block: a hairline all round, strong corners, a light that runs along the rim and a slow scan upwards.
+    vec2 px = max(fwidth(uv), vec2(1e-5)), side = min(uv, 1.0 - uv), e = side / px;
+    float near = min(side.x, side.y), thin = 1.0 - smoothstep(0.7, 1.9, min(e.x, e.y));
+    float corner = 1.0 - smoothstep(0.20, 0.26, max(side.x, side.y));
+    float thick = (1.0 - smoothstep(0.022, 0.034, near)) * corner;
+    float ang = atan(uv.y - 0.5, uv.x - 0.5) / TAU;
+    float run = pow(0.5 + 0.5 * cos((ang - time * 0.32) * TAU), 12.0);
+    float rim = exp(-near * 10.0), up = fract(uv.y * 0.8 - time * 0.38);
+    a = thin * (0.45 + 0.8 * run) + thick * 1.1 + rim * (0.12 + 0.40 * run) + pow(up, 9.0) * 0.16 * (1.0 - uv.y * 0.6) + 0.03;
+    white = thick * 0.40 + thin * run * 0.6;
+    cover = 0.40;
+#endif
+
 #ifdef RETICLE
     // Four round corners that lock on. A thin dark rim keeps them readable on any background.
     vec2 p = abs(uv), q = p - 0.78 + 0.24;

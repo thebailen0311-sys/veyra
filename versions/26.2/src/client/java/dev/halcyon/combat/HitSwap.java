@@ -49,6 +49,13 @@ public final class HitSwap {
 			return state.isEmpty() ? when.get() : state;
 		}
 
+		@Override
+		public void plan(dev.halcyon.visual.Guide.Plan p) {
+			LivingEntity on = aimed();
+			if (on == null || mc.player == null || !state.isEmpty() && on.isBlocking() || state.isEmpty() && !applies(mc.player, on)) return;
+			p.target(on).step(state.isEmpty() ? "Shield up" : "Shield broken", state.isEmpty() ? 0 : 1, 2);
+		}
+
 		/** True when a hit on this target should go through the axe first. */
 		boolean applies(LocalPlayer self, LivingEntity target) {
 			return enabled() && Targets.blocksFrom(target, self) && slot(s -> s.is(ItemTags.AXES)) >= 0;
@@ -59,6 +66,12 @@ public final class HitSwap {
 		final Setting.Toggle smash = toggle("Smash when falling", "Density or plain mace after a 1.5 block fall", true);
 		final Setting.Toggle breach = toggle("Breach on the ground", "Sword damage with a breach mace's armour piercing", true);
 		final Setting.Range back = range("Swap back", "", 1, 1, 6, 1, " ticks");
+
+		@Override
+		public void plan(dev.halcyon.visual.Guide.Plan p) {
+			// Shows while your own item is still on its way back.
+			if (HitSwap.back >= 0 && aimed() != null) p.target(aimed()).step("Swapped", 0, 1);
+		}
 
 		public AttributeSwap() {
 			super("Attribute Swap", "Your weapon's speed, the mace's enchantment", Category.COMBAT, false);

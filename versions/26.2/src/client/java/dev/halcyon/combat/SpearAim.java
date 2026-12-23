@@ -41,6 +41,14 @@ public final class SpearAim extends Module {
 		return enabled() ? target : null;
 	}
 
+	private Vec3 point;
+
+	@Override
+	public void plan(dev.halcyon.visual.Guide.Plan p) {
+		if (target() == null || !target.isAlive()) return;
+		p.target(target).step(state.equals("jab") ? "Jab" : "Tracking", 0, 1).aim(point);
+	}
+
 	void beforeInput() {
 		LocalPlayer self = mc.player;
 		state = "";
@@ -55,7 +63,8 @@ public final class SpearAim extends Module {
 
 		Vec3 lead = target.position().subtract(target.xo, target.yo, target.zo).subtract(self.position().subtract(self.xo, self.yo, self.zo));
 		AABB box = target.getBoundingBox();
-		Look.toward(new Vec3(box.getCenter().x, Mth.clamp(self.getEyeY(), box.minY + 0.4, box.maxY - 0.35), box.getCenter().z).add(lead), silent.on, speed.get(), smoothing.get());
+		point = new Vec3(box.getCenter().x, Mth.clamp(self.getEyeY(), box.minY + 0.4, box.maxY - 0.35), box.getCenter().z).add(lead);
+		Look.toward(point, silent.on, speed.get(), smoothing.get());
 	}
 
 	private LivingEntity pick(LocalPlayer self) {

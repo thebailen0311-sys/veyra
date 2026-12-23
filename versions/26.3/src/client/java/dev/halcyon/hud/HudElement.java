@@ -54,11 +54,11 @@ public abstract class HudElement extends Module {
 	/** Matte black panel, or frosted glass when that is switched on. */
 	public static void card(Draw d, float x, float y, float w, float h, float r) {
 		r = Math.min(Math.min(w, h) / 2, r * 1.3F);
-		if (Frost.here() && d.glass(x, y, w, h, r, Frost.dark())) {
+		Draw.Paint shine = (u, v) -> dev.halcyon.core.Theme.at(u);
+		if (Frost.here() && d.glass(x, y, w, h, r, Frost.dark(), shine)) {
 			d.border(x, y, w, h, r, 0.75F, (u, v) -> v < 0.5F ? 0x38FFFFFF : 0x16FFFFFF);
 			return;
 		}
-		d.glow(x, y + 1.5F, w, h, r, 6, 0x33000000);
-		d.rect(x, y, w, h, r, 0xF80C0C0D);
+		d.panel(x, y, w, h, r, (u, v) -> dev.halcyon.core.Theme.alpha(shine.at(u, v), 0.98F));
 	}
 }

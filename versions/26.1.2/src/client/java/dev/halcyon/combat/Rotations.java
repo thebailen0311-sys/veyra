@@ -22,6 +22,11 @@ public final class Rotations extends Module {
 		bold();
 	}
 
+	@Override
+	public void plan(dev.halcyon.visual.Guide.Plan p) {
+		if (mc.player != null && Look.silentNow()) p.aim(Look.pick().getLocation());
+	}
+
 	/** What the module asked for, unless one way is set for all of them. */
 	boolean silent(boolean asked) {
 		return mode.is("Silent") || asked && !mode.is("Client");

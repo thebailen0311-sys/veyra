@@ -87,6 +87,18 @@ public final class Pilot extends FightModule {
 		return !driving || brain == null ? "waiting" : brain.status();
 	}
 
+	/** What it is doing, for whichever of the two modules has the controls. */
+	void show(dev.halcyon.visual.Guide.Plan p) {
+		if (!driving || target == null || !target.isAlive()) return;
+		String doing = status();
+		p.target(target).step(doing.isEmpty() ? "Fighting" : Character.toUpperCase(doing.charAt(0)) + doing.substring(1), 0, 1).falling().aim(target.getBoundingBox().getCenter());
+	}
+
+	@Override
+	public void plan(dev.halcyon.visual.Guide.Plan p) {
+		if (rocket == null) show(p);
+	}
+
 	private Learned memory() {
 		if (learned == null) learned = new Learned("halcyon-learned.json");
 		return learned;

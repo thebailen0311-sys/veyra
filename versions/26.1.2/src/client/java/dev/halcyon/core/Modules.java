@@ -62,7 +62,7 @@ public final class Modules {
 		spear = add(new SpearAim());
 		rotations = add(new dev.halcyon.combat.Rotations());
 		pilot = add(new Pilot());
-		add(new dev.halcyon.bot.RocketModule());
+		var rocket = add(new dev.halcyon.bot.RocketModule());
 		breaker = add(new HitSwap.ShieldBreaker());
 		swap = add(new HitSwap.AttributeSwap());
 		mace = add(new dev.halcyon.combat.MaceModules.AutoMace());
@@ -78,6 +78,7 @@ public final class Modules {
 		inventoryTotem = add(new dev.halcyon.combat.CrystalModules.InventoryTotem());
 		heal = add(new dev.halcyon.combat.CrystalModules.AutoHeal());
 		VisualModules.register();
+		dev.halcyon.visual.Guide.register(trigger, aim, spear, rotations, pilot, rocket, breaker, swap, mace, lunge, crossbowCart, instantCart, hitCrystal, autoCrystal, anchor, heal);
 		dev.halcyon.visual.Extras.register();
 		dev.halcyon.visual.Esp.register();
 		Ambience.register();

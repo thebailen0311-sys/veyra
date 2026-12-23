@@ -3,12 +3,15 @@
 
 #include <minecraft:globals.glsl>
 
-// Every box, border and shadow of the interface: one quad, its edge worked out per pixel.
+// Every surface of the interface: one quad, its edge, its light and its shadow worked out per pixel.
+// Mode 0 is a plain box, above it a border width, below it a shadow; 500 frosted glass, 1000 silk behind the
+// menu, 1100 a panel lit by the pointer, 1200 a fill with light running through it.
 
 #ifdef GLASS
 uniform sampler2D Sampler0;
 #endif
 
+layout(location = 5) flat in vec2 mouse;
 
 layout(location = 0) in vec2 at;
 layout(location = 1) in vec4 tint;
@@ -24,25 +27,42 @@ float hash(vec2 p) {
     return fract((q.x + q.y) * q.z);
 }
 
-float hills(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+// Black satin: folds that slide over each other. Only sines, so it costs less than the smoke it replaces.
+float cloth(vec2 p, float t) {
+    for (float i = 1.0; i < 4.0; i++) {
+        p.x += 0.62 / i * cos(i * 1.7 * p.y + t * 0.9 + i);
+        p.y += 0.55 / i * cos(i * 1.4 * p.x - t * 0.7 + i * 2.1);
+    }
+    return sin(p.x * 1.3 + p.y * 1.7);
 }
 
-// Layers of noise that push each other around: wisps curl, thin out and form again.
-float vapor(vec2 p) {
-    float t = GameTime * 1200.0;
-    vec2 push = vec2(hills(p * 0.9 + vec2(t * 0.05, t * 0.07)) + 0.5 * hills(p * 2.0 + vec2(-t * 0.08, t * 0.09)), hills(p * 0.9 + vec2(31.0 - t * 0.06, 17.0 + t * 0.05)) + 0.5 * hills(p * 2.0 + vec2(9.0 + t * 0.07, t * 0.1))) - 0.75;
-    vec2 q = p + push * 1.1 + vec2(0.0, t * 0.09);
-    float v = 0.5 * hills(q * 1.1) + 0.28 * hills(q * 2.3 + vec2(t * 0.05, 7.0)) + 0.15 * hills(q * 4.7 - vec2(t * 0.07, 3.0)) + 0.07 * hills(q * 9.5 + vec2(5.0, t * 0.12));
-    return smoothstep(0.32, 0.80, v);
+// How much of the pointer's light reaches a place.
+float shine(vec2 p, float reach) {
+    if (mouse.x < -9000.0) return 0.0;
+    vec2 to = p - mouse;
+    return exp(-dot(to, to) / (reach * reach));
 }
 
 void main() {
     vec2 q = abs(at) - halfSize + radius;
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
     float px = max(length(vec2(dFdx(at.x), dFdy(at.x))), 1e-4);
+    float time = GameTime * 1200.0;
+    float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+#ifndef GLASS
+    if (mode > 950.0 && mode < 1050.0) {
+        vec2 p = at / 150.0;
+        float h = cloth(p, time * 0.22);
+        // The slope of the cloth decides where it catches the light.
+        vec2 slope = vec2(dFdx(h), dFdy(h)) / px * 95.0;
+        vec3 n = normalize(vec3(-slope, 1.0));
+        float key = pow(max(dot(n, normalize(vec3(0.45, 0.6, 0.62))), 0.0), 14.0), rim = pow(1.0 - n.z, 2.2);
+        float near = shine(at, 170.0), far = 1.0 - 0.55 * smoothstep(0.35, 1.0, length(at / halfSize));
+        vec3 lit = tint.rgb * (key * 0.34 + rim * 0.13 + near * (0.05 + key * 0.55 + rim * 0.22)) * far;
+        fragColor = vec4(vec3(0.012, 0.012, 0.014) + lit + grain / 200.0, tint.a);
+        return;
+    }
+#endif
     float a = clamp(0.5 - d / px, 0.0, 1.0);
 #ifdef GLASS
     // Frosted: the blurred world behind it, darkened, bent a little at the rim and lit from above.
@@ -52,11 +72,36 @@ void main() {
     vec2 away = normalize(at + 1e-3) * (1.0 - inner) * 0.006;
     vec3 back = texture(Sampler0, gl_FragCoord.xy / ScreenSize - vec2(away.x, -away.y)).rgb;
     float top = 1.0 - clamp((at.y + halfSize.y) / 26.0, 0.0, 1.0);
-    fragColor = vec4(mix(back * 1.08 + 0.03, tint.rgb, dark) + (1.0 - inner) * 0.045 + top * 0.022 + noise * 0.016, a);
+    float halo = shine(at, 85.0), edge = smoothstep(-1.6 - px, -0.4, d);
+    vec3 pane = mix(back * 1.08 + 0.03, vec3(0.03), dark) + (1.0 - inner) * 0.045 + top * 0.022 + noise * 0.016;
+    pane += tint.rgb * halo * (0.05 + edge * 0.65);
+    fragColor = vec4(pane, a);
     return;
 #endif
-    if (mode > 900.0) a *= vapor((at + halfSize) / 190.0);
-    else if (mode > 0.0) a *= clamp(0.5 + (d + mode) / px, 0.0, 1.0);
+    if (mode > 1150.0) {
+        // Light runs through it from the left, a soft gloss sits on top.
+        float band = pow(0.5 + 0.5 * sin((at.x - at.y * 0.8) * 0.045 - time * 1.7), 18.0), gloss = smoothstep(0.1, -1.0, at.y / halfSize.y);
+        a *= tint.a;
+        if (a < 0.002) discard;
+        fragColor = vec4(tint.rgb * (0.94 + gloss * 0.10) + band * 0.20 + grain / 255.0, a);
+        return;
+    }
+    if (mode > 1050.0) {
+        // Matte black, a little lighter at the top, a hairline that catches light, and its own soft shadow.
+        float up = (at.y + halfSize.y) / 26.0, halo = shine(at, 80.0), wide = shine(at, 190.0);
+        float line = smoothstep(-0.9 - px, -0.5, d), bevel = exp(min(d, 0.0) * 0.55);
+        vec3 body = vec3(0.041, 0.041, 0.045) + 0.022 * exp(-max(up, 0.0) * 1.1);
+        body += line * mix(0.10, 0.035, clamp(at.y / halfSize.y * 0.5 + 0.5, 0.0, 1.0));
+        body += tint.rgb * (halo * (0.045 + bevel * 0.16 + line * 0.75) + wide * line * 0.16);
+        vec2 s = abs(at - vec2(0.0, 3.0)) - halfSize + radius;
+        float below = length(max(s, 0.0)) + min(max(s.x, s.y), 0.0) - radius, dark = 0.42 * exp(-max(below, 0.0) * 0.24);
+        dark *= 1.0 - smoothstep(9.0, 13.5, below);
+        float all = a + dark * (1.0 - a);
+        if (all * tint.a < 0.002) discard;
+        fragColor = vec4((body + grain / 220.0) * a / max(all, 1e-3), all * tint.a);
+        return;
+    }
+    if (mode > 0.0) a *= clamp(0.5 + (d + mode) / px, 0.0, 1.0);
     if (mode < 0.0) {
         float t = clamp(1.0 + d / mode, 0.0, 1.0);
         a = t * t * clamp(0.5 + d / px, 0.0, 1.0);
@@ -64,6 +109,5 @@ void main() {
     a *= tint.a;
     if (a < 0.002) discard;
     // A touch of noise keeps long gradients from showing bands.
-    float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
     fragColor = vec4(tint.rgb + grain / 255.0, a);
 }

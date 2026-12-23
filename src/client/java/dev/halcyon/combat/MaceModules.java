@@ -65,6 +65,14 @@ public final class MaceModules {
 			target = slam = diving = null;
 		}
 
+		@Override
+		public void plan(dev.halcyon.visual.Guide.Plan p) {
+			LivingEntity on = slam != null ? slam : diving != null ? diving : target;
+			if (on == null || !on.isAlive() || mc.player == null) return;
+			p.target(on).step(slam != null ? "Stun slam" : mc.player.onGround() ? "Ready" : "Falling", 0, 1).falling();
+			if (!mc.player.onGround()) p.aim(on.getBoundingBox().getCenter());
+		}
+
 		void tick(LocalPlayer self) {
 			if (returnTo >= 0 && self.getInventory().getSelectedSlot() != mine) returnTo = -1;
 			if (returnTo >= 0 && slam == null && --returnIn <= 0) {
@@ -195,6 +203,12 @@ public final class MaceModules {
 		protected void onDisable() {
 			if (from >= 0 && mc.player != null) mc.player.getInventory().setSelectedSlot(from);
 			from = -1;
+		}
+
+		@Override
+		public void plan(dev.halcyon.visual.Guide.Plan p) {
+			if (mc.player == null) return;
+			p.step(new String[] {"Jump", "Spear", "Dash", "Swap back"}[Math.min(3, step)], Math.min(3, step), 4).aim(mc.player.getEyePosition().add(mc.player.getLookAngle().scale(6)));
 		}
 
 		private void stop(String why) {

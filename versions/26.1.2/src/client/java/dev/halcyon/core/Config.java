@@ -78,7 +78,7 @@ public final class Config {
 				Theme.custom().second = root.getAsJsonArray("custom").get(1).getAsInt();
 			}
 			if (root.has("theme")) Theme.select(root.get("theme").getAsString());
-			if (root.has("open")) for (var e : root.getAsJsonArray("open")) dev.halcyon.gui.HalcyonScreen.opened().add(e.getAsString());
+			if (root.has("stars")) for (var e : root.getAsJsonArray("stars")) dev.halcyon.gui.HalcyonScreen.starred().add(e.getAsString());
 			if (root.has("panels")) {
 				for (var e : root.getAsJsonObject("panels").entrySet()) dev.halcyon.gui.HalcyonScreen.places().put(e.getKey(), GSON.fromJson(e.getValue(), float[].class));
 			}
@@ -113,7 +113,7 @@ public final class Config {
 		root.addProperty("theme", Theme.current().name);
 		root.add("custom", GSON.toJsonTree(new int[] {Theme.custom().first, Theme.custom().second}));
 		root.addProperty("hud", 3);
-		root.add("open", GSON.toJsonTree(dev.halcyon.gui.HalcyonScreen.opened()));
+		root.add("stars", GSON.toJsonTree(dev.halcyon.gui.HalcyonScreen.starred()));
 		root.add("panels", GSON.toJsonTree(dev.halcyon.gui.HalcyonScreen.places()));
 		root.addProperty("legit", Legit.on());
 		root.add("paused", GSON.toJsonTree(Legit.paused()));

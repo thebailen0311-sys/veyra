@@ -18,6 +18,7 @@ import net.minecraft.client.gui.render.state.GuiElementRenderState;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2f;
+import org.joml.Vector2f;
 
 /**
  * Anti-aliased 2D shapes built from plain coloured quads. Coordinates are "design units",
@@ -118,10 +119,27 @@ public final class Draw {
 		return RenderPipelines.register(b.build());
 	}
 
+	private static final float SILK = 1000, PANEL = 1100, FLOW = 1200;
+	private float lightX = Float.NaN, lightY;
+
+	/** The pointer shines on every panel drawn after this, in the colour of the panel. */
+	public void light(float x, float y) {
+		lightX = x;
+		lightY = y;
+	}
+
+	/** Where the light is, seen from the middle of a box, as one number the shader takes apart; 0 is nowhere near. */
+	private float lit(float cx, float cy) {
+		if (Float.isNaN(lightX)) return 0;
+		int x = Math.round(lightX - cx) + 2048, y = Math.round(lightY - cy) + 2048;
+		return x <= 0 || y <= 0 || x > 4095 || y > 4095 ? 0 : y * 4096F + x;
+	}
+
 	/** One quad; the shader finds the edge. Mode is 0 for a filled box, a border width, or minus a shadow size. */
 	private Mesh box(float x, float y, float w, float h, float r, float mode, Paint paint) {
-		float pad = 2 * soft + Math.max(0, -mode), hw = w / 2, hh = h / 2;
+		float pad = mode == PANEL ? 15 : 2 * soft + Math.max(0, -mode), hw = w / 2, hh = h / 2;
 		Mesh m = new Mesh(4);
+		if (mode == PANEL || mode == SILK || mode >= 500 && mode <= 600) m.lit = lit(x + hw, y + hh);
 		m.box = new int[] {Math.round(hw * 16), Math.round(hh * 16), Math.round(Math.min(r, Math.min(hw, hh)) * 16), Math.round(mode * 16)};
 		m.vertex(x - pad, y - pad, -hw - pad, -hh - pad, paint.at(0, 0));
 		m.vertex(x - pad, y + h + pad, -hw - pad, hh + pad, paint.at(0, 1));
@@ -198,16 +216,26 @@ public final class Draw {
 		border(x, y, w, h, r, width, (u, v) -> color);
 	}
 
-	/** Slow, soft vapor in the given colours, clipped to a rounded box. */
-	public void vapor(float x, float y, float w, float h, float r, Paint paint) {
-		submit(box(x, y, w, h, r, 1000, paint), SHAPE, TextureSetup.noTexture());
+	/** Black satin in the given colours, folding slowly; the background of every screen. */
+	public void silk(float x, float y, float w, float h, Paint paint) {
+		submit(box(x, y, w, h, 0, SILK, paint), SHAPE, TextureSetup.noTexture());
+	}
+
+	/** A matte black panel with its hairline and its shadow in a single quad; the paint is the light that falls on it. */
+	public void panel(float x, float y, float w, float h, float r, Paint paint) {
+		if (w > 0 && h > 0) submit(box(x, y, w, h, r, PANEL, paint), SHAPE, TextureSetup.noTexture());
+	}
+
+	/** A fill with a slow band of light running through it. */
+	public void flow(float x, float y, float w, float h, float r, Paint paint) {
+		if (w > 0 && h > 0) submit(box(x, y, w, h, r, FLOW, paint), SHAPE, TextureSetup.noTexture());
 	}
 
 	/** A pane of frosted glass, or false when there is no blurred picture of the world to show through it. */
-	public boolean glass(float x, float y, float w, float h, float r, float dark) {
+	public boolean glass(float x, float y, float w, float h, float r, float dark, Paint paint) {
 		TextureSetup behind = Post.frosted();
 		if (behind == null) return false;
-		submit(box(x, y, w, h, r, 500 + dark * 100, (u, v) -> 0xFF08080A), GLASS, behind);
+		submit(box(x, y, w, h, r, 500 + dark * 100, paint), GLASS, behind);
 		return true;
 	}
 
@@ -321,6 +349,8 @@ public final class Draw {
 		private int[] box;
 		private int[] color;
 		private int size;
+		/** Goes out as the depth, which flat shapes have no use for. */
+		private float lit;
 		private float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
 
 		Mesh(int vertices) {
@@ -368,7 +398,11 @@ public final class Draw {
 		@Override
 		public void buildVertices(VertexConsumer out) {
 			for (int i = 0; i < mesh.size; i++) {
-				VertexConsumer v = out.addVertexWith2DPose(pose, mesh.pos[i * 2], mesh.pos[i * 2 + 1]);
+				VertexConsumer v;
+				if (mesh.lit > 0) {
+					Vector2f at = pose.transformPosition(mesh.pos[i * 2], mesh.pos[i * 2 + 1], new Vector2f());
+					v = out.addVertex(at.x, at.y, mesh.lit);
+				} else v = out.addVertexWith2DPose(pose, mesh.pos[i * 2], mesh.pos[i * 2 + 1]);
 				if (mesh.uv != null) v.setUv(mesh.uv[i * 2], mesh.uv[i * 2 + 1]);
 				if (mesh.box != null) v.setUv1(mesh.box[0], mesh.box[1]).setUv2(mesh.box[2], mesh.box[3]);
 				v.setColor(mesh.color[i]);

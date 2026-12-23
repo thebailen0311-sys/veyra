@@ -11,7 +11,7 @@ import java.util.Map;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.RenderPipelines;
 
-/** Text styles, all of them Inter. Glyphs are rasterised at the exact pixel size they are shown at, so text stays crisp at any window size. */
+/** Text styles, all of them Schibsted Grotesk. Glyphs are rasterised at the exact pixel size they are shown at, so text stays crisp at any window size. */
 public enum Type {
 	LOGO(13, 1),
 	LOGO_SMALL(9, 1),
@@ -27,7 +27,7 @@ public enum Type {
 	SMALL_STRONG(7.5F, 1),
 	TINY(6.5F, 0);
 
-	private static final String EXTRA = "°·•–—…×∞→←↑↓✓äöüÄÖÜßéèêáàâíóúñç";
+	private static final String EXTRA = "°·•–—…×∞→←↑↓✓♥äöüÄÖÜßéèêáàâíóúñç";
 
 	public final float size;
 	private final int face;
@@ -39,11 +39,18 @@ public enum Type {
 	}
 
 	private static final Font[] FACES = new Font[2];
-	private static final String[] FILES = {"inter-medium", "inter-bold"};
+	/** Has the few signs the other one lacks, a heart and a tick. */
+	private static Font spare;
+	private static final String[] FILES = {"schibsted-medium", "schibsted-bold"};
 
 	private static Font family(int face) {
 		if (FACES[face] == null) FACES[face] = load(FILES[face]);
 		return FACES[face];
+	}
+
+	private static Font spare() {
+		if (spare == null) spare = load("inter-bold");
+		return spare;
 	}
 
 	private static Font load(String weight) {
@@ -55,9 +62,15 @@ public enum Type {
 		}
 	}
 
+	private Atlas last;
+	private int lastPx;
+
 	private Atlas atlas() {
 		int px = Math.max(6, Math.round(size * Draw.unitPixels()));
-		return atlases.computeIfAbsent(px, p -> new Atlas(family(face).deriveFont((float) p), name().toLowerCase() + " " + p));
+		if (px == lastPx) return last;
+		fits.clear();
+		lastPx = px;
+		return last = atlases.computeIfAbsent(px, p -> new Atlas(family(face).deriveFont((float) p), spare().deriveFont((float) p), name().toLowerCase() + " " + p));
 	}
 
 	public float width(String s) {
@@ -67,8 +80,19 @@ public enum Type {
 		return w / Draw.unitPixels();
 	}
 
-	/** Cuts text to fit, ending in an ellipsis. */
+	private record Cut(String text, int max) {
+	}
+
+	private final Map<Cut, String> fits = new HashMap<>();
+
+	/** Cuts text to fit, ending in an ellipsis. Remembered, since the same rows ask every frame. */
 	public String fit(String s, float max) {
+		atlas();
+		if (fits.size() > 600) fits.clear();
+		return fits.computeIfAbsent(new Cut(s, (int) (max * 4)), k -> cut(s, k.max / 4F));
+	}
+
+	private String cut(String s, float max) {
 		if (width(s) <= max) return s;
 		int n = s.length();
 		while (n > 0 && width(s.substring(0, n).stripTrailing() + "…") > max) n--;
@@ -111,11 +135,13 @@ public enum Type {
 	private static final class Atlas {
 		private static final int PAD = 2;
 		private final Map<Character, Glyph> glyphs = new HashMap<>();
+		/** Plain letters without a map lookup each. */
+		private final Glyph[] quick = new Glyph[256];
 		private final int size, cell, ascent;
 		private final float capHeight;
 		private final TextureSetup setup;
 
-		private Atlas(Font font, String label) {
+		private Atlas(Font font, Font spare, String label) {
 			FontRenderContext frc = new FontRenderContext(null, RenderingHints.VALUE_TEXT_ANTIALIAS_ON, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
 			var metrics = font.getLineMetrics("Hg", frc);
 			ascent = (int) Math.ceil(metrics.getAscent());
@@ -126,8 +152,11 @@ public enum Type {
 			for (char c = 32; c < 127; c++) chars.append(c);
 			chars.append(EXTRA);
 			int side = 128;
-			while (!layout(font, frc, chars, side)) side *= 2;
+			while (!layout(font, spare, frc, chars, side)) side *= 2;
 			size = side;
+			glyphs.forEach((c, g) -> {
+				if (c < quick.length) quick[c] = g;
+			});
 
 			BufferedImage image = new BufferedImage(size * 4, size * 4, BufferedImage.TYPE_INT_ARGB);
 			Graphics2D g = image.createGraphics();
@@ -138,6 +167,7 @@ public enum Type {
 			g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 			g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
 			glyphs.forEach((c, at) -> {
+				g.setFont(font.canDisplay(c) ? font : spare);
 				if (at.w > 0) g.drawString(String.valueOf(c), at.x + PAD, at.y + PAD + ascent);
 			});
 			g.dispose();
@@ -145,11 +175,12 @@ public enum Type {
 			setup = Svg.upload(image, size, size, "text " + label);
 		}
 
-		private boolean layout(Font font, FontRenderContext frc, CharSequence chars, int side) {
+		private boolean layout(Font main, Font spare, FontRenderContext frc, CharSequence chars, int side) {
 			glyphs.clear();
 			int x = 0, y = 0;
 			for (int i = 0; i < chars.length(); i++) {
 				char c = chars.charAt(i);
+				Font font = main.canDisplay(c) ? main : spare;
 				if (!font.canDisplay(c)) continue;
 				float advance = (float) font.getStringBounds(String.valueOf(c), frc).getWidth();
 				int w = c == ' ' ? 0 : (int) Math.ceil(advance) + PAD * 2;
@@ -165,7 +196,7 @@ public enum Type {
 		}
 
 		private Glyph glyph(char c) {
-			Glyph g = glyphs.get(c);
+			Glyph g = c < quick.length ? quick[c] : glyphs.get(c);
 			return g != null ? g : glyphs.get('?');
 		}
 	}

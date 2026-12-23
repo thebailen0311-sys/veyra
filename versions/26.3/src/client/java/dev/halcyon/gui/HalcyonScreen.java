@@ -19,28 +19,25 @@ import net.minecraft.client.input.MouseButtonEvent;
 import dev.halcyon.core.GLFW;
 
 /**
- * The click GUI: one panel per category, side by side. Click a module and its settings drop down right under it;
- * the switch on the right or a right click turns it on and off. Panels go wherever you drag them.
+ * The click GUI, one window: where to look on the left, the modules in the middle, everything about the chosen one on
+ * the right. Search looks through all of them at once. Arrow keys walk through it, Enter switches, Tab searches.
  */
 public final class HalcyonScreen extends UiScreen {
-	private static final float PW = 127, HEAD = 26, ROW = 22, GAP = 6, W = 520, H = 366;
+	private static final float W = 612, H = 384, RAIL = 118, LIST = 216, ROW = 31, TOP = 44, INNER = W - RAIL;
 	private static final Category[] CATS = Category.filled();
-	private static final int THEMES = CATS.length, CONFIGS = THEMES + 1;
+	private static final int NOW = -2, STARS = -1, THEMES = CATS.length, CONFIGS = THEMES + 1;
 
 	// Reopening the menu brings you back to where you were.
 	private static Module selected;
-	/** Modules whose settings are dropped down, and where each panel sits: x, y, folded. */
-	private static final java.util.Set<String> OPEN = new java.util.HashSet<>();
-	private static final java.util.Map<String, float[]> PLACES = new java.util.HashMap<>();
-	private final java.util.Map<Category, Float> scrolls = new java.util.HashMap<>(), limits = new java.util.HashMap<>();
-	private final java.util.List<Category> order = new java.util.ArrayList<>(List.of(CATS));
-	private Category dragged, under;
-	private Module binds;
 	private static int page;
+	private static final java.util.Set<String> STARRED = new java.util.LinkedHashSet<>();
+	private static final java.util.Map<String, float[]> PLACES = new java.util.HashMap<>();
 
 	private Picker picker;
-	private boolean binding;
-	private float ox, oy, grabX, grabY;
+	private boolean binding, dragged, reveal = true;
+	private Module binds;
+	private String asked = "";
+	private float wx, wy, ox, oy, grabX, grabY, listOff, listTall, setOff, setTall;
 
 	public HalcyonScreen() {
 		super("Modules", 0);
@@ -49,15 +46,14 @@ public final class HalcyonScreen extends UiScreen {
 	public static void open(Category to, Module module) {
 		page = Math.max(0, Math.min(THEMES - 1, List.of(CATS).indexOf(to)));
 		selected = module;
-		if (module != null) OPEN.add(module.name);
 	}
 
-	/** Names of the modules whose settings are dropped down. */
-	public static java.util.Set<String> opened() {
-		return OPEN;
+	/** Names of your favourites. */
+	public static java.util.Set<String> starred() {
+		return STARRED;
 	}
 
-	/** Panel places for the config file. */
+	/** Where the window sits, for the config file. */
 	public static java.util.Map<String, float[]> places() {
 		return PLACES;
 	}
@@ -76,25 +72,95 @@ public final class HalcyonScreen extends UiScreen {
 		return c.name().toLowerCase(Locale.ROOT);
 	}
 
+	private static String icon(int page) {
+		return page == NOW ? "speed" : page == STARS ? "star" : page == THEMES ? "themes" : page == CONFIGS ? "configs" : icon(CATS[page]);
+	}
+
+	private static String title(int page) {
+		return page == NOW ? "On now" : page == STARS ? "Favourites" : page == THEMES ? "Themes" : page == CONFIGS ? "Configs" : CATS[page].title;
+	}
+
+	/** What the middle column shows. */
+	private List<Module> list() {
+		if (!query.isEmpty()) {
+			// Names first, then whatever only mentions it.
+			List<Module> found = new java.util.ArrayList<>(Modules.all().stream().filter(m -> matches(m.name)).toList());
+			for (Module m : Modules.all()) if (!found.contains(m) && (matches(m.description) || m.settings.stream().anyMatch(s -> s.visible() && matches(s.name)))) found.add(m);
+			return found;
+		}
+		if (page == NOW) return Modules.all().stream().filter(Module::enabled).toList();
+		if (page == STARS) return Modules.all().stream().filter(m -> STARRED.contains(m.name)).toList();
+		return page < THEMES ? Modules.in(CATS[page]) : List.of();
+	}
+
+	private void go(int to) {
+		if (to == page && query.isEmpty()) return;
+		page = to;
+		query = "";
+		typing = binding = false;
+		picker = null;
+		listOff = setOff = 0;
+		anim.set("list", 0);
+		anim.set("turn", 0);
+		List<Module> all = list();
+		selected = all.isEmpty() ? null : all.getFirst();
+		Sounds.play("click");
+	}
+
+	private void choose(Module m) {
+		if (m == selected) return;
+		selected = m;
+		binding = false;
+		setOff = 0;
+		anim.set("sets", 0);
+		anim.set("swap", 0);
+	}
+
 	@Override
 	void draw(Draw d) {
 		boolean front = picker != null && over(picker.x, picker.y, Picker.W, 250);
 		int press = click;
 		if (front) click = -1;
-		float wide = anim.to("wide", page >= THEMES ? 1 : 0, 16), before = d.fade();
-		bar(d);
-		if (wide < 0.98F) {
-			d.fade(before * (1 - wide));
-			int wait = click;
-			if (page >= THEMES) click = -1;
-			panels(d);
-			if (page >= THEMES) click = wait;
+		float[] at = PLACES.computeIfAbsent("WINDOW", k -> new float[] {(d.width() - W) / 2, 40 + Math.max(0, (d.height() - 40 - H) / 2 - 6), 0});
+		if (dragged && !down) dragged = false;
+		if (dragged) {
+			at[0] = mx - grabX;
+			at[1] = my - grabY;
 		}
-		if (wide > 0.02F) {
-			d.fade(before * wide);
-			window(d, (1 - wide) * 12);
+		// A smaller game window never leaves it out of reach.
+		at[0] = Math.max(80 - W, Math.min(d.width() - 80, at[0]));
+		at[1] = Math.max(2, Math.min(d.height() - 40, at[1]));
+		wx = at[0];
+		wy = at[1] + (1 - shown) * 12;
+		ox = wx + RAIL;
+		oy = wy;
+		HudElement.card(d, wx, wy, W, H, 11);
+		rail(d);
+		float before = d.fade(), turn = anim.to("turn", 1, 15);
+		d.fade(before * turn);
+		if (page >= THEMES && query.isEmpty()) {
+			d.text(Type.DISPLAY, title(page), ox + 16, wy + 15, 0xFFFFFFFF);
+			if (page == CONFIGS) configs(d);
+			else themes(d);
+		} else {
+			List<Module> all = list();
+			if (selected == null && !all.isEmpty()) selected = all.getFirst();
+			// What is on the right always belongs to what was searched for.
+			if (!query.equals(asked)) {
+				asked = query;
+				listOff = 0;
+				if (!query.isEmpty() && !all.isEmpty()) choose(all.getFirst());
+			}
+			modules(d, all, (1 - turn) * 8);
+			details(d);
 		}
 		d.fade(before);
+		// Whatever is left of the top edge moves the window.
+		if (pressed(wx, wy, W, TOP)) {
+			dragged = true;
+			grabX = mx - at[0];
+			grabY = my - at[1];
+		}
 		if (front) click = press;
 		if (picker != null && !picker.draw(d)) {
 			picker = null;
@@ -103,193 +169,171 @@ public final class HalcyonScreen extends UiScreen {
 		if (click >= 0) binding = false;
 	}
 
-	/** Search, themes and configs, in one line at the bottom. */
-	private void bar(Draw d) {
-		float w = 398, x = (d.width() - w) / 2, y = d.height() - 36 + (1 - shown) * 14;
-		HudElement.card(d, x, y, w, 26, 9);
-		search(d, x + 4, y + 3, 176, "Search modules");
-		float cx = x + 186;
-		for (int i = THEMES; i <= CONFIGS; i++) {
-			boolean on = page == i;
-			float hot = anim.to("bar" + i, on ? 1 : hover("bar" + i, cx, y + 3, 68, 20) ? 0.4F : 0, 18);
-			d.rect(cx, y + 3, 68, 20, 7, Theme.alpha(0xFFF4F4F6, on ? hot : hot * 0.35F));
-			int ink = on ? 0xFF0C0C0D : Theme.mix(0xFF9A9AA4, 0xFFFFFFFF, hot);
-			Svg.draw(d, i == THEMES ? "themes" : "configs", cx + 9, y + 8, 10, ink);
-			d.text(Type.BODY, i == THEMES ? "Themes" : "Configs", cx + 23, mid(y + 13, Type.BODY), ink);
-			if (pressed(cx, y + 3, 68, 20)) {
-				page = on ? 0 : i;
-				picker = null;
-				binding = false;
-				Sounds.play("click");
+	// ---- left: where to look ----
+
+	private void rail(Draw d) {
+		float x = wx + 8, y = wy + 12, w = RAIL - 14;
+		boolean searching = !query.isEmpty();
+		// One light that glides to where you are.
+		float to = 0, cy = y;
+		for (int i = NOW; i <= CONFIGS; i++) {
+			if (i == 0 || i == THEMES) cy += 9;
+			if (i == page) to = cy;
+			cy += 26;
+		}
+		float spot = anim.to("spot", to - wy, 20) + wy, lit = anim.to("spotted", searching ? 0 : 1, 16);
+		d.flow(x, spot, w, 24, 7, (u, v) -> Theme.alpha(Theme.at(u), lit * (0.20F - 0.15F * u)));
+		d.rect(x, spot + 6, 2, 12, 1, (u, v) -> Theme.alpha(Theme.at(v), lit));
+		cy = y;
+		for (int i = NOW; i <= CONFIGS; i++) {
+			if (i == 0 || i == THEMES) {
+				d.rect(x + 6, cy + 3.5F, w - 12, 0.75F, 0, 0x16FFFFFF);
+				cy += 9;
 			}
-			cx += 70;
+			int n = i;
+			boolean on = i == page && !searching;
+			float hot = anim.to("rail" + i, on ? 1 : hover("rail" + i, x, cy, w, 24) ? 0.6F : 0, 18);
+			int ink = Theme.mix(0xFF8C8C96, 0xFFFFFFFF, hot);
+			if (!on && hot > 0.02F) d.rect(x, cy, w, 24, 7, Theme.alpha(0x10FFFFFF, hot));
+			Svg.draw(d, icon(i), x + 9, cy + 6.5F, 11, Theme.mix(ink, Theme.primary(), on ? 0.6F : 0));
+			d.text(on ? Type.STRONG : Type.BODY, title(i), x + 27, mid(cy + 12, Type.BODY), ink);
+			long count = i == NOW ? Modules.all().stream().filter(Module::enabled).count() : i == STARS ? STARRED.size() : i < THEMES ? Modules.in(CATS[i]).stream().filter(Module::enabled).count() : 0;
+			if (count > 0) d.textRight(Type.TINY, Long.toString(count), x + w - 8, mid(cy + 12, Type.TINY), Palette.FAINT);
+			if (pressed(x, cy, w, 24)) go(n);
+			cy += 26;
 		}
-		if (button(d, "tidy", "Tidy", cx, y + 4, 62, 18, false)) {
-			// Panels glide back; everything folded opens again.
-			PLACES.clear();
-			OPEN.clear();
-			page = 0;
-			Sounds.play("slide");
-		}
-		if (!query.isEmpty() && page >= THEMES) page = 0;
+		d.rect(wx + RAIL - 0.5F, wy + 10, 0.75F, H - 20, 0, 0x14FFFFFF);
 	}
 
-	private void window(Draw d, float down) {
-		ox = (d.width() - W) / 2;
-		oy = Math.max(40, (d.height() - H) / 2 - 4) + down;
-		HudElement.card(d, ox, oy, W, H, 11);
-		d.text(Type.TITLE, page == CONFIGS ? "Configs" : "Themes", ox + 16, oy + 14, 0xFFFFFFFF);
-		if (page == CONFIGS) configs(d);
-		else themes(d);
-	}
+	// ---- middle: the modules ----
 
-	// ---- panels ----
-
-	private float[] place(Category c, Draw d) {
-		float[] spot = PLACES.computeIfAbsent(c.name(), k -> {
-			// As many side by side as fit; the others start a second row.
-			int row = Math.max(1, Math.min(CATS.length, (int) ((d.width() - 12 + GAP) / (PW + GAP)))), i = List.of(CATS).indexOf(c), line = i / row, here = Math.min(row, CATS.length - line * row);
-			float all = here * (PW + GAP) - GAP;
-			return new float[] {(d.width() - all) / 2 + i % row * (PW + GAP), 42 + line * 210, 0};
-		});
-		// A smaller window never leaves a panel out of sight.
-		spot[0] = Math.max(-PW + 30, Math.min(d.width() - 30, spot[0]));
-		spot[1] = Math.max(2, Math.min(d.height() - HEAD - 4, spot[1]));
-		return spot;
-	}
-
-	private void panels(Draw d) {
-		if (dragged != null) {
-			if (!down) dragged = null;
-			else {
-				float[] at = place(dragged, d);
-				at[0] = Math.max(-PW + 30, Math.min(d.width() - 30, mx - grabX));
-				at[1] = Math.max(2, Math.min(d.height() - HEAD - 4, my - grabY));
-			}
+	private void modules(Draw d, List<Module> all, float down_) {
+		float x = ox + 8, w = LIST - 8, top = wy + TOP + 24, room = H - TOP - 32;
+		search(d, x + 2, wy + 12, w - 4, "Search everything (Tab)");
+		d.text(Type.SMALL_STRONG, query.isEmpty() ? title(page) : all.size() + (all.size() == 1 ? " result" : " results"), x + 6, mid(wy + TOP + 9, Type.SMALL_STRONG), 0xFFFFFFFF);
+		if (query.isEmpty() && page >= 0) d.textRight(Type.TINY, CATS[page].blurb, x + w - 6, mid(wy + TOP + 9, Type.TINY), Palette.FAINT);
+		if (all.isEmpty()) {
+			String say = !query.isEmpty() ? "Nothing matches" : page == STARS ? "Click the star on a module" : "Nothing is on";
+			d.textCenter(Type.BODY, say, x + w / 2, top + 40, Palette.SOFT);
 		}
-		// The one on top hears the mouse first.
-		under = null;
-		for (Category c : order.reversed()) {
-			float[] at = place(c, d);
-			if (over(at[0], at[1], PW, HEAD + anim.to("h" + c, 0, 0))) {
-				under = c;
-				break;
-			}
+		listTall = all.size() * ROW;
+		float most = Math.max(0, listTall - room);
+		if (reveal) {
+			// The chosen one is always on screen when you come back or walk with the keys.
+			int i = all.indexOf(selected);
+			if (i >= 0) listOff = Math.max(Math.min(listOff, i * ROW), (i + 1) * ROW - room);
+			reveal = false;
 		}
-		Category front = null;
-		for (Category c : List.copyOf(order)) if (panel(d, c)) front = c;
-		if (front != null) {
-			order.remove(front);
-			order.add(front);
-		}
-	}
-
-	/** Returns whether it was clicked. */
-	private boolean panel(Draw d, Category c) {
-		float[] at = place(c, d);
-		int index = List.of(CATS).indexOf(c);
-		List<Module> list = Modules.in(c).stream().filter(m -> query.isEmpty() || matches(m.name + " " + m.description)).toList();
-		float in = Math.max(0, Math.min(1, shown * 1.6F - index * 0.08F)), x = at[0], y = at[1] - (1 - in) * 14, base = d.fade();
-		boolean folded = at[2] > 0.5F && query.isEmpty(), mine = under == c || dragged == c, touched = false;
-		float room = Math.min(d.height() - 46 - Math.max(0, at[1]), 430) - HEAD;
-		float want = folded ? 0 : Math.min(room, limits.getOrDefault(c, (float) list.size() * ROW) + 4), body = anim.to("body" + c, want, 17);
-		if (list.isEmpty()) body = 0;
-		anim.set("h" + c, body);
-		d.fade(base * in * (list.isEmpty() ? 0.35F : 1));
+		listOff = Math.max(0, Math.min(most, listOff));
+		float off = anim.to("list", listOff, 20), cy = top - off + down_;
+		boolean inside = over(x, top, w, room);
 		int wait = click;
-		if (!mine) click = -1;
-		HudElement.card(d, x, y, PW, HEAD + body, 9);
-		long n = Modules.in(c).stream().filter(Module::enabled).count();
-		Svg.draw(d, icon(c), x + 9, y + 7.5F, 11, Theme.mix(0xFFFFFFFF, Theme.primary(), 0.6F));
-		d.text(Type.STRONG, c.title, x + 26, mid(y + HEAD / 2, Type.STRONG), 0xFFFFFFFF);
-		if (n > 0) d.textRight(Type.SMALL, Long.toString(n), x + PW - 10, mid(y + HEAD / 2, Type.SMALL), Palette.FAINT);
-		if (body > 1) d.rect(x + 1, y + HEAD - 0.5F, PW - 2, 0.75F, 0, 0x16FFFFFF);
-		if (pressed(x, y, PW, HEAD)) {
-			dragged = c;
-			grabX = mx - at[0];
-			grabY = my - at[1];
-			touched = true;
-		} else if (pressed(x, y, PW, HEAD, 1)) {
-			at[2] = 1 - at[2];
-			Sounds.play("click");
-			touched = true;
+		if (!inside) click = -1;
+		d.clip(x, top, w, room);
+		for (Module m : all) {
+			if (cy + ROW > top && cy < top + room) row(d, m, x, cy, w, inside);
+			cy += ROW;
 		}
-		if (body > 1) {
-			float top = y + HEAD, off = anim.to("s" + c, Math.max(0, Math.min(scrolls.getOrDefault(c, 0F), limits.getOrDefault(c, 0F) - room + 4)), 18), cy = top + 2 - off, start = cy;
-			boolean inside = mine && over(x, top, PW, body);
-			if (click >= 0 && inside) touched = true;
-			d.clip(x, top, PW, body);
-			int inner = click;
-			if (!inside) click = -1;
-			for (Module m : list) cy += row(d, m, x, cy, inside, top, top + body);
-			click = click < 0 && inside ? click : inner;
-			d.unclip();
-			float tall = cy - start;
-			limits.put(c, tall);
-			if (tall > room) d.rect(x + PW - 3, top + 2 + (body - 4) * off / tall, 1.5F, (body - 4) * Math.min(1, room / tall), 0.75F, 0x40FFFFFF);
-		}
-		if (!mine) click = wait;
-		d.fade(base);
-		return touched;
+		d.unclip();
+		if (!inside) click = wait;
+		if (most > 0) d.rect(x + w + 0.5F, top + (room - 4) * off / listTall, 1.5F, (room - 4) * room / listTall, 0.75F, 0x38FFFFFF);
 	}
 
-	/** A module and, when it is open, everything about it. Returns the height it took. */
-	private float row(Draw d, Module m, float x, float y, boolean inside, float top, float bottom) {
-		boolean shut = Legit.on() && !m.calm(), hot = inside && hover(m.name, x, y, PW, ROW);
-		float base = d.fade(), on = anim.to("on" + m.name, m.enabled() ? 1 : 0, 14), h = anim.to("hot" + m.name, hot ? 1 : 0, 18), open = anim.to("open" + m.name, OPEN.contains(m.name) ? 1 : 0, 16);
-		float body = anim.to("tall" + m.name, 0, 0) * open;
-		if (y > bottom || y + ROW + body < top) return ROW + body;
+	private void row(Draw d, Module m, float x, float y, float w, boolean inside) {
+		boolean shut = Legit.on() && !m.calm(), hot = inside && hover(m.name, x, y, w, ROW - 2), mine = m == selected, star = STARRED.contains(m.name);
+		float base = d.fade(), on = anim.to("on" + m.name, m.enabled() ? 1 : 0, 16), h = anim.to("hot" + m.name, mine ? 1 : hot ? 0.5F : 0, 20);
 		if (shut) d.fade(base * 0.4F);
-		if (open > 0.02F) d.rect(x + 4, y + 1, PW - 8, ROW + body - 2, 7, Theme.alpha(dev.halcyon.hud.Frost.wanted() ? 0x40000000 : 0xFF161619, open));
-		float light = Math.max(on * 0.55F, h * 0.4F);
-		if (light > 0.02F) d.rect(x + 4, y + 1, PW - 8, ROW - 2, 7, Theme.alpha(0x26FFFFFF, light));
-		// On: a small bar in the colours of the theme.
-		if (on > 0.02F) d.rect(x + 4, y + ROW / 2 - 5 * on, 2, 10 * on, 1, (u, v) -> Theme.at(v));
-		int ink = Theme.mix(0xFF8C8C96, 0xFFFFFFFF, Math.max(on, h * 0.7F));
-		String key = m.key >= 0 ? Type.TINY.fit(Modules.keyName(m.key), 26) : "";
-		float kw = key.isEmpty() ? 0 : Type.TINY.width(key) + 5;
-		d.text(on > 0.5F ? Type.STRONG : Type.BODY, Type.STRONG.fit(m.name, PW - 54 - kw), x + 23, mid(y + ROW / 2, Type.BODY), ink);
-		Svg.draw(d, Svg.of(m.name, icon(m.category)), x + 10, y + ROW / 2 - 4.75F, 9.5F, Theme.mix(ink, Theme.primary(), on * 0.5F));
-		if (inside) explain(m.name, Type.STRONG.width(m.name) > PW - 54 - kw ? m.name + ": " + m.description : m.description, x, y, PW - 32, ROW);
-		if (kw > 0) d.text(Type.TINY, key, x + PW - 29 - kw + 4, mid(y + ROW / 2, Type.TINY), 0xFF77777F);
-		pill(d, x + PW - 26, y + ROW / 2 - 4.5F, on);
-		if (pressed(x + PW - 32, y, 32, ROW) || pressed(x, y, PW, ROW, 1)) {
+		if (h > 0.02F) d.rect(x, y, w, ROW - 2, 7, Theme.alpha(0x17FFFFFF, h));
+		if (mine) d.border(x, y, w, ROW - 2, 7, 0.75F, 0x2CFFFFFF);
+		int ink = Theme.mix(0xFFA6A6B0, 0xFFFFFFFF, Math.max(on, h));
+		Svg.draw(d, Svg.of(m.name, icon(m.category)), x + 9, y + 8.5F, 12, Theme.mix(ink, Theme.primary(), on * 0.7F));
+		String key = m.key >= 0 ? Type.TINY.fit(Modules.keyName(m.key), 34) : "";
+		float kw = key.isEmpty() ? 0 : Type.TINY.width(key) + 8, room = w - 62 - kw - 12;
+		d.text(Type.STRONG, Type.STRONG.fit(m.name, room), x + 29, y + 6.5F, ink);
+		d.text(Type.TINY, Type.TINY.fit(m.description, w - 62 - kw), x + 29, y + 18, 0xFF7E7E88);
+		if (kw > 0) {
+			d.rect(x + w - 30 - kw, y + 9, kw, 11, 3.5F, 0x1AFFFFFF);
+			d.text(Type.TINY, key, x + w - 26 - kw, mid(y + 14.5F, Type.TINY), 0xFFB4B4BE);
+		}
+		if (star) Svg.draw(d, "star", x + 32 + Math.min(room, Type.STRONG.width(m.name)), y + 6, 7, Theme.primary());
+		pill(d, x + w - 25, y + 10, on);
+		if (pressed(x + w - 31, y, 31, ROW - 2) || pressed(x, y, w, ROW - 2, 1)) {
 			m.toggle();
 			if (shut) Sounds.play("fail");
-			click = -1;
-		} else if (pressed(x, y, PW, ROW)) {
-			if (!OPEN.remove(m.name)) OPEN.add(m.name);
-			selected = m;
-			binding = false;
+		} else if (pressed(x, y, w, ROW - 2)) {
+			choose(m);
 			Sounds.play("click");
-			click = -1;
 		}
-		if (open < 0.02F) {
-			d.fade(base);
-			return ROW;
+		d.fade(base);
+	}
+
+	// ---- right: everything about one ----
+
+	private void details(Draw d) {
+		float x = ox + LIST + 6, y = wy + 8, w = W - RAIL - LIST - 14, h = H - 16;
+		boolean glass = dev.halcyon.hud.Frost.wanted();
+		d.rect(x, y, w, h, 9, glass ? 0x38000000 : 0xFF131315);
+		Module m = selected;
+		if (m == null) return;
+		float base = d.fade(), swap = anim.to("swap", 1, 18);
+		boolean shut = Legit.on() && !m.calm(), star = STARRED.contains(m.name);
+		String pic = Svg.of(m.name, icon(m.category));
+		// Its icon, huge and faint, running off the corner.
+		d.clip(x, y, w, 62);
+		Svg.draw(d, pic, x + w - 150 + (1 - swap) * 10, y - 16, 92, (u, v) -> Theme.alpha(Theme.at(u), 0.085F * swap));
+		d.unclip();
+		d.fade(base * swap);
+		float in = anim.to("on" + m.name, m.enabled() ? 1 : 0, 16);
+		d.text(Type.TITLE, Type.TITLE.fit(m.name, w - 78), x + 13, y + 13, 0xFFFFFFFF);
+		List<String> lines = wrap(m.description, w - 26);
+		for (int i = 0; i < Math.min(2, lines.size()); i++) d.text(Type.SMALL, lines.get(i), x + 13, y + 30 + i * 10, Palette.SOFT);
+		float sx = x + w - 58;
+		float glow = anim.to("star", star ? 1 : hover("star", sx - 4, y + 6, 20, 20) ? 0.5F : 0, 18);
+		Svg.draw(d, "star", sx, y + 10.5F, 11, Theme.mix(0xFF55555E, Theme.primary(), glow));
+		explain("star", star ? "Remove from favourites" : "Add to favourites", sx - 4, y + 6, 20, 20);
+		if (pressed(sx - 4, y + 6, 20, 20)) star(m);
+		d.flow(x + w - 38, y + 9, 26, 14, 7, (u, v) -> Theme.mix(0xFF34343A, Theme.at(u * 0.5F), in));
+		d.circle(x + w - 31 + 12 * in, y + 16, 5, Theme.mix(0xFF8A8A94, light(Theme.primary()) ? 0xFF0C0C0D : 0xFFFFFFFF, in));
+		if (pressed(x + w - 42, y + 5, 34, 22)) {
+			m.toggle();
+			if (shut) Sounds.play("fail");
 		}
-		float ix = x + 11, iw = PW - 22, cy = y + ROW + 1, start = cy;
-		d.fade(base * open * (shut ? 0.4F : 1));
+
+		float top = y + 56, room = h - 60, ix = x + 13, iw = w - 26;
+		float most = Math.max(0, setTall - room);
+		setOff = Math.max(0, Math.min(most, setOff));
+		float off = anim.to("sets", setOff, 20), cy = top + 4 - off, start = cy;
+		d.rect(ix, top - 1, iw, 0.75F, 0, 0x16FFFFFF);
+		boolean inside = over(x, top, w, room) || dragging();
 		int wait = click;
-		if (open < 0.8F) click = -1;
+		if (!inside) click = -1;
+		d.clip(x, top, w, room);
+		if (shut) d.fade(d.fade() * 0.4F);
 		boolean mine = binding && binds == m;
 		String bound = mine ? "Press a key" : Modules.keyName(m.key);
-		float bw = Type.SMALL.width(bound) + 12;
-		d.text(Type.SMALL, "Key", ix, mid(cy + 7.5F, Type.SMALL), Palette.SOFT);
-		d.rect(ix + iw - bw, cy + 1, bw, 13, 5, mine ? Theme.primary() : hover("bind" + m.name, ix, cy, iw, 15) ? 0x34FFFFFF : 0x1AFFFFFF);
-		d.text(Type.SMALL, bound, ix + iw - bw + 6, mid(cy + 7.5F, Type.SMALL), mine && light(Theme.primary()) ? 0xFF111114 : 0xFFFFFFFF);
-		if (!mine && pressed(ix, cy, iw, 15)) {
+		float bw = Type.SMALL.width(bound) + 14;
+		d.text(Type.BODY, "Key", ix, mid(cy + 8.5F, Type.BODY), Palette.TEXT);
+		d.rect(ix + iw - bw, cy + 1.5F, bw, 14, 5, mine ? Theme.primary() : hover("bind" + m.name, ix, cy, iw, 17) ? 0x34FFFFFF : 0x1AFFFFFF);
+		d.text(Type.SMALL, bound, ix + iw - bw + 7, mid(cy + 8.5F, Type.SMALL), mine && light(Theme.primary()) ? 0xFF111114 : 0xFFFFFFFF);
+		if (!mine && pressed(ix, cy, iw, 17)) {
 			binding = true;
-			binds = selected = m;
+			binds = m;
 			Sounds.play("click");
-			click = wait = -1;
+			wait = -1;
 		}
-		cy += 18;
-		for (Setting s : m.settings) if (s.visible()) cy += setting(d, m.name, s, ix, cy, iw, () -> m.changed(s)) + 3;
-		if (open < 0.8F) click = wait;
-		anim.set("tall" + m.name, cy - start + 5);
+		cy += 22;
+		for (Setting s : m.settings) if (s.visible()) cy += setting(d, m.name, s, ix, cy, iw, () -> m.changed(s)) + 5;
+		d.unclip();
+		if (!inside) click = wait;
+		setTall = cy - start + 8;
 		d.fade(base);
-		return ROW + (cy - start + 5) * open;
+		if (most > 0) d.rect(x + w - 4, top + 2 + (room - 6) * off / setTall, 1.5F, (room - 6) * room / setTall, 0.75F, 0x40FFFFFF);
+	}
+
+	private static void star(Module m) {
+		boolean on = !STARRED.remove(m.name);
+		if (on) STARRED.add(m.name);
+		Sounds.play("click", on ? 1.1F : 0.92F);
 	}
 
 	@Override
@@ -306,13 +350,13 @@ public final class HalcyonScreen extends UiScreen {
 	// ---- themes and profiles ----
 
 	private void themes(Draw d) {
-		float x = ox + 14, top = oy + 36, w = W - 28, cw = (w - 21) / 4, ch = 43;
+		float x = ox + 14, top = oy + 42, w = INNER - 28, cw = (w - 21) / 4, ch = 41;
 		for (int i = 0; i < Theme.ALL.size(); i++) {
 			Theme t = Theme.ALL.get(i);
-			float cx = x + i % 4 * (cw + 7), cy = top + i / 4 * (ch + 6);
+			float cx = x + i % 4 * (cw + 7), cy = top + i / 4 * (ch + 5);
 			float on = anim.to("theme" + i, t == Theme.current() ? 1 : 0, 14), hot = anim.to("themeh" + i, hover("theme" + i, cx, cy, cw, ch) ? 1 : 0, 16);
 			d.rect(cx, cy, cw, ch, 12, Theme.mix(0x10FFFFFF, 0x20FFFFFF, hot));
-			d.rect(cx + 6, cy + 6, cw - 12, 18, 6, (u, v) -> Theme.mix(t.first, t.second, u));
+			d.flow(cx + 6, cy + 6, cw - 12, 18, 6, (u, v) -> Theme.mix(t.first, t.second, u));
 			d.border(cx, cy, cw, ch, 12, 1, Theme.mix(0x10FFFFFF, t.first, on));
 			d.text(on > 0.5F ? Type.STRONG : Type.BODY, t.name, cx + 11, mid(cy + 33.5F, Type.BODY), 0xFFFFFFFF);
 			if (on > 0.02F) Svg.draw(d, "tick", cx + cw - 18, cy + 28.5F, 9, Theme.alpha(0xFFFFFFFF, on));
@@ -321,7 +365,7 @@ public final class HalcyonScreen extends UiScreen {
 				Sounds.play("click");
 			}
 		}
-		float y = top + (Theme.ALL.size() + 3) / 4 * (ch + 6) + 2, half = (w - 7) / 2;
+		float y = top + (Theme.ALL.size() + 3) / 4 * (ch + 5) + 2, half = (w - 7) / 2;
 		for (int i = 0; i < 2; i++) {
 			boolean second = i == 1;
 			float cx = x + i * (half + 7);
@@ -341,13 +385,13 @@ public final class HalcyonScreen extends UiScreen {
 				else custom.first = c;
 				Theme.select("Custom");
 			});
-			picker.x = ox + W + 8;
+			picker.x = Math.min(d.width() - Picker.W - 8, ox + INNER + 8);
 			picker.y = y - 120;
 		}
 	}
 
 	private void configs(Draw d) {
-		float x = ox + 14, top = oy + 36, w = W - 28;
+		float x = ox + 14, top = oy + 42, w = INNER - 28;
 		List<String> names = Config.profiles();
 		float cy = top;
 		if (!dev.halcyon.core.Edition.LEGIT) {
@@ -397,14 +441,8 @@ public final class HalcyonScreen extends UiScreen {
 
 	@Override
 	public boolean mouseScrolled(double sx, double sy, double horizontal, double amount) {
-		if (page >= THEMES) return true;
-		for (Category c : order.reversed()) {
-			float[] at = PLACES.get(c.name());
-			if (at == null || !over(at[0], at[1], PW, HEAD + anim.to("h" + c, 0, 0))) continue;
-			float most = Math.max(0, limits.getOrDefault(c, 0F) + 4 - (Math.min(Draw.size().h() - 46 - Math.max(0, at[1]), 430) - HEAD));
-			scrolls.put(c, Math.max(0, Math.min(most, scrolls.getOrDefault(c, 0F) - (float) amount * 36)));
-			break;
-		}
+		if (mx > ox + LIST) setOff -= (float) amount * 38;
+		else if (mx > ox) listOff -= (float) amount * ROW * 1.5F;
 		return true;
 	}
 
@@ -414,6 +452,28 @@ public final class HalcyonScreen extends UiScreen {
 		if (binding && binds != null) {
 			if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_DELETE || key == GLFW.GLFW_KEY_BACKSPACE) bind(-1);
 			else if (key != GLFW.GLFW_KEY_RIGHT_SHIFT) bind(key);
+			return true;
+		}
+		if (awaiting()) return super.keyPressed(event);
+		if (key == GLFW.GLFW_KEY_TAB) {
+			typing = !typing;
+			return true;
+		}
+		if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN) {
+			List<Module> all = list();
+			if (all.isEmpty()) return true;
+			int now = all.indexOf(selected);
+			choose(all.get(Math.floorMod(now + (key == GLFW.GLFW_KEY_DOWN ? 1 : now < 0 ? 0 : -1), all.size())));
+			reveal = true;
+			Sounds.play("hover");
+			return true;
+		}
+		if ((key == GLFW.GLFW_KEY_LEFT || key == GLFW.GLFW_KEY_RIGHT) && !typing) {
+			go(Math.floorMod(page - NOW + (key == GLFW.GLFW_KEY_RIGHT ? 1 : -1), CONFIGS - NOW + 1) + NOW);
+			return true;
+		}
+		if (key == GLFW.GLFW_KEY_ENTER && selected != null && list().contains(selected)) {
+			selected.toggle();
 			return true;
 		}
 		return super.keyPressed(event);

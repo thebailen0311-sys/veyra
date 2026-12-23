@@ -127,6 +127,20 @@ public abstract class Module {
 		return setting;
 	}
 
+	/** Its own switch for what {@link #plan} shows, or null when it has nothing to show. */
+	public Setting.Toggle shown;
+
+	public final void showable() {
+		shown = toggle("Show in the world", "Draws its target, aim and steps into the world. Colours and parts are in Module Renders", false);
+		// Right at the top, where you find it.
+		settings.remove(shown);
+		settings.add(0, shown);
+	}
+
+	/** Fills in what this module is doing right now. */
+	public void plan(dev.halcyon.visual.Guide.Plan p) {
+	}
+
 	private Setting.Choice preset;
 	private double[][] presetValues;
 	private Setting.Range[] presetTargets;
