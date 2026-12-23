@@ -58,7 +58,7 @@ static class Hardware {
 /// Looks for a newer launcher on GitHub and swaps it in after checking its SHA-256.
 static class Update {
 	public const string Version = "1.5.0";
-	public static string Tag = "", File = "", Sums = "";
+	public static string Tag = "", File = "", Sums = "", Notes = "";
 
 	/// "owner/name", from a file built into the launcher. Empty: no updates.
 	static string Repo() {
@@ -89,6 +89,7 @@ static class Update {
 		File = exe;
 		Sums = sums;
 		Tag = d.Text("tag_name").TrimStart('v');
+		Notes = d.Text("body");
 		return true;
 	}
 

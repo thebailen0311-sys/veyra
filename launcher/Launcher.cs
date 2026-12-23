@@ -624,6 +624,8 @@ class Launcher : Window {
 			try { fresh = Update.Look(); } catch (Exception) { }
 		});
 		if (fresh && where == "home" && tour == null && !busy) Go("home");
+		if (fresh && !testing) { AutoUpdate(); return; }
+		ShowUpdated();
 	}
 
 	async Task Opening() {
@@ -672,20 +674,72 @@ class Launcher : Window {
 
 	/// A newer launcher is waiting on GitHub.
 	bool fresh;
+	string next = "";
+	string updateNotes = "";
+	string updateTag = "";
+	bool updateRunning;
 
 	async void GetUpdate(Border b) {
 		if (busy) return;
 		busy = true;
 		((TextBlock) b.Child).Text = "Downloading " + Update.Tag;
-		string next = "";
 		bool ok = await Work(delegate { next = Update.Get(); });
 		busy = false;
 		if (!ok) {
 			((TextBlock) b.Child).Text = "Update to " + Update.Tag;
 			return;
 		}
+		Remember();
 		Process.Start(next);
 		Leave();
+	}
+
+	/// Leaves a note for the new launcher: its version and what changed.
+	void Remember() {
+		try {
+			Directory.CreateDirectory(Store.Root);
+			File.WriteAllText(IOPath.Combine(Store.Root, "updated"), Update.Tag + "\n" + (Update.Notes ?? ""));
+		} catch (Exception) { }
+	}
+
+	/// A new release is out: say so, show its notes, download it and start the new launcher.
+	async void AutoUpdate() {
+		if (busy || updateRunning || string.IsNullOrEmpty(Update.Tag)) return;
+		updateRunning = true;
+		updateNotes = Update.Notes ?? "";
+		updateTag = Update.Tag;
+		busy = true;
+		Say("New update released: v" + Update.Tag);
+		if (where == "home" && tour == null) Go("home");
+		bool ok = await Work(delegate { next = Update.Get(); });
+		busy = false;
+		updateRunning = false;
+		if (!ok) { if (where == "home" && tour == null) Go("home"); return; }
+		Remember();
+		Process.Start(next);
+		Leave();
+	}
+
+	/// After the restart into the new version: show what changed, once.
+	void ShowUpdated() {
+		try {
+			string f = IOPath.Combine(Store.Root, "updated");
+			if (!File.Exists(f)) return;
+			string all = File.ReadAllText(f);
+			int split = all.IndexOf('\n');
+			updateTag = (split < 0 ? all : all.Substring(0, split)).Trim();
+			updateNotes = (split < 0 ? "" : all.Substring(split + 1)).Trim();
+			if (updateNotes == "") { updateTag = ""; File.Delete(f); return; }
+			Say("Updated to v" + updateTag);
+			if (where == "home" && tour == null) Go("home");
+		} catch (Exception) { }
+	}
+
+	void DismissNotes() {
+		updateNotes = "";
+		updateTag = "";
+		try { File.Delete(IOPath.Combine(Store.Root, "updated")); } catch (Exception) { }
+		if (where == "home" && tour == null) Go("home");
 	}
 
 	// ---- tutorial: five short cards, once on the first start and again from the question mark ----
@@ -966,6 +1020,24 @@ class Launcher : Window {
 		var sub = Ui.Text(now == null ? "Make your first instance to start playing." : "Minecraft " + now.Game + (now.Veyra ? now.Legit ? " with Veyra Legit" : " with Veyra PvP" : ""), 15, "#A4A4AD");
 		sub.Margin = new Thickness(1, 6, 0, 0);
 		col.Children.Add(Ui.Rise(sub, 100, 20));
+		if (updateNotes != "") {
+			var notesBox = new Border { CornerRadius = new CornerRadius(14), Background = Ui.Paint("#D0151517"), Padding = new Thickness(14), Margin = new Thickness(0, 16, 0, 0) };
+			var notesStack = new StackPanel();
+			notesStack.Children.Add(Ui.Text((updateRunning ? "New update released: v" : "Updated to v") + updateTag + (updateRunning ? " - downloading..." : ""), 13, "#7DEBFF", true));
+			var notesText = Ui.Text(updateNotes.Length > 700 ? updateNotes.Substring(0, 700) + "..." : updateNotes, 12.5, "#C8C8D0");
+			notesText.TextWrapping = TextWrapping.Wrap;
+			notesText.MaxHeight = 150;
+			notesText.Margin = new Thickness(0, 6, 0, 0);
+			notesStack.Children.Add(notesText);
+			if (!updateRunning) {
+				Border ok = Ui.Button("Got it", false, delegate { DismissNotes(); }, 30);
+				ok.HorizontalAlignment = HorizontalAlignment.Left;
+				ok.Margin = new Thickness(0, 10, 0, 0);
+				notesStack.Children.Add(ok);
+			}
+			notesBox.Child = notesStack;
+			col.Children.Add(Ui.Rise(notesBox, 200));
+		}
 		if (now != null) {
 			var chip = AccountChip();
 			chip.Margin = new Thickness(0);
