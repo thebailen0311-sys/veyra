@@ -17,7 +17,8 @@
       "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/1d1401f",
       "sha256": "ef782f62d649093c4558e1336b7f5bcfe0c79a82f0dfa21583da9d030bf75860",
       "file_size": 27801600,
-      "is_latest": true
+      "is_latest": true,
+      "download_url": "https://github.com/thebailen0311-sys/veyra/releases/download/v1.5.2/VeyraLauncher.exe"
     },
     {
       "version": "1.5.2",
