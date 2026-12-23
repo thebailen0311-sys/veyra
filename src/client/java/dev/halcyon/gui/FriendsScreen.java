@@ -1,6 +1,7 @@
 package dev.halcyon.gui;
 
 import dev.halcyon.core.Theme;
+import dev.halcyon.cosmetic.Emotes;
 import dev.halcyon.hud.HudElement;
 import dev.halcyon.hud.Sounds;
 import dev.halcyon.misc.Link;
@@ -44,6 +45,12 @@ public final class FriendsScreen extends UiScreen {
 		if (f.on()) return f.server().isEmpty() ? "Online" : f.server();
 		long m = (System.currentTimeMillis() - f.seen()) / 60000;
 		return f.seen() == 0 ? "Offline" : m < 2 ? "Just left" : m < 60 ? "Seen " + m + " min ago" : m < 2880 ? "Seen " + m / 60 + " h ago" : "Seen " + m / 1440 + " days ago";
+	}
+
+	/** What somebody on this server is doing, or nothing. */
+	private static String emote(Link.Other o) {
+		var all = Emotes.Emote.values();
+		return o == null || o.emote < 0 || o.emote >= all.length ? "" : all[o.emote].title;
 	}
 
 	@Override
@@ -104,13 +111,13 @@ public final class FriendsScreen extends UiScreen {
 		all.sort(Comparator.comparing((Link.Friend f) -> !f.on()).thenComparing(f -> f.name().toLowerCase(java.util.Locale.ROOT)));
 		cy = head(d, all.isEmpty() ? "No friends yet" : "Friends  " + all.stream().filter(Link.Friend::on).count() + "/" + all.size(), x, cy);
 		for (Link.Friend f : all) {
-			String id = "f" + f.id();
+			String id = "f" + f.id(), doing = emote(link.others.get(f.id()));
 			boolean seen = my >= top && my < top + tall, here = f.id().equals(chosen);
 			float on = anim.to(id, here ? 1 : seen && hover(id, x + 6, cy, w - 12, 26) ? 0.5F : 0, 18);
 			d.rect(x + 6, cy, w - 12, 26, 7, Theme.alpha(0x26FFFFFF, on));
 			d.circle(x + 15, cy + 9.5F, 2.6F, f.on() ? GREEN : 0xFF55555E);
 			d.text(Type.STRONG, Type.STRONG.fit(f.name(), w - 60), x + 23, mid(cy + 9, Type.STRONG), f.on() ? Palette.TEXT : Palette.SOFT);
-			d.text(Type.SMALL, Type.SMALL.fit(status(f), w - 50), x + 23, mid(cy + 19, Type.SMALL), Palette.FAINT);
+			d.text(Type.SMALL, Type.SMALL.fit(doing.isEmpty() ? status(f) : "Emote: " + doing, w - 50), x + 23, mid(cy + 19, Type.SMALL), Palette.FAINT);
 			int news = link.unread.getOrDefault(f.id(), 0);
 			if (news > 0) {
 				d.circle(x + w - 18, cy + 13, 6.5F, Theme.primary());
@@ -126,6 +133,20 @@ public final class FriendsScreen extends UiScreen {
 				text[1] = "";
 			}
 			cy += 28;
+		}
+		var here = link.others.entrySet().stream().filter(e -> !link.friends.containsKey(e.getKey())).sorted(Comparator.comparing(e -> e.getValue().name.toLowerCase(java.util.Locale.ROOT))).toList();
+		if (!here.isEmpty()) {
+			cy = head(d, "On Veyra here  " + here.size(), x, cy);
+			for (var e : here) {
+				Link.Other o = e.getValue();
+				String doing = emote(o);
+				boolean free = !link.asked.containsKey(e.getKey()) && !link.asks.containsKey(e.getKey());
+				d.circle(x + 15, cy + 9.5F, 2.6F, GREEN);
+				d.text(Type.STRONG, Type.STRONG.fit(o.name, w - 80), x + 23, mid(cy + 9, Type.STRONG), Palette.TEXT);
+				d.text(Type.SMALL, Type.SMALL.fit(doing.isEmpty() ? "On this server" : "Emote: " + doing, w - 80), x + 23, mid(cy + 19, Type.SMALL), Palette.FAINT);
+				if (free && button(d, "ask" + e.getKey(), "Add", x + w - 50, cy + 5, 40, 16, false) && my >= top && my < top + tall) link.add(o.name);
+				cy += 28;
+			}
 		}
 		if (!link.asked.isEmpty()) {
 			cy = head(d, "Asked", x, cy);

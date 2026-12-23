@@ -550,6 +550,8 @@ public final class HalcyonTest implements FabricClientGameTest {
 				check(ctx.computeOnClient(mc -> dev.halcyon.misc.Social.sound(bot, 4) != null), "another one's own emote sound has come");
 				ctx.runOnClient(mc -> link[0].emote(4));
 				run.accept(12);
+				check(ctx.computeOnClient(mc -> dev.halcyon.misc.Social.link().others.get(bot).emote) == 4, "the plugin tells a stranger's emote");
+				screen(ctx, "tide-here", dev.halcyon.gui.FriendsScreen::new);
 				int heard = ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Emotes.heard());
 				check(heard == 2, "and is what you hear (" + heard + ")");
 				ctx.runOnClient(mc -> link[0].add(mc.getUser().getName()));

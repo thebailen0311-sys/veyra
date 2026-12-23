@@ -57,7 +57,7 @@ static class Hardware {
 
 /// Looks for a newer launcher on GitHub and swaps it in after checking its SHA-256.
 static class Update {
-	public const string Version = "1.5.3";
+	public const string Version = "1.5.4";
 	public static string Tag = "", File = "", Sums = "", Notes = "";
 
 	/// "owner/name", from a file built into the launcher. Empty: no updates.
