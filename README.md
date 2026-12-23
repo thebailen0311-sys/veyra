@@ -18,6 +18,18 @@ You need Java 21 for 1.21.11 and Java 25 for 26.x. `SHA256SUMS.txt` in every rel
 
 **PvP** adds combat modules, macros, ESP and sparring bots. Most servers forbid these and will ban you for them. Use them in single player, against the bots or where the server allows them. Veyra does not hide from anticheats.
 
+## What is in it
+
+- **World Look**: the whole world as deep sea, living night, liquid chrome, prism glass, magma core, deep ice, open space, void, eclipse, oil painting or hologram. *Moods* set sky, world, colours and theme with one click.
+- **Domain**: bind a key and a dome opens around you with another world inside.
+- **Armour Shader**: chrome, plasma, void, prism glass, inferno, nebula or an energy shield on worn armour.
+- **Swing Style** and **Impact**: your own swing animations, light behind the blade, hits that bend the screen.
+- **Emotes**: hold the Emotes key for the wheel. Take the L, Griddy, Twerk, Scuba, Floss, Dab, Wave, Sit.
+
+The world looks are drawn at half size and brought back along the edges of things. *Detail* on Auto goes down to a third when the frame rate drops. All of this shows only on your own screen.
+
+Other Veyra players can see your icon and emotes if both use the same relay. `relay/relay.py` is that server; it is off until you enter an address, and it gets your player id, a hash of the server address and the emote.
+
 ## Build
 
 ```
