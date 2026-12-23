@@ -59,7 +59,7 @@ public final class Movement {
 		private boolean pull, turn, synthetic;
 
 		public SprintReset() {
-			super("Sprint Reset", "W-taps or S-taps so every hit knocks back fully", Category.COMBAT, false);
+			super("W-Tap / S-Tap", "W-taps or S-taps so every hit knocks back fully", Category.COMBAT, false);
 			presets(2, new String[] {"Relaxed", "Balanced", "Fast"}, new double[][] {{4, 3, 1}, {3, 2, 0}, {2, 1, 0}}, release, back, delay);
 		}
 
@@ -129,6 +129,12 @@ public final class Movement {
 		void tick(LocalPlayer self) {
 			if (back >= 0) {
 				// The totem is in your hand for a tick, then goes over, then your own item comes back.
+				if (hold > 0 && !self.getInventory().getItem(self.getInventory().getSelectedSlot()).is(Items.TOTEM_OF_UNDYING) && hold > 1) {
+					// Another slot was chosen before the swap: nothing goes over, and that slot stays.
+					hold = 0;
+					back = -1;
+					return;
+				}
 				if (hold > 0 && --hold == 1 && mc.gui.screen() == null) Keys.press(mc.options.keySwapOffhand);
 				if (hold > 0) return;
 				self.getInventory().setSelectedSlot(back);
@@ -141,6 +147,11 @@ public final class Movement {
 				return;
 			}
 			if (--wait > 0) return;
+			// One swap at a time.
+			if (HitSwap.pending() || dev.halcyon.core.Modules.mace.pending()) {
+				wait = 1;
+				return;
+			}
 			wait = delay.i();
 			int now = self.getInventory().getSelectedSlot();
 			self.getInventory().setSelectedSlot(slot);

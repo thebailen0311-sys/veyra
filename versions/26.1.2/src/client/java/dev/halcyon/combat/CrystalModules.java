@@ -63,7 +63,7 @@ public final class CrystalModules {
 		/** Takes the item into the hand. True once it has been there for a tick, so it is seen before it is used. */
 		final boolean take(LocalPlayer self, int slot) {
 			if (slot < 0) return false;
-			if (from < 0) from = self.getInventory().getSelectedSlot();
+			if (from < 0) from = HitSwap.home(self);
 			if (self.getInventory().getSelectedSlot() != slot) {
 				self.getInventory().setSelectedSlot(slot);
 				since = self.tickCount;

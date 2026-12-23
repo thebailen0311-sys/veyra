@@ -132,7 +132,7 @@ public final class CartMacro extends Module {
 			rest();
 			return false;
 		}
-		from = self.getInventory().getSelectedSlot();
+		from = HitSwap.home(self);
 		mc.gameMode.releaseUsingItem(self);
 		shooting = true;
 		boolean lies = mc.level.getBlockState(cart.above()).is(BlockTags.RAILS);
@@ -186,7 +186,7 @@ public final class CartMacro extends Module {
 				return;
 			}
 		}
-		if (from < 0) from = self.getInventory().getSelectedSlot();
+		if (from < 0) from = HitSwap.home(self);
 		renew(self);
 		if (cart != null) Look.toward(point(self, step == Step.FIRE || step == Step.READY && crossbow ? fire : cart), silent.on, speed.get() + 10, smoothing.get());
 		if (wait > 0) {
@@ -290,7 +290,7 @@ public final class CartMacro extends Module {
 		start();
 		cart = spot;
 		yours = true;
-		from = self.getInventory().getSelectedSlot();
+		from = HitSwap.home(self);
 		// This short a pull shoots nothing.
 		mc.options.keyUse.setDown(false);
 		mc.gameMode.releaseUsingItem(self);

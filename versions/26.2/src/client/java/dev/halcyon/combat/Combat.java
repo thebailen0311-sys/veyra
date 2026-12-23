@@ -37,6 +37,7 @@ public final class Combat {
 		if (self != null) Modules.pilot.outcome(self);
 		if (self == null || self.isDeadOrDying()) {
 			Look.reset();
+			HitSwap.reset();
 			return;
 		}
 		// The server forgets a fall when you rise and after a smash. The client keeps counting unless told.
@@ -66,7 +67,13 @@ public final class Combat {
 
 	/** The game reads no keys while a screen is open, so what works inside one runs after the tick. */
 	public static void afterTick(LocalPlayer self) {
-		if (self.isDeadOrDying()) return;
+		if (self.isDeadOrDying()) {
+			Look.reset();
+			HitSwap.reset();
+			return;
+		}
+		// A silent turn has to find its way back here too, or it would stay frozen behind the open screen.
+		if (Minecraft.getInstance().gui.screen() != null) Look.tick();
 		Modules.inventoryTotem.tick(self);
 		Refill.tick(self);
 		if (Minecraft.getInstance().gui.screen() != null) Modules.pilot.whileOpen(self);

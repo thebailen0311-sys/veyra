@@ -26,7 +26,7 @@ import net.minecraft.world.phys.EntityHitResult;
 public final class HitSwap {
 	private static final Minecraft mc = Minecraft.getInstance();
 	private static boolean busy;
-	private static int back = -1, backIn, rest, raised;
+	private static int back = -1, backIn, rest, raised, mine = -1;
 
 	private HitSwap() {
 	}
@@ -74,11 +74,13 @@ public final class HitSwap {
 			LivingEntity target = follow;
 			follow = null;
 			if (back < 0) back = self.getInventory().getSelectedSlot();
-			self.getInventory().setSelectedSlot(followWith);
+			self.getInventory().setSelectedSlot(mine = followWith);
 			backIn = Math.max(1, Modules.breaker.back.i()) + 1;
 			mc.hitResult = Look.pick();
 			if (aimed() == target) direct(() -> ((ClickBridge) mc).halcyon$attack());
 		}
+		// You picked another slot in the meantime: that one stays.
+		if (back >= 0 && self.getInventory().getSelectedSlot() != mine) back = -1;
 		if (back >= 0 && --backIn <= 0) {
 			self.getInventory().setSelectedSlot(back);
 			back = -1;
@@ -179,7 +181,25 @@ public final class HitSwap {
 		if (to < 0 || to == from) return;
 		if (back < 0) back = from;
 		backIn = Math.max(1, ticks);
-		self.getInventory().setSelectedSlot(to);
+		self.getInventory().setSelectedSlot(mine = to);
+	}
+
+	/** Another item is in your hand for a moment and yours comes back by itself. */
+	static boolean pending() {
+		return back >= 0;
+	}
+
+	/** The slot that is really yours; whoever asks brings it back from now on. */
+	static int home(LocalPlayer self) {
+		int slot = back >= 0 ? back : self.getInventory().getSelectedSlot();
+		back = -1;
+		return slot;
+	}
+
+	static void reset() {
+		back = mine = -1;
+		stunning = follow = null;
+		rest = raised = 0;
 	}
 
 	static int slot(Predicate<ItemStack> wanted) {

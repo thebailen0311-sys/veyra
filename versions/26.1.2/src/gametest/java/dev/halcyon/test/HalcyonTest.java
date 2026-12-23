@@ -370,10 +370,10 @@ public final class HalcyonTest implements FabricClientGameTest {
 			Modules.aim.setEnabled(true);
 			dev.halcyon.hud.Toasts.success("Crossbow Cart", "Cart set off");
 		});
-		for (String m : new String[] {"Sprint Reset", "Jump Reset", "Auto Totem", "Attribute Swap", "Spear Aim"}) module(m).setEnabled(true);
+		for (String m : new String[] {"W-Tap / S-Tap", "Jump Reset", "Auto Totem", "Attribute Swap", "Spear Aim"}) module(m).setEnabled(true);
 		ctx.waitTicks(16);
 		ctx.takeScreenshot("hud");
-		for (String m : new String[] {"Sprint Reset", "Jump Reset", "Auto Totem", "Attribute Swap", "Spear Aim"}) module(m).setEnabled(false);
+		for (String m : new String[] {"W-Tap / S-Tap", "Jump Reset", "Auto Totem", "Attribute Swap", "Spear Aim"}) module(m).setEnabled(false);
 		ctx.runOnClient(mc -> {
 			HalcyonScreen.open(Category.VISUALS, module("3D ESP"));
 			mc.setScreen(new HalcyonScreen());
@@ -1087,7 +1087,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 			world.getServer().runCommand("item replace entity @a weapon.mainhand with netherite_sword");
 			world.getServer().runCommand("tp @p 8.5 -60 0.5 0 5");
 			world.getServer().runCommand("summon zombie 8.5 -60 7.6 " + ZOMBIE);
-			choose("Sprint Reset", "Tap", mode);
+			choose("W-Tap / S-Tap", "Tap", mode);
 			ctx.waitTicks(15);
 			Modules.sprintReset.setEnabled(true);
 			Modules.trigger.setEnabled(true);

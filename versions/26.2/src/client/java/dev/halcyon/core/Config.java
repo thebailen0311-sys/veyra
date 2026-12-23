@@ -83,6 +83,8 @@ public final class Config {
 				for (var e : root.getAsJsonObject("panels").entrySet()) dev.halcyon.gui.HalcyonScreen.places().put(e.getKey(), GSON.fromJson(e.getValue(), float[].class));
 			}
 			JsonObject modules = root.has("modules") ? root.getAsJsonObject("modules") : new JsonObject();
+			// Its name until 1.5.0.
+			if (modules.has("Sprint Reset") && !modules.has("W-Tap / S-Tap")) modules.add("W-Tap / S-Tap", modules.get("Sprint Reset"));
 			for (Module m : Modules.all()) {
 				if (!modules.has(m.name)) continue;
 				JsonObject o = modules.getAsJsonObject(m.name);

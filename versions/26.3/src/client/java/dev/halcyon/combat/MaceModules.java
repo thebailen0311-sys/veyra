@@ -49,7 +49,7 @@ public final class MaceModules {
 
 		private LivingEntity target, slam, diving;
 		private long acquired;
-		private int returnTo = -1, returnIn, slamIn, rest;
+		private int returnTo = -1, returnIn, slamIn, rest, mine = -1;
 		private boolean skip, plain;
 
 		public AutoMace() {
@@ -66,6 +66,7 @@ public final class MaceModules {
 		}
 
 		void tick(LocalPlayer self) {
+			if (returnTo >= 0 && self.getInventory().getSelectedSlot() != mine) returnTo = -1;
 			if (returnTo >= 0 && slam == null && --returnIn <= 0) {
 				self.getInventory().setSelectedSlot(returnTo);
 				returnTo = -1;
@@ -128,6 +129,10 @@ public final class MaceModules {
 			}
 		}
 
+		boolean pending() {
+			return returnTo >= 0;
+		}
+
 		private static int mace(LocalPlayer self) {
 			return HitSwap.slot(s -> s.getItem() instanceof MaceItem);
 		}
@@ -147,10 +152,10 @@ public final class MaceModules {
 		}
 
 		private void hit(LocalPlayer self, int slot) {
-			int from = self.getInventory().getSelectedSlot();
+			int from = HitSwap.home(self);
 			if (returnTo < 0 && from != slot) returnTo = from;
 			returnIn = back.i();
-			self.getInventory().setSelectedSlot(slot);
+			self.getInventory().setSelectedSlot(mine = slot);
 			if (Look.silentNow()) mc.hitResult = Look.pick();
 			HitSwap.direct(() -> ((ClickBridge) mc).halcyon$attack());
 		}
@@ -219,7 +224,7 @@ public final class MaceModules {
 			if (step == 0) {
 				boolean swapping = mode.is("On");
 				if (!swapping && from < 0) {
-					from = self.getInventory().getSelectedSlot();
+					from = HitSwap.home(self);
 					self.getInventory().setSelectedSlot(spear);
 					return;
 				}
@@ -232,8 +237,8 @@ public final class MaceModules {
 				return;
 			}
 			if (step == 1) {
-				if (from < 0) from = self.getInventory().getSelectedSlot();
 				boolean held = self.getInventory().getSelectedSlot() == spear;
+				if (from < 0) from = HitSwap.home(self);
 				self.getInventory().setSelectedSlot(spear);
 				step = 2;
 				if (!held && hold.i() > 0) {
