@@ -1,6 +1,22 @@
 {
-  "updated": "2026-12-23T16:22:28Z",
+  "updated": "2026-12-23T16:26:50Z",
   "entries": [
+    {
+      "version": "1.5.4",
+      "title": "See who is on Veyra around you",
+      "summary": "Veyra 1.5.4 lists everyone with Veyra on Tide MC in the Friends screen, with the emote they are doing.",
+      "changes": [
+        "Friends (O): new list, On Veyra here, with an Add button for each player. Needs the VeyraFriends plugin on the server.",
+        "Friends also show the emote they are doing.",
+        "The friends features are new and not yet tested in game. Please report problems."
+      ],
+      "date": "2026-12-23",
+      "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/94484c1",
+      "sha256": "7fc9f69b7d3d97b484d5c07aaeeb2a8a24eaf820903c7e90a635eb550867b753",
+      "file_size": 28001792,
+      "is_latest": true,
+      "download_url": "https://github.com/thebailen0311-sys/veyra/releases/download/v1.5.4/VeyraLauncher.exe"
+    },
     {
       "version": "1.5.3",
       "title": "Friends, icons and shared emotes on Tide MC",
@@ -16,7 +32,7 @@
       "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/f4e3b87",
       "sha256": "abece366e011e5d1ba67e5237a1d55c9c1f19c10dafd7e2c9bc284b9bbc06860",
       "file_size": 27997696,
-      "is_latest": true,
+      "is_latest": false,
       "download_url": "https://github.com/thebailen0311-sys/veyra/releases/download/v1.5.3/VeyraLauncher.exe"
     },
     {
