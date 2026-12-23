@@ -1,6 +1,26 @@
 {
-  "updated": "2026-12-23T16:55:42Z",
+  "updated": "2026-12-23T17:38:14Z",
   "entries": [
+    {
+      "version": "1.5.7",
+      "title": "Toilet, GG EZ and a new launcher",
+      "summary": "Three new emotes, emotes that everyone on the server can see, and a launcher with a living world behind it.",
+      "changes": [
+        "New emote: Toilet. Sit down, flush, regret it. The mess flies, sticks to the ground and stains whoever stands too close.",
+        "New emote: GG EZ, with pink cheeks, cat paws, hearts and pastel letters.",
+        "New emote: Bad Dog, with a talking dog head.",
+        "Players without Veyra see the emotes too, as a copy made of blocks. The server needs the VeyraFriends plugin 1.2.0.",
+        "The launcher flies over a small world of blocks that takes the colours of your style, with a new side bar.",
+        "Updates have their own screen with real progress, and this page shows what every version brought.",
+        "Twerk with several sounds never plays the same one twice in a row."
+      ],
+      "date": "2026-12-23",
+      "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/4b68d04",
+      "sha256": "c871e0dd7bde7b83152d91a28e71a4f3af622f90f90512048d64d2b379fe0c3d",
+      "file_size": 30688256,
+      "is_latest": true,
+      "download_url": "https://github.com/thebailen0311-sys/veyra/releases/download/v1.5.7/VeyraLauncher.exe"
+    },
     {
       "version": "1.5.5",
       "title": "6 7 emote and everyone's cosmetics",
@@ -16,7 +36,7 @@
       "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/7fa2d1b",
       "sha256": "c3ea0f87130c43997bb9c90288c42796dd6a9a2c09346be453241873090ee87b",
       "file_size": 28680192,
-      "is_latest": true,
+      "is_latest": false,
       "download_url": "https://github.com/thebailen0311-sys/veyra/releases/download/v1.5.5/VeyraLauncher.exe"
     },
     {
