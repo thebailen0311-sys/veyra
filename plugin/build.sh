@@ -7,7 +7,7 @@ rm -rf build/plugin; mkdir -p build/plugin dist
 javac -encoding UTF-8 --release 21 -nowarn -cp "$CP" -d build/plugin plugin/src/dev/veyra/server/*.java
 cp plugin/plugin.yml plugin/config.yml plugin/res/blocks.txt build/plugin/
 mkdir -p build/plugin/emotes; cp src/client/resources/assets/halcyon/emotes/*.json build/plugin/emotes/
-jar cf dist/VeyraFriends-1.2.0.jar -C build/plugin .
+jar cf dist/VeyraFriends-1.2.1.jar -C build/plugin .
 
 # The sounds alone, as a resource pack for players without Veyra.
 P=build/soundpack; rm -rf $P; mkdir -p $P/assets/veyra/sounds; cp src/client/resources/assets/halcyon/sounds/emote/*.ogg $P/assets/veyra/sounds/

@@ -26,7 +26,7 @@ public final class World3D {
 	private static final double FAR = 72;
 
 	private enum Layer {
-		SIGIL, SHOCK, VEIL, FACET, RIBBON, ORB, FLARE, BOX, HOLO, EDGE, BOX_THROUGH, HOLO_THROUGH, EDGE_THROUGH, RETICLE, FLAME, GUIDE;
+		SOLID, SIGIL, SHOCK, VEIL, FACET, RIBBON, ORB, FLARE, BOX, HOLO, EDGE, BOX_THROUGH, HOLO_THROUGH, EDGE_THROUGH, RETICLE, FLAME, GUIDE;
 
 		final RenderType type;
 		private float[] data = new float[5 * 256];
@@ -34,13 +34,13 @@ public final class World3D {
 		private int size;
 
 		Layer() {
-			RenderPipeline pipeline = RenderPipelines.register(name().equals("RETICLE") ? builder(name()).withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST).build() : ordinal() >= 14 ? pipeline(name()) : ordinal() >= 7 ? boxPipeline(name()) : pipeline(name()));
+			RenderPipeline pipeline = RenderPipelines.register(name().equals("SOLID") ? builder(name()).withDepthWrite(true).build() : name().equals("RETICLE") ? builder(name()).withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST).build() : ordinal() >= 15 ? pipeline(name()) : ordinal() >= 8 ? boxPipeline(name()) : pipeline(name()));
 			type = RenderType.create("halcyon_" + name().toLowerCase(), RenderSetup.builder(pipeline).createRenderSetup());
 		}
 
 		/** Whether it gives off light; block and player boxes stay plain lines. */
 		boolean glows() {
-			return ordinal() < 7 && this != FACET || ordinal() >= 14;
+			return ordinal() < 8 && this != FACET && this != SOLID || ordinal() >= 15;
 		}
 
 		void vertex(double x, double y, double z, float u, float v, int c) {
@@ -79,7 +79,7 @@ public final class World3D {
 
 	/** Box with lit edges. Faces is a bit per side (down, up, north, south, west, east); colours blend from bottom to top. */
 	public static void box(double x0, double y0, double z0, double x1, double y1, double z1, int low, int high, int look, boolean through, int faces) {
-		Layer l = LAYERS[7 + look + (through ? 3 : 0)];
+		Layer l = LAYERS[8 + look + (through ? 3 : 0)];
 		if ((faces & 1) != 0) face(l, x0, y0, z0, low, x1, y0, z0, low, x1, y0, z1, low, x0, y0, z1, low);
 		if ((faces & 2) != 0) face(l, x0, y1, z0, high, x1, y1, z0, high, x1, y1, z1, high, x0, y1, z1, high);
 		if ((faces & 4) != 0) face(l, x0, y0, z0, low, x1, y0, z0, low, x1, y1, z0, high, x0, y1, z0, high);
@@ -323,6 +323,18 @@ public final class World3D {
 			lx = nx;
 			lz = nz;
 		}
+	}
+
+	/** One corner of something that hides what is behind it; four make a piece. */
+	public static void solid(double x, double y, double z, int color) {
+		boolean before = bright;
+		Layer.SOLID.vertex(x, y, z, 0, 0, color);
+		bright = before;
+	}
+
+	/** Whether a side at this place that looks this way can be seen from here. */
+	public static boolean faces(double x, double y, double z, double nx, double ny, double nz) {
+		return (ex - x) * nx + (ey - y) * ny + (ez - z) * nz > 0;
 	}
 
 	/** One solid four-sided piece in four colours, both sides of it. */

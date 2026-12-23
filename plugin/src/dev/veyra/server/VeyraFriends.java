@@ -33,6 +33,7 @@ public final class VeyraFriends extends JavaPlugin implements Listener {
 		if (getConfig().getBoolean("emotes-for-everyone", true)) {
 			stage = new Stage(this, hub::veyra);
 			hub.emotes = stage::emote;
+			if (getConfig().getBoolean("models-for-everyone", true)) hub.models = stage::model;
 			getServer().getPluginManager().registerEvents(stage, this);
 			getServer().getScheduler().runTaskTimer(this, stage::tick, 1, 1);
 			for (Player p : getServer().getOnlinePlayers()) stage.look(p);

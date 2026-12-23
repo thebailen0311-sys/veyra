@@ -37,6 +37,14 @@ public final class HalcyonTest implements FabricClientGameTest {
 	@Override
 	public void runTest(ClientGameTestContext ctx) {
 		ctx.getInput().resizeWindow(1920, 1080);
+		if ("cast".equals(System.getenv("HALCYON_ONLY"))) {
+			cast(ctx);
+			return;
+		}
+		if ("dog".equals(System.getenv("HALCYON_ONLY"))) {
+			dog(ctx);
+			return;
+		}
 		if ("scenes".equals(System.getenv("HALCYON_ONLY"))) {
 			scenes(ctx);
 			return;
@@ -113,7 +121,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 					int k = i;
 					world.getServer().runOnServer(sv -> dev.halcyon.bot.Trainer.ladder(sv, k, at[0], at[1], at[2], 24, HalcyonTest::say));
 				}
-				else world.getServer().runOnServer(sv -> dev.halcyon.bot.Trainer.train(sv, kit, at[0], at[1], at[2], Double.parseDouble(minutes), java.nio.file.Path.of("C:/Users/Trace/Desktop/Halcyon/build/train/tactics-" + new String[] {"spear", "mace", "rocket"}[kit] + ".json"), HalcyonTest::say));
+				else world.getServer().runOnServer(sv -> dev.halcyon.bot.Trainer.train(sv, kit, at[0], at[1], at[2], Double.parseDouble(minutes), java.nio.file.Path.of(System.getenv("USERPROFILE") + "/Desktop/Halcyon/build/train/tactics-" + new String[] {"spear", "mace", "rocket"}[kit] + ".json"), HalcyonTest::say));
 				return;
 			}
 
@@ -469,6 +477,109 @@ public final class HalcyonTest implements FabricClientGameTest {
 
 	/** The home server: the sign in the skin layers, then the plugin's own code behind the server of this world. */
 	/** The toilet from start to end with somebody next to it, and GG EZ. */
+	private void cast(ClientGameTestContext ctx) {
+		try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
+			world.getServer().runCommand("time set 1000");
+			world.getServer().runCommand("gamemode creative @a");
+			ctx.runOnClient(mc -> {
+				((Setting.Choice) module("My Model").setting("Character")).index = 1;
+				module("My Model").setEnabled(true);
+				mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
+			});
+			ctx.waitTicks(60);
+			for (int i = 1; i < 4; i++) {
+				int n = i;
+				ctx.runOnClient(mc -> ((Setting.Choice) module("My Model").setting("Character")).index = n);
+				ctx.waitTicks(40);
+				check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Person.replaces(mc.player.getId())), "character " + n + " is worn");
+				ctx.takeScreenshot("cast-" + n + "-front");
+				world.getServer().runCommand("item replace entity @p weapon.mainhand with diamond_sword");
+				ctx.runOnClient(mc -> {
+					mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+					module("Cape").setEnabled(true);
+					module("Headwear").setEnabled(true);
+				});
+				ctx.waitTicks(5);
+				ctx.getInput().holdKey(o -> o.keyUp);
+				ctx.waitTicks(9);
+				ctx.takeScreenshot("cast-" + n + "-walk");
+				ctx.getInput().releaseKey(o -> o.keyUp);
+				world.getServer().runCommand("item replace entity @p weapon.mainhand with air");
+				ctx.runOnClient(mc -> {
+					module("Cape").setEnabled(false);
+					module("Headwear").setEnabled(false);
+					mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+				});
+				ctx.waitTicks(15);
+				ctx.takeScreenshot("cast-" + n + "-hand");
+				ctx.runOnClient(mc -> mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT));
+			}
+			ctx.runOnClient(mc -> {
+				module("My Model").setEnabled(false);
+				module("Finisher").setEnabled(true);
+				mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+				mc.player.setXRot(14);
+			});
+			float[][] shots = {{0.5F, 0.78F, 1.05F, 1.7F, 2.4F}, {0.25F, 0.47F, 0.8F, 1.7F, 2.2F}, {0.3F, 0.5F, 0.75F, 1.1F, 2.0F}};
+			for (int i = 1; i < 4; i++) {
+				int n = i;
+				ctx.runOnClient(mc -> ((Setting.Choice) module("Finisher").setting("Style")).index = n);
+				ctx.waitTicks(30);
+				for (float at : shots[n - 1]) {
+					// The clock runs on while pictures are written, so each one gets a run of its own that is already this old.
+					ctx.runOnClient(mc -> {
+						try {
+							var f = module("Finisher");
+							var add = f.getClass().getDeclaredMethod("add", net.minecraft.world.phys.Vec3.class);
+							add.setAccessible(true);
+							var list = f.getClass().getDeclaredField("list");
+							list.setAccessible(true);
+							var all = (java.util.ArrayDeque<double[]>) list.get(f);
+							all.clear();
+							double a = Math.toRadians(mc.player.getYRot());
+							add.invoke(f, mc.player.position().add(-Math.sin(a) * 4.5, 0, Math.cos(a) * 4.5));
+							all.getLast()[3] -= at;
+						} catch (ReflectiveOperationException e) {
+							throw new RuntimeException(e);
+						}
+					});
+					ctx.takeScreenshot("cast-finisher-" + n + "-" + at);
+				}
+			}
+			double[] cost = new double[3];
+			float[] pose = new float[dev.halcyon.cosmetic.Person.POSE];
+			for (int i = 0; i < 3; i++) {
+				int n = i;
+				for (int k = 0; k < 40; k++) {
+					double took = ctx.computeOnClient(mc -> {
+						long from = System.nanoTime();
+						dev.halcyon.cosmetic.Person.stage(n, pose, mc.player.getX(), mc.player.getY(), mc.player.getZ() + 4, 0, 1, 1);
+						return (System.nanoTime() - from) / 1.0E6;
+					});
+					if (k >= 20) cost[i] += took / 20;
+					ctx.waitTick();
+				}
+			}
+			say("a finisher costs " + java.util.Arrays.toString(cost) + " ms a frame");
+		}
+	}
+
+	private void dog(ClientGameTestContext ctx) {
+		try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
+			world.getClientLevel().waitForChunksRender();
+			world.getServer().runCommand("time set 1000");
+			ctx.runOnClient(mc -> {
+				mc.player.setXRot(8);
+				dev.halcyon.cosmetic.Emotes.play(dev.halcyon.cosmetic.Emotes.Emote.BAD_DOG);
+			});
+			for (float at : new float[] {0.4F, 1.1F, 1.7F, 2.4F, 3.5F, 5.65F, 6.5F, 6.8F, 8.45F, 10.2F, 11.0F, 11.8F}) {
+				ctx.waitFor(mc -> dev.halcyon.cosmetic.Emotes.age() >= at, 6000);
+				ctx.takeScreenshot("dog-" + at);
+			}
+			check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Emotes.age()) >= 11.8F, "the dog danced a whole round");
+		}
+	}
+
 	private void scenes(ClientGameTestContext ctx) {
 		try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
 			world.getClientLevel().waitForChunksRender();
@@ -610,6 +721,50 @@ public final class HalcyonTest implements FabricClientGameTest {
 				run.accept(12);
 				check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Cosmetics.wears(foe(mc)) && !dev.halcyon.cosmetic.Cosmetics.wears(mc.player)), "their cosmetics on them, not on you");
 				ctx.takeScreenshot("tide-dressed");
+				ctx.runOnClient(mc -> {
+					((Setting.Choice) module("My Model").setting("Character")).index = 2;
+					module("My Model").setEnabled(true);
+				});
+				java.nio.file.Path shared = home.resolve(".veyra").resolve("own.model");
+				for (int i = 0; i < 40 && !java.nio.file.Files.exists(shared); i++) run.accept(5);
+				run.accept(300);
+				java.util.UUID me = ctx.computeOnClient(mc -> mc.player.getUUID());
+				ctx.runOnClient(mc -> link[0].collectModels());
+				run.accept(300);
+				check(ctx.computeOnClient(mc -> link[0].model(me) != null && Math.abs(link[0].others.get(me).tall - 192.1F) < 0.1F), "the other one gets your character");
+				ctx.runOnClient(mc -> {
+					module("My Model").setEnabled(false);
+					for (String m : new String[] {"Jump Rings", "Motion Trail", "Finisher", "Hit Burst"}) module(m).setEnabled(true);
+					String fx = dev.halcyon.visual.Shared.own();
+					for (String m : new String[] {"Jump Rings", "Motion Trail", "Finisher", "Hit Burst"}) module(m).setEnabled(false);
+					link[0].shine(fx);
+					try {
+						java.nio.file.Path copy = home.resolve("other.model");
+						java.nio.file.Files.copy(shared, copy);
+						link[0].model(dev.halcyon.misc.Link.sha(java.nio.file.Files.readAllBytes(copy)).substring(0, 40), copy, 192);
+					} catch (java.io.IOException e) {
+						throw new java.io.UncheckedIOException(e);
+					}
+				});
+				run.accept(320);
+				check(ctx.computeOnClient(mc -> dev.halcyon.misc.Social.model(bot) != null && dev.halcyon.cosmetic.Person.replaces(foe(mc).getId())), "they are drawn as their character");
+				check(ctx.computeOnClient(mc -> dev.halcyon.visual.Shared.kits()) == 1, "their effects are known");
+				int rings = 0;
+				for (int i = 0; i < 6; i++) {
+					world.getServer().runOnServer(sv -> sv.getPlayerList().getPlayer(bot).setDeltaMovement(0, 0.45, 0));
+					run.accept(8);
+					rings = Math.max(rings, ctx.computeOnClient(mc -> dev.halcyon.visual.Shared.rings()));
+				}
+				say("rings of the other one: " + rings);
+				ctx.runOnClient(mc -> mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, foe(mc).getEyePosition()));
+				run.accept(3);
+				ctx.takeScreenshot("tide-model");
+				ctx.runOnClient(mc -> {
+					link[0].model("", null, 170);
+					link[0].shine("");
+				});
+				run.accept(50);
+				check(ctx.computeOnClient(mc -> !dev.halcyon.cosmetic.Person.replaces(foe(mc).getId()) && dev.halcyon.visual.Shared.kits() == 0), "and taken back again");
 				ctx.runOnClient(mc -> link[0].emote(2 + dev.halcyon.cosmetic.Emotes.TAKE));
 				run.accept(12);
 				check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Emotes.playing(foe(mc).getId())), "a second sound of an emote");
@@ -1131,7 +1286,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 		try {
 			var to = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("veyra-person");
 			java.nio.file.Files.createDirectories(to);
-			for (String f : new String[] {"person.bin", "person.png"}) java.nio.file.Files.copy(java.nio.file.Path.of("C:/Users/Trace/Desktop/Halcyon/build/me", f), to.resolve(f), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			for (String f : new String[] {"person.bin", "person.png"}) java.nio.file.Files.copy(java.nio.file.Path.of(System.getenv("USERPROFILE") + "/Desktop/Halcyon/build/me", f), to.resolve(f), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 		} catch (java.io.IOException e) {
 			say("no model to copy: " + e);
 		}

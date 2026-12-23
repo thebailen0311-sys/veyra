@@ -1,6 +1,23 @@
 {
  "entries": [
   {
+   "version": "1.5.8",
+   "title": "Characters, finishers and shared effects",
+   "summary": "Become Tung Tung Tung Sahur, the Big Guy or the Fat Guy, finish people with them, and see the models and effects of everyone else on Veyra.",
+   "changes": [
+    "My Model: three characters come built in for everyone. Tung Tung Tung Sahur with his bat, the Big Guy and the Fat Guy.",
+    "Finisher: three new styles. Tung Tung Tung swings the bat three times, Ground Pound lands and flexes, Belly Flop bounces. Lightning is still there.",
+    "Players with Veyra on Tide MC see each other's characters, jump rings, trails, flames, hits and finishers. Each part can be switched off in Friends.",
+    "Your own model stays on your computer unless you switch on Others see it in My Model.",
+    "The first person arm and hand of a character are its own, bat included.",
+    "Bad Dog: crossed arms, hands by the face, a long stare, a big swing and a plea, all in time with the talking.",
+    "Bad Dog: the mouth follows the sound instead of just flapping, and the built-in sound has the same timing.",
+    "Bad Dog: the dog is black and wears a hoodie.",
+    "Server owners: VeyraFriends 1.2.1 shows players without Veyra a figure of blocks in the character's colours, and has the new dog."
+   ],
+   "date": "2026-12-24"
+  },
+  {
    "version": "1.5.7",
    "title": "Toilet, GG EZ and a new launcher",
    "summary": "Three new emotes, emotes that everyone on the server can see, and a launcher with a living world behind it.",

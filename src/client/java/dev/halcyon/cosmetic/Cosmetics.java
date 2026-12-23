@@ -142,13 +142,13 @@ public final class Cosmetics {
 			Kawaii.submit(getParentModel(), pose, s, (type, shape) -> put(pose, out, type, light, shape), LEATHER, CHINA, !Person.replaces(s.id));
 			Toilet.submit(pose, s, (type, shape) -> put(pose, out, type, light, shape), CHINA, LEATHER);
 			if (!Person.replaces(s.id)) Splatter.submit(getParentModel(), pose, who.getUUID(), (type, shape) -> put(pose, out, type, light, shape), LEATHER);
+			boolean person = Person.replaces(s.id);
+			if (person) Person.submit(getParentModel(), pose, out, light, s);
 			Outfit o = Outfit.of(who);
 			if (o == null || !mine(s) && mc.player != null && mc.player.distanceToSqr(who) > 64 * 64) return;
 			var wings = o.wings;
 			var head = o.head;
 			var tail = o.tail;
-			boolean person = mine(s) && Person.on();
-			if (person) Person.submit(getParentModel(), pose, out, light, s);
 			float time = s.ageInTicks, move = Math.min(1, s.walkAnimationSpeed);
 			if (o.wears(wings) && !s.isFallFlying) {
 				float dt = Mth.clamp(time - o.last, 0, 3);
@@ -230,6 +230,15 @@ public final class Cosmetics {
 	/** Your own cosmetics in words for {@link dev.halcyon.misc.Social}; empty when you wear nothing. */
 	public static String worn() {
 		return Outfit.write();
+	}
+
+	/** The settings of an effect in words, and an effect of its own from such words, or null. */
+	public static com.google.gson.JsonObject words(Module part) {
+		return Outfit.words(part, true);
+	}
+
+	public static <T extends Module> T hear(com.google.gson.JsonObject all, String name, java.util.function.Supplier<T> fresh) {
+		return Outfit.part(all, name, fresh, true);
 	}
 
 	/** Whether somebody else is wearing anything, for the tests. */

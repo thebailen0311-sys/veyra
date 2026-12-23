@@ -33,7 +33,7 @@ import java.util.function.Consumer;
  * A packet starts with its kind: 0 text that goes on, 1 the last of a text, 2 a piece of a sound (name 20 bytes, size, offset, data).
  */
 public final class Hub {
-	private static final int PIECE = 30000, MOST = 2 << 20, KEPT = 60, FRIENDS = 200, SOUNDS = 16;
+	private static final int PIECE = 30000, MOST = 2 << 20, MODEL = 4 << 20, KEPT = 60, FRIENDS = 200, SOUNDS = 16;
 	private static final long STORE = 512L << 20;
 	private static final Gson GSON = new Gson();
 
@@ -53,6 +53,8 @@ public final class Hub {
 		Map<UUID, Long> seen = new HashMap<>();
 		Map<UUID, Ties> ties = new HashMap<>();
 		Map<String, List<Said>> talks = new HashMap<>();
+		/** Whose own model lies here, by its name. */
+		Map<UUID, String> models = new HashMap<>();
 	}
 
 	private static final class Here {
@@ -69,10 +71,12 @@ public final class Hub {
 		String bringing;
 		byte[] brought;
 		int got;
-		String room = "", wear = "";
+		String room = "", wear = "", shine = "", model = "";
+		float tall = 170;
 		boolean known;
 		int emote = -1, pace;
-		long since, messed;
+		long since, messed, sparked;
+		int sparks;
 
 		Here(UUID id, String name, Consumer<byte[]> out) {
 			this.id = id;
@@ -118,6 +122,9 @@ public final class Hub {
 	/** Told of every emote that begins (its number) or ends (-1). */
 	public java.util.function.ObjIntConsumer<UUID> emotes = (who, emote) -> { };
 
+	/** Told which file holds the model somebody shares, or null when they share none any more. */
+	public java.util.function.BiConsumer<UUID, Path> models = (who, file) -> { };
+
 	/** Whether this player's client is Veyra. */
 	public boolean veyra(UUID id) {
 		Here h = here.get(id);
@@ -135,6 +142,7 @@ public final class Hub {
 		if (h == null || !h.known) return;
 		book.seen.put(id, System.currentTimeMillis());
 		changed = true;
+		models.accept(id, null);
 		JsonObject o = say("out");
 		o.addProperty("as", id.toString());
 		others(h, o);
@@ -174,7 +182,7 @@ public final class Hub {
 				piece(h, data);
 				return;
 			}
-			if (h.part.length() + data.length > 8000) {
+			if (h.part.length() + data.length > 12000) {
 				h.part.setLength(0);
 				return;
 			}
@@ -269,6 +277,9 @@ public final class Hub {
 		o.addProperty("name", h.name);
 		o.addProperty("e", h.emote);
 		o.addProperty("w", h.wear);
+		o.addProperty("f", h.shine);
+		o.addProperty("m", have.contains(h.model) ? h.model : "");
+		o.addProperty("h", h.tall);
 		// Only what is here already; the rest is told when it has come.
 		Map<Integer, String> ready = new HashMap<>(h.sounds);
 		ready.values().retainAll(have);
@@ -352,6 +363,55 @@ public final class Hub {
 				x.addProperty("w", w);
 				others(h, x);
 			}
+			case "shine" -> {
+				String w = text(o, "w");
+				if (w.length() > 5000) return;
+				h.shine = w;
+				JsonObject x = say("shine");
+				x.addProperty("as", h.id.toString());
+				x.addProperty("w", w);
+				others(h, x);
+			}
+			case "fx" -> {
+				int k = o.get("k").getAsInt();
+				JsonObject x = say("fx");
+				x.addProperty("as", h.id.toString());
+				x.addProperty("k", k);
+				x.addProperty("on", o.get("on").getAsInt());
+				double sum = 0;
+				for (String n : new String[] {"x", "y", "z", "b", "p"}) {
+					double d = o.get(n).getAsDouble();
+					sum += Math.abs(d);
+					x.addProperty(n, d);
+				}
+				if (now() - h.sparked > 1000) {
+					h.sparked = now();
+					h.sparks = 0;
+				}
+				if (k < 0 || k > 3 || !(sum < 1.0E8) || ++h.sparks > 8) return;
+				others(h, x);
+			}
+			case "model" -> {
+				String m = text(o, "m");
+				float tall = o.has("h") ? o.get("h").getAsFloat() : 170;
+				if (!m.isEmpty() && !m.matches("[0-9a-f]{40}") || !(tall >= 100 && tall <= 250)) return;
+				h.model = m;
+				h.tall = tall;
+				String was = m.isEmpty() ? book.models.remove(h.id) : book.models.put(h.id, m);
+				changed = true;
+				if (was != null && !was.equals(m)) forget(was);
+				if (!m.isEmpty() && !have.contains(m)) {
+					JsonObject w = say("want");
+					JsonArray one = new JsonArray();
+					one.add(m);
+					w.add("list", one);
+					tell(h, w);
+				}
+				JsonObject in = say("in");
+				in.add("p", seen(h));
+				others(h, in);
+				models.accept(h.id, have.contains(m) ? folder.resolve("sounds").resolve(m) : null);
+			}
 			case "sounds" -> {
 				h.sounds.clear();
 				JsonArray want = new JsonArray();
@@ -390,6 +450,21 @@ public final class Hub {
 
 	// ---- sounds ----
 
+	/** Nobody shares it any more, so it does not stay here either. */
+	private void forget(String model) {
+		if (book.models.containsValue(model) || !have.contains(model)) return;
+		for (Here h : here.values()) if (h.sounds.containsValue(model)) return;
+		Path p = folder.resolve("sounds").resolve(model);
+		try {
+			long size = Files.size(p);
+			Files.delete(p);
+			stored -= size;
+			have.remove(model);
+		} catch (IOException e) {
+			// Tried again when the next one goes.
+		}
+	}
+
 	private void piece(Here h, byte[] data) throws RuntimeException {
 		if (!h.known || data.length < 30) return;
 		ByteBuffer b = ByteBuffer.wrap(data, 1, data.length - 1);
@@ -397,7 +472,8 @@ public final class Hub {
 		b.get(n);
 		String name = HexFormat.of().formatHex(n);
 		int size = b.getInt(), at = b.getInt(), more = b.remaining();
-		if (size < 64 || size > MOST || !h.sounds.containsValue(name) || have.contains(name)) return;
+		boolean model = name.equals(h.model);
+		if (size < 64 || size > (model ? MODEL : MOST) || !model && !h.sounds.containsValue(name) || have.contains(name)) return;
 		if (at == 0) {
 			h.bringing = name;
 			h.brought = new byte[size];
@@ -412,7 +488,7 @@ public final class Hub {
 		h.brought = null;
 		h.bringing = null;
 		String start = new String(all, 0, 4, StandardCharsets.ISO_8859_1);
-		if (!start.equals("OggS") && !start.equals("RIFF") || !sha(all).startsWith(name) || stored + size > STORE) return;
+		if (!(model ? start.equals("VMD1") : start.equals("OggS") || start.equals("RIFF")) || !sha(all).startsWith(name) || stored + size > STORE) return;
 		try {
 			Files.write(folder.resolve("sounds").resolve(name), all);
 		} catch (IOException e) {
@@ -423,6 +499,7 @@ public final class Hub {
 		JsonObject in = say("in");
 		in.add("p", seen(h));
 		others(h, in);
+		if (model) models.accept(h.id, folder.resolve("sounds").resolve(name));
 	}
 
 	private static String sha(byte[] of) {

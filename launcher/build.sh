@@ -2,7 +2,7 @@
 # Builds Veyra for every supported version, then the launcher with all of them inside. Run from the project root.
 set -e
 export GRADLE_OPTS="-Dorg.gradle.priority=low"
-V=1.5.7
+V=1.5.8
 mkdir -p dist
 # Older jars step aside, they are not deleted.
 mkdir -p build/old

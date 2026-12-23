@@ -57,6 +57,9 @@ public final class Social extends Module {
 	private final Setting.Toggle mine = toggle("Share my emote sounds", "Others hear the files in your emote folder", true);
 	private final Setting.Toggle dress = toggle("Share my cosmetics", "Others with Veyra see your wings, cape, walk style and the rest", true);
 	private final Setting.Toggle looks = toggle("Cosmetics of others", "Their wings, capes, walk styles and the rest", true);
+	private final Setting.Toggle glint = toggle("Share my effects", "Others with Veyra see your jump rings, trails, flames and hits", true);
+	private final Setting.Toggle glints = toggle("Effects of others", "Their jump rings, trails, flames and hits, in their colours", true);
+	private final Setting.Toggle models = toggle("Models of others", "Those who share their own 3D model are drawn as it", true);
 	private final Setting.Toggle notes = toggle("Notifications", "Messages, requests and friends coming online", true);
 	private final Setting.Toggle quiet = toggle("Emotes on Tide MC", "Hidden in your skin layers. The admins of Tide MC could tell that you use Veyra; other servers get nothing", true);
 	/** Seen on this server by their skin layers. */
@@ -206,12 +209,16 @@ public final class Social extends Module {
 		if (link == null) return;
 		link.pump();
 		for (Link.Mess m; mc.level != null && (m = link.messes.poll()) != null; ) dev.halcyon.cosmetic.Splatter.add(m.world(), m.x(), m.y(), m.z(), m.seed(), m.old());
+		for (Link.Effect e; (e = link.effects.poll()) != null; ) if (glints.on) dev.halcyon.visual.Shared.show(e);
 		if (++ticks % 10 == 0) where();
 		if (ticks % 200 == 1) read();
+		if (ticks % 40 == 7 && link.wired()) dev.halcyon.cosmetic.Person.share(link);
 		if (mc.level == null || mc.player == null) return;
 		link.emote(Emotes.told());
 		// Not at every step of a slider.
 		if (ticks % 20 == 5) link.wear(dress.on ? dev.halcyon.cosmetic.Cosmetics.worn() : "");
+		if (ticks % 20 == 15) link.shine(glint.on ? dev.halcyon.visual.Shared.own() : "");
+		if (ticks % 20 == 10 && models.on) link.collectModels();
 		dances();
 		if (ticks % 10 == 0 && sounds.index < 2) link.collect(id -> sounds.index == 0 || link.friendly(id));
 	}
@@ -353,6 +360,26 @@ public final class Social extends Module {
 	public static String wearing(UUID player) {
 		Link.Other o = link == null || !self.looks.on ? null : link.others.get(player);
 		return o == null ? "" : o.wear;
+	}
+
+	/** Which effects somebody else has; empty for none. */
+	public static String shining(UUID player) {
+		Link.Other o = link == null || !self.glints.on ? null : link.others.get(player);
+		return o == null ? "" : o.shine;
+	}
+
+	public static void effect(Link.Effect e) {
+		if (link != null && self.glint.on) link.effect(e);
+	}
+
+	/** The model somebody else shares, or null. */
+	public static Path model(UUID player) {
+		return link == null || !self.models.on ? null : link.model(player);
+	}
+
+	public static float tall(UUID player) {
+		Link.Other o = link == null ? null : link.others.get(player);
+		return o == null ? 170 : o.tall;
 	}
 
 	private static boolean marked(UUID player) {

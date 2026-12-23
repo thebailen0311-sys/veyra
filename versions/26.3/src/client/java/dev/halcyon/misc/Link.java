@@ -51,6 +51,11 @@ public final class Link {
 		public int emote;
 		/** The cosmetics, as {@link dev.halcyon.cosmetic.Cosmetics#worn} wrote them. */
 		public String wear = "";
+		/** Their effects, as {@link dev.halcyon.visual.Shared#own} wrote them. */
+		public String shine = "";
+		/** The name of the model they share, and how tall they are in it. */
+		public String model = "";
+		public float tall = 170;
 		final Map<Integer, String> sounds = new HashMap<>();
 
 		Other(String name) {
@@ -63,7 +68,11 @@ public final class Link {
 		void give(String nonce) throws Exception;
 	}
 
-	public static final int MOST_SOUND = 2 << 20;
+	/** Something somebody did that has an effect. */
+	public record Effect(UUID who, int kind, double x, double y, double z, double feet, double power, int target) {
+	}
+
+	public static final int MOST_SOUND = 2 << 20, MOST_MODEL = 4 << 20;
 	private static final Gson GSON = new Gson();
 	private static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(8)).build();
 
@@ -77,6 +86,7 @@ public final class Link {
 
 	/** Told and not yet drawn. */
 	public final java.util.ArrayDeque<Mess> messes = new java.util.ArrayDeque<>();
+	public final java.util.ArrayDeque<Effect> effects = new java.util.ArrayDeque<>();
 	public State state = State.TRYING;
 	public String why = "";
 
@@ -295,6 +305,9 @@ public final class Link {
 		Other o = new Other(text(p, "name"));
 		o.emote = p.get("e").getAsInt();
 		o.wear = text(p, "w");
+		o.shine = text(p, "f");
+		o.model = text(p, "m");
+		if (p.has("h")) o.tall = Math.max(150, Math.min(210, p.get("h").getAsFloat()));
 		for (var s : p.getAsJsonObject("sounds").entrySet()) o.sounds.put(Integer.parseInt(s.getKey()), s.getValue().getAsString());
 		others.put(who, o);
 	}
@@ -345,6 +358,8 @@ public final class Link {
 				if (emote >= 0) send("emote", "e", emote);
 				if (!wear.isEmpty()) send("wear", "w", wear);
 				if (!ownNames.isEmpty()) send("sounds", "list", ownNames);
+				if (!shine.isEmpty()) send("shine", "w", shine);
+				if (wire != null && model != null) send("model", "m", model, "h", tall);
 			}
 			case "friend" -> {
 				Friend f = friend(o.getAsJsonObject("p")), was = friends.put(f.id, f);
@@ -407,7 +422,16 @@ public final class Link {
 				Other x = others.get(UUID.fromString(text(o, "as")));
 				if (x != null) x.wear = text(o, "w");
 			}
+			case "shine" -> {
+				Other x = others.get(UUID.fromString(text(o, "as")));
+				if (x != null) x.shine = text(o, "w");
+			}
+			case "fx" -> {
+				double x = o.get("x").getAsDouble(), y = o.get("y").getAsDouble(), z = o.get("z").getAsDouble(), feet = o.get("b").getAsDouble(), p = o.get("p").getAsDouble();
+				if (effects.size() < 64 && Double.isFinite(x + y + z + feet + p)) effects.add(new Effect(UUID.fromString(text(o, "as")), o.get("k").getAsInt(), x, y, z, feet, p, o.get("on").getAsInt()));
+			}
 			case "want" -> {
+				for (JsonElement e : o.getAsJsonArray("list")) if (wire != null && e.getAsString().equals(model)) bring(model, modelFile);
 				for (JsonElement e : o.getAsJsonArray("list")) for (var x : ownNames.entrySet()) if (x.getValue().equals(e.getAsString())) bring(x.getValue(), own.get(x.getKey()));
 			}
 			default -> {
@@ -452,6 +476,46 @@ public final class Link {
 		if (w.equals(wear)) return;
 		wear = w;
 		if (state == State.ON) send("wear", "w", w);
+	}
+
+	private String shine = "";
+
+	/** Which effects you have, in words. */
+	public void shine(String w) {
+		if (w.equals(shine)) return;
+		shine = w;
+		if (state == State.ON) send("shine", "w", w);
+	}
+
+	public void effect(Effect e) {
+		if (state == State.ON && wire != null && !shine.isEmpty() && !others.isEmpty()) send("fx", "k", e.kind, "x", e.x, "y", e.y, "z", e.z, "b", e.feet, "p", e.power, "on", e.target);
+	}
+
+	/** Not known yet (null), none (empty), or the name of the file. */
+	private String model;
+	private Path modelFile;
+	private float tall = 170;
+
+	/** The model you share; only ever over the connection of the server you play on. Empty takes it back. */
+	public void model(String name, Path file, float tall) {
+		if (name.equals(model) && tall == this.tall) return;
+		model = name;
+		modelFile = file;
+		this.tall = tall;
+		if (state == State.ON && wire != null) send("model", "m", name, "h", tall);
+	}
+
+	/** The model somebody shares, once it is here. */
+	public Path model(UUID as) {
+		Other o = others.get(as);
+		Path p = o == null || o.model.isEmpty() ? null : have.get(o.model);
+		return p != null && p.toString().endsWith(".model") ? p : null;
+	}
+
+	/** Gets the models that are missing. */
+	public void collectModels() {
+		if (wire == null) return;
+		for (Other o : others.values()) if (!o.model.isEmpty() && !have.containsKey(o.model) && fetching.size() < 4 && o.model.matches("[0-9a-f]{40}") && fetching.add(o.model)) fetchNow(o.model);
 	}
 
 	public void add(String name) {
@@ -517,6 +581,11 @@ public final class Link {
 		String name = asking.peek();
 		if (carried == null) {
 			sent = 0;
+			if (name.equals(model)) try {
+				carried = Files.readAllBytes(modelFile);
+			} catch (IOException x) {
+				// It has just been taken away.
+			}
 			for (var e : ownNames.entrySet()) if (e.getValue().equals(name)) try {
 				carried = Files.readAllBytes(own.get(e.getKey()));
 			} catch (IOException x) {
@@ -542,7 +611,7 @@ public final class Link {
 		byte[] n = new byte[20];
 		b.get(n);
 		int size = b.getInt(), at = b.getInt(), more = b.remaining();
-		if (!HexFormat.of().formatHex(n).equals(coming) || size > MOST_SOUND || size < 1 || at + more > size) return;
+		if (!HexFormat.of().formatHex(n).equals(coming) || size > MOST_MODEL || size < 1 || at + more > size) return;
 		if (at == 0) {
 			came = new byte[size];
 			got = 0;
@@ -586,7 +655,8 @@ public final class Link {
 	public Path sound(UUID as, int emote) {
 		Other o = others.get(as);
 		String s = o == null ? null : o.sounds.get(emote);
-		return s == null ? null : have.get(s);
+		Path p = s == null ? null : have.get(s);
+		return p == null || p.toString().endsWith(".model") ? null : p;
 	}
 
 	/** Gets what is missing, so it is here before anybody dances. */
@@ -603,9 +673,9 @@ public final class Link {
 
 	/** Only what was promised, whole and unchanged. */
 	private boolean keep(String s, byte[] all) throws IOException {
-		if (all.length <= 64 || all.length > MOST_SOUND || !sha(all).startsWith(s)) return false;
+		if (all.length <= 64 || all.length > (all[0] == 'V' ? MOST_MODEL : MOST_SOUND) || !sha(all).startsWith(s)) return false;
 		Files.createDirectories(cache);
-		Path p = cache.resolve(s + (all[0] == 'O' ? ".ogg" : ".wav")), half = Files.createTempFile(cache, "part", ".tmp");
+		Path p = cache.resolve(s + (all[0] == 'O' ? ".ogg" : all[0] == 'V' ? ".model" : ".wav")), half = Files.createTempFile(cache, "part", ".tmp");
 		Files.write(half, all);
 		Files.move(half, p, StandardCopyOption.REPLACE_EXISTING);
 		have.put(s, p);
@@ -620,7 +690,7 @@ public final class Link {
 
 	private void fetch(String s) {
 		try {
-			for (String end : new String[] {".ogg", ".wav"}) {
+			for (String end : new String[] {".ogg", ".wav", ".model"}) {
 				Path p = cache.resolve(s + end);
 				if (Files.isRegularFile(p)) {
 					have.put(s, p);

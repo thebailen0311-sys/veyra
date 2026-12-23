@@ -75,6 +75,13 @@ final class Outfit {
 
 	private static void put(JsonObject all, String name, Module part) {
 		if (!MINE.wears(part)) return;
+		JsonObject o = words(part, false);
+		// Your own picture stays with you.
+		if (part == MINE.cape && MINE.cape.custom()) o.addProperty("Picture", "Veyra");
+		all.add(name, o);
+	}
+
+	static JsonObject words(Module part, boolean switches) {
 		JsonObject o = new JsonObject();
 		for (Setting s : part.settings) {
 			if (s instanceof Setting.Tint t) {
@@ -84,11 +91,9 @@ final class Outfit {
 				c.addProperty("first", t.a());
 				c.addProperty("second", t.b());
 				o.add(s.name, c);
-			} else if (s instanceof Setting.Choice || s instanceof Setting.Range) o.add(s.name, s.save());
+			} else if (s instanceof Setting.Choice || s instanceof Setting.Range || switches && s instanceof Setting.Toggle) o.add(s.name, s.save());
 		}
-		// Your own picture stays with you.
-		if (part == MINE.cape && MINE.cape.custom()) o.addProperty("Picture", "Veyra");
-		all.add(name, o);
+		return o;
 	}
 
 	private static Outfit read(String from) {
@@ -111,6 +116,10 @@ final class Outfit {
 	}
 
 	private static <T extends Module> T part(JsonObject all, String name, Supplier<T> fresh) {
+		return part(all, name, fresh, false);
+	}
+
+	static <T extends Module> T part(JsonObject all, String name, Supplier<T> fresh, boolean switches) {
 		if (!all.has(name) || !all.get(name).isJsonObject()) return null;
 		JsonObject o = all.getAsJsonObject(name);
 		T part = fresh.get();
@@ -119,7 +128,7 @@ final class Outfit {
 			// Not a number is no number for a renderer either.
 			if (s instanceof Setting.Range && !Double.isFinite(o.get(s.name).getAsDouble())) continue;
 			if (s instanceof Setting.Tint && o.getAsJsonObject(s.name).has("speed") && !(Math.abs(o.getAsJsonObject(s.name).get("speed").getAsFloat()) <= 10)) continue;
-			if (s instanceof Setting.Tint || s instanceof Setting.Choice || s instanceof Setting.Range) s.load(o.get(s.name));
+			if (s instanceof Setting.Tint || s instanceof Setting.Choice || s instanceof Setting.Range || switches && s instanceof Setting.Toggle) s.load(o.get(s.name));
 		}
 		return part;
 	}

@@ -29,7 +29,7 @@ fabricApi {
 // The heart of the server plugin, so the tests can stand it behind a world.
 sourceSets.gametest.java {
 	srcDir 'plugin/src'
-	exclude 'dev/veyra/server/VeyraFriends.java', 'dev/veyra/server/Stage.java'
+	exclude 'dev/veyra/server/VeyraFriends.java', 'dev/veyra/server/Stage.java', 'dev/veyra/server/Doubles.java'
 }
 sourceSets.gametest.resources.srcDir 'plugin/res'
 tasks.named('processGametestResources') {

@@ -13,11 +13,12 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.util.Mth;
 import org.joml.Vector3f;
 
-/** The head of the Bad Dog emote: a brown dog with a red collar that talks, flops its ears and snaps. */
+/** The head of the Bad Dog emote: a black dog in a hoodie that talks and flops its ears. */
 final class BadDog {
-	/** Seconds: the length of a round and its two bites. The same as in tools/emotes.py. */
-	private static final float ROUND = 12.4F, BITE = 10.75F, AGAIN = 11.35F;
-	private static final int COAT = 0xFF9A5A2C, LIGHT = 0xFFE0B07A, EAR = 0xFF5E3216, INK = 0xFF17110E, TONGUE = 0xFFF0707C, WHITE = 0xFFFFFFFF, RED = 0xFFE03434;
+	/** Seconds: the length of a round. The same as in tools/emotes.py. */
+	private static final float ROUND = 12.4F;
+	private static final String SPEECH = "45654358777643200000043223222677775556652204453299963332000000000000000000000000000034322069966589975434333332669998543543532697423540029975566323324555477442456432000035455325665554333203300000003884344334332024554434454344454224432004544334320000";
+	private static final int COAT = 0xFF2C2728, LIGHT = 0xFF3B3536, EAR = 0xFF1C1819, INK = 0xFF0C0A0A, TONGUE = 0xFFF0707C, WHITE = 0xFFFFFFFF, EYE = 0xFF8A5426, HOOD = 0xFF1A1A1F;
 	private static final Set<HumanoidModel<?>> HIDDEN = Collections.newSetFromMap(new WeakHashMap<>());
 
 	private BadDog() {
@@ -36,17 +37,11 @@ final class BadDog {
 		} else if (!HIDDEN.isEmpty() && HIDDEN.remove(m)) m.head.visible = true;
 	}
 
-	private static float snap(float t, float at) {
-		float a = t - at;
-		return a < -0.35F || a > 0.12F ? 0 : a < 0 ? Mth.sin((a + 0.35F) / 0.35F * Mth.HALF_PI) : 1 - a / 0.12F;
-	}
-
-	/** How far the mouth is open: chatter in short sentences, wide before a bite. */
+	/** How far the mouth is open: the loudness of the speech, twenty steps a second. */
 	private static float mouth(float t) {
-		float bite = Math.max(snap(t, BITE), snap(t, AGAIN));
-		boolean talks = t < 9.9F && t % 2.48F < 2.0F;
-		float chat = talks ? Math.abs(Mth.sin(t * 13)) * (0.55F + 0.45F * Mth.sin(t * 5.3F + 1)) : 0;
-		return Math.max(bite, chat * 0.55F);
+		float at = t * 20;
+		int i = (int) at, n = SPEECH.length();
+		return Mth.lerp(at - i, SPEECH.charAt(i % n) - '0', SPEECH.charAt((i + 1) % n) - '0') / 9;
 	}
 
 	static void submit(PlayerModel m, PoseStack pose, AvatarRenderState s, BiConsumer<RenderType, Consumer<Sculpt>> put, RenderType skin, RenderType shiny) {
@@ -86,15 +81,15 @@ final class BadDog {
 			s.color = LIGHT;
 			s.ball(side * 0.055F, 0.165F, -0.40F, 0.075F, 0.055F, 0.10F, 10, 16);
 			s.ball(side * 0.095F, 0.425F, -0.185F, 0.040F, 0.022F, 0.030F, 8, 12);
-			s.color = WHITE;
+			s.color = EYE;
 			s.ball(side * 0.10F, 0.335F, -0.205F, 0.050F, 0.055F, 0.045F, 12, 16);
 			// Two teeth that mean it.
 			s.tube(new Vector3f[] {new Vector3f(side * 0.07F, 0.14F, -0.44F), new Vector3f(side * 0.07F, 0.115F, -0.442F), new Vector3f(side * 0.068F, 0.085F, -0.44F)}, 3, 8, k -> 0.016F * (1 - k) + 0.002F, k -> 0.016F * (1 - k) + 0.002F, new Vector3f(1, 0, 0), 1);
 		}
-		s.color = RED;
+		s.color = HOOD;
 		Vector3f[] path = new Vector3f[41];
 		for (int i = 0; i <= 40; i++) path[i] = new Vector3f(Mth.sin(i * Mth.TWO_PI / 40) * 0.185F, 0.005F, Mth.cos(i * Mth.TWO_PI / 40) * 0.175F);
-		s.tube(path, 41, 10, k -> 0.030F, k -> 0.022F, new Vector3f(0, 1, 0), 4);
+		s.tube(path, 41, 10, k -> 0.050F, k -> 0.040F, new Vector3f(0, 1, 0), 4);
 	}
 
 	private static void shiny(Sculpt s) {

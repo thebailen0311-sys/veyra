@@ -22,7 +22,7 @@ import org.joml.Vector3f;
 public final class Rig {
 	/** In the order of the client's list. */
 	public static final String[] EMOTES = {"take_the_l", "griddy", "twerk", "scuba", "floss", "dab", "wave", "sit", "six_seven", "bad_dog", "toilet", "gg_ez"};
-	public static final int SIX_SEVEN = 8, BAD_DOG = 9, TOILET = 10, GG_EZ = 11;
+	public static final int TWERK = 2, SIX_SEVEN = 8, BAD_DOG = 9, TOILET = 10, GG_EZ = 11;
 	/** Seconds of the toilet scene, as in the client. */
 	public static final float FLUSH = 19.2F, AGAIN = 21, BURST = 23.4F, END = 28;
 	private static final float SIZE = 0.9375F;
@@ -47,7 +47,12 @@ public final class Rig {
 	}
 
 	/** Blocks for the bands of body, right arm, left arm, right leg and left leg, from the top. */
-	public record Look(String[][] bands) {
+	public record Look(String[][] bands, String[] head) {
+		/** Without blocks for a head, it wears the player's own. Otherwise: skin, hair, and how far down the hair goes. */
+		public Look(String[][] bands) {
+			this(bands, null);
+		}
+
 		private static final int[][] BASE = {{16, 16, 8}, {40, 16, 4}, {32, 48, 4}, {0, 16, 4}, {16, 48, 4}}, OVER = {{16, 32, 8}, {40, 32, 4}, {48, 48, 4}, {0, 32, 4}, {0, 48, 4}};
 
 		public static Look plain() {
@@ -155,6 +160,62 @@ public final class Rig {
 		pose(0, 0);
 	}
 
+	/** Somebody who only stands and walks. */
+	public Rig(Look look) {
+		emote = -1;
+		this.look = look;
+		moves = null;
+		length = 1;
+		for (int i = 0; i < 6; i++) {
+			places[i] = new Vector3f();
+			turns[i] = new Quaternionf();
+			bends[i] = new Quaternionf();
+		}
+		stand(0, 0, 0, 0, false, 0);
+	}
+
+	/** @param phase how far the legs have come, as the game counts it; @param stride 0 standing to 1 running; angles in degrees */
+	public void stand(float phase, float stride, float look, float down, boolean sneak, float yaw) {
+		next = 0;
+		base.identity().rotateY((float) Math.toRadians(180 - yaw)).rotateZ((float) Math.PI);
+		float swing = phase * 0.6662F, lean = sneak ? 0.5F : 0, right = (float) Math.cos(swing), low = sneak ? 3.2F : 0;
+		look = Math.max(-75, Math.min(75, (look % 360 + 540) % 360 - 180));
+		places[0].set(0, sneak ? 4.2F : 0, 0);
+		turns[0].identity().rotateY((float) Math.toRadians(look)).rotateX((float) Math.toRadians(down));
+		places[1].set(0, low, 0);
+		turns[1].identity().rotateX(lean);
+		for (int i = 0; i < 2; i++) {
+			float side = i == 0 ? -1 : 1, way = i == 0 ? right : -right;
+			places[2 + i].set(side * 5, 2 + low, 0);
+			turns[2 + i].identity().rotateX(-way * stride + (sneak ? 0.4F : 0));
+			places[4 + i].set(side * 1.9F, sneak ? 12.2F : 12, sneak ? 4 : 0);
+			turns[4 + i].identity().rotateX(way * 1.1F * stride);
+		}
+		for (Quaternionf b : bends) b.identity();
+		person();
+		body();
+		first = false;
+	}
+
+	/** A head of blocks in the colours of a model: hair, eyes and a mouth, but nobody's face. */
+	private void person() {
+		String skin = look.head[0], hair = look.head[1];
+		head(skin, -0.225F, 0, -0.225F, 0.45F, 0.42F, 0.43F, 0);
+		head(hair, -0.25F, 0.40F, -0.25F, 0.50F, 0.11F, 0.51F, 0);
+		float end = Float.parseFloat(look.head[2]);
+		head(hair, -0.245F, end, 0.13F, 0.49F, 0.42F - end, 0.13F, 0);
+		for (int side = -1; side <= 1; side += 2) {
+			float from = end + 0.08F;
+			head(hair, side * 0.225F - 0.03F, from, -0.14F, 0.06F, 0.44F - from, 0.30F, 0);
+			head(hair, side * 0.16F - 0.075F, 0.33F, -0.246F, 0.15F, 0.08F, 0.03F, 0);
+			head("white_concrete", side * 0.105F - 0.045F, 0.20F, -0.232F, 0.09F, 0.055F, 0.02F, 0);
+			head("black_concrete", side * 0.095F - 0.02F, 0.20F, -0.238F, 0.04F, 0.055F, 0.02F, 0);
+			head(hair, side * 0.105F - 0.05F, 0.275F, -0.234F, 0.10F, 0.02F, 0.02F, 0);
+		}
+		head(skin, -0.03F, 0.12F, -0.262F, 0.06F, 0.09F, 0.05F, 0);
+		head("pink_terracotta", -0.07F, 0.065F, -0.233F, 0.14F, 0.025F, 0.02F, 0);
+	}
+
 	private Piece piece(Kind kind, String what, int color) {
 		if (first) pieces.add(new Piece(kind, what, color));
 		return pieces.get(next++);
@@ -236,6 +297,7 @@ public final class Rig {
 		}
 		float t = seconds % length;
 		if (emote == BAD_DOG) dog(t);
+		else if (look.head != null) person();
 		else {
 			Piece p = piece(Kind.HEAD, "", 0);
 			Vector3f middle = turns[0].transform(new Vector3f(0, -4, 0)).add(places[0]);
@@ -282,22 +344,25 @@ public final class Rig {
 		for (int side = -1; side <= 1; side += 2) text(side < 0 ? "6" : "7", 0xFFC83D, side * 6.6F, -3.5F + side * w * 2.1F, -7.4F, 2.6F * pop(t, side < 0 ? 8.93F : 9.36F, 13.45F), 0);
 	}
 
+	private static final String SPEECH = "45654358777643200000043223222677775556652204453299963332000000000000000000000000000034322069966589975434333332669998543543532697423540029975566323324555477442456432000035455325665554333203300000003884344334332024554434454344454224432004544334320000";
+
 	private void dog(float t) {
-		boolean talks = t < 9.9F && t % 2.48F < 2;
-		float open = talks ? Math.abs((float) Math.sin(t * 13)) * 0.45F : 0;
-		for (float bite : new float[] {10.75F, 11.35F}) if (t > bite - 0.35F && t < bite + 0.12F) open = t < bite ? (float) Math.sin((t - bite + 0.35F) / 0.35F * Math.PI / 2) : 1 - (t - bite) / 0.12F;
-		String coat = "brown_terracotta", light = "stripped_oak_log", ear = "dark_oak_planks";
-		head("terracotta", -0.25F, 0.03F, -0.22F, 0.5F, 0.45F, 0.45F, 0);
+		// The loudness of the speech, twenty steps a second; the same as in BadDog.java.
+		float at = t * 20, open;
+		int now = (int) at, n = SPEECH.length();
+		open = ((SPEECH.charAt(now % n) - '0') * (1 - at + now) + (SPEECH.charAt((now + 1) % n) - '0') * (at - now)) / 9;
+		String coat = "black_wool", light = "gray_wool", ear = "black_concrete";
+		head(coat, -0.25F, 0.03F, -0.22F, 0.5F, 0.45F, 0.45F, 0);
 		head(light, -0.13F, 0.13F, -0.48F, 0.26F, 0.14F, 0.27F, 0);
 		head("black_concrete", -0.06F, 0.22F, -0.52F, 0.12F, 0.07F, 0.06F, 0);
 		head(light, -0.11F, 0.07F, -0.44F, 0.22F, 0.05F, 0.24F, open * 0.62F);
 		head("pink_concrete", -0.06F, 0.121F, -0.42F, 0.12F, 0.012F, 0.22F, open * 0.62F);
 		for (int side = -1; side <= 1; side += 2) {
 			head(ear, side * 0.285F - 0.04F, 0.12F, -0.06F, 0.08F, 0.36F, 0.20F, 0);
-			head("white_concrete", side * 0.12F - 0.05F, 0.29F, -0.232F, 0.10F, 0.10F, 0.02F, 0);
+			head("brown_terracotta", side * 0.12F - 0.05F, 0.29F, -0.232F, 0.10F, 0.10F, 0.02F, 0);
 			head("black_concrete", side * 0.11F - 0.028F, 0.30F, -0.242F, 0.056F, 0.07F, 0.02F, 0);
 		}
-		head("red_concrete", -0.27F, -0.02F, -0.24F, 0.54F, 0.07F, 0.49F, 0);
+		head("gray_concrete", -0.27F, -0.02F, -0.24F, 0.54F, 0.07F, 0.49F, 0);
 		head(coat, -0.20F, 0.42F, -0.18F, 0.40F, 0.08F, 0.36F, 0);
 	}
 

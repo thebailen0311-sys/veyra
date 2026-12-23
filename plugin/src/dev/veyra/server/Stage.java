@@ -58,7 +58,8 @@ final class Stage implements Listener {
 	private final Plugin plugin;
 	private final Predicate<UUID> veyra;
 	private final Map<UUID, Show> shows = new HashMap<>();
-	private final Map<UUID, Rig.Look> looks = new HashMap<>();
+	private final Map<UUID, Rig.Look> looks = new HashMap<>(), models = new HashMap<>();
+	private final Doubles doubles;
 	private final Set<UUID> pack = new HashSet<>();
 	private final List<Drop> drops = new ArrayList<>();
 	private final List<Splat> splats = new ArrayList<>();
@@ -82,7 +83,9 @@ final class Stage implements Listener {
 			at = who.getLocation();
 			at.setYaw(0);
 			at.setPitch(0);
-			rig = new Rig(emote, looks.getOrDefault(who.getUniqueId(), Rig.Look.plain()));
+			// These two are not for somebody's own model, as in the client.
+			Rig.Look own = emote == Rig.TWERK || emote == Rig.BAD_DOG ? null : models.get(who.getUniqueId());
+			rig = new Rig(emote, own != null ? own : looks.getOrDefault(who.getUniqueId(), Rig.Look.plain()));
 		}
 
 		float age() {
@@ -110,7 +113,37 @@ final class Stage implements Listener {
 	Stage(Plugin plugin, Predicate<UUID> veyra) {
 		this.plugin = plugin;
 		this.veyra = veyra;
+		doubles = new Doubles(plugin, this);
 	}
+
+	boolean shows(UUID id) {
+		return shows.containsKey(id);
+	}
+
+	/** Somebody shares their own model from now on, or (null) no longer. */
+	void model(UUID id, java.nio.file.Path file) {
+		sharing.put(id, file == null ? "" : file.getFileName().toString());
+		if (file == null) {
+			models.remove(id);
+			doubles.set(id, null);
+			return;
+		}
+		String name = file.getFileName().toString();
+		plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+			try {
+				Rig.Look look = Figure.read(java.nio.file.Files.readAllBytes(file));
+				plugin.getServer().getScheduler().runTask(plugin, () -> {
+					if (!name.equals(sharing.get(id)) || plugin.getServer().getPlayer(id) == null) return;
+					models.put(id, look);
+					doubles.set(id, look);
+				});
+			} catch (java.io.IOException | RuntimeException e) {
+				plugin.getLogger().warning("The model of " + id + " could not be read: " + e);
+			}
+		});
+	}
+
+	private final Map<UUID, String> sharing = new HashMap<>();
 
 	/** @param told the client's number: emote + 16 * sound, or -1 */
 	void emote(UUID id, int told) {
@@ -159,17 +192,18 @@ final class Stage implements Listener {
 
 	void stop() {
 		for (UUID id : Set.copyOf(shows.keySet())) end(id);
+		doubles.stop();
 		for (Drop d : drops) if (d.shown != null) d.shown.remove();
 		for (Splat s : splats) if (s.shown != null) s.shown.remove();
 		drops.clear();
 		splats.clear();
 	}
 
-	private boolean wants(Player v, Location at) {
+	boolean wants(Player v, Location at) {
 		return !veyra.test(v.getUniqueId()) && v.getTicksLived() > 60 && v.getWorld() == at.getWorld() && v.getLocation().distanceSquared(at) < FAR * FAR;
 	}
 
-	private static <T extends Entity> T hidden(Location at, Class<T> type, java.util.function.Consumer<T> how) {
+	static <T extends Entity> T hidden(Location at, Class<T> type, java.util.function.Consumer<T> how) {
 		return at.getWorld().spawn(at, type, e -> {
 			e.setVisibleByDefault(false);
 			e.setPersistent(false);
@@ -178,12 +212,12 @@ final class Stage implements Listener {
 		});
 	}
 
-	private static BlockData block(String name) {
+	static BlockData block(String name) {
 		Material m = Material.matchMaterial(name);
 		return (m == null ? Material.BROWN_CONCRETE : m).createBlockData();
 	}
 
-	private static Transformation how(Rig.Piece p) {
+	static Transformation how(Rig.Piece p) {
 		return new Transformation(new Vector3f(p.at), new Quaternionf(p.turn), new Vector3f(p.size), new Quaternionf());
 	}
 
@@ -285,6 +319,7 @@ final class Stage implements Listener {
 				d.setTransformation(want);
 			}
 		}
+		doubles.tick();
 		fly();
 		if (ticks % 20 == 0) settle();
 		if (ticks % 6 == 0) drip();
@@ -443,6 +478,9 @@ final class Stage implements Listener {
 	public void onQuit(PlayerQuitEvent event) {
 		UUID id = event.getPlayer().getUniqueId();
 		end(id);
+		models.remove(id);
+		sharing.remove(id);
+		doubles.set(id, null);
 		looks.remove(id);
 		pack.remove(id);
 		dirty.remove(id);

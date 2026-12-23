@@ -23,14 +23,14 @@ You need Java 21 for 1.21.11 and Java 25 for 26.x. `SHA256SUMS.txt` in every rel
 - **World Look**: neon rain, deep sea, storm, blood moon, matrix, void and more over the whole world. *Moods* set sky, world, colours and theme with one click.
 - **Armour Shader**: liquid metal, plasma, crystal, lava, galaxy or circuits on worn armour.
 - **Swing Style**: your own swing animations and light behind the blade.
-- **My Model**: your own rigged 3D model instead of the block figure. It is read from `config/veyra-person` and never leaves your computer.
+- **My Model**: a 3D model instead of the block figure. Tung Tung Tung Sahur, the Big Guy and the Fat Guy are built in (`tools/characters.py` makes them), each with a finisher of its own. Your own model is read from `config/veyra-person` and stays on your computer unless you switch on Others see it.
 - **Emotes**: hold the Emotes key for the wheel. Take the L, Griddy, Twerk, Scuba, Floss, Dab, Wave, Sit, 6 7, Bad Dog, Toilet, GG EZ.
 
 All of this shows only on your own screen.
 
 **Friends** (O, or the button on the title and pause screen): works on the home server, the address in `assets/halcyon/home.txt`. There, players with Veyra see each other's icon in the player list and over the head, and each other's emotes. This needs nothing on the server: the client hides a sign in the skin layer settings it sends anyway. Every other server gets the normal settings. "Emotes on Tide MC" in the Friends module switches it off. Whoever runs the server could read the sign too.
 
-Cosmetics and walk styles of others, friend lists, messages and sounds players put in themselves need the plugin: `sh plugin/build.sh` makes `dist/VeyraFriends-1.2.0.jar`; put it into the `plugins` folder of a Paper 1.21 or newer server and restart. It keeps names, a hash of each player's key, friend lists, the last 60 messages per pair and shared emote sounds in its own folder. Friends show as online only while both are on that server.
+Cosmetics and walk styles of others, friend lists, messages and sounds players put in themselves need the plugin: `sh plugin/build.sh` makes `dist/VeyraFriends-1.2.1.jar`; put it into the `plugins` folder of a Paper 1.21 or newer server and restart. It keeps names, a hash of each player's key, friend lists, the last 60 messages per pair and shared emote sounds in its own folder. Friends show as online only while both are on that server.
 
 With the same plugin players **without** Veyra see the emotes too: a copy of the dancer made of display entities, with the props, the letters and the mess. `emotes-for-everyone: false` in its `config.yml` switches that off. Their client has no sounds for it; `sound-pack` in the same file takes the address of `dist/VeyraSounds.zip` and offers it to them when they join.
 

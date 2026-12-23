@@ -136,7 +136,7 @@ class News {
 }
 
 static class Update {
-	public const string Version = "1.5.7";
+	public const string Version = "1.5.8";
 	public static string Tag = "", File = "", Sums = "", Notes = "";
 
 	/// "owner/name", from a file built into the launcher. Empty: no updates.
