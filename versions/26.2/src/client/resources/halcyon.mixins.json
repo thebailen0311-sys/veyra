@@ -34,7 +34,8 @@
     "AbstractClientPlayerMixin",
     "FramerateLimitTrackerMixin",
     "EntityRenderDispatcherMixin",
-    "ParticleEngineMixin"
+    "ParticleEngineMixin",
+    "CameraMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

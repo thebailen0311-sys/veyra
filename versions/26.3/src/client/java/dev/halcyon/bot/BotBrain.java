@@ -89,6 +89,12 @@ final class BotBrain {
 	private int rocketRest, armoured, lastSmash = -1000;
 	/** Blocks to dive from, or 0 for the trained height. */
 	double rocketHeight;
+	/** Ticks from one rocket to the next. */
+	int rocketGap = 12;
+	/** Off: with nothing to fly with it waits instead of fighting on foot. */
+	boolean fightOn = true;
+	/** Health to eat a golden apple at, or below zero for the trained one. */
+	double healBelow = -1;
 	/** Ticks between the last two rocket smashes. */
 	int cycle;
 
@@ -104,6 +110,11 @@ final class BotBrain {
 		if (tactics == null) tactics = Tactics.of(canRocket() ? Kit.ROCKET_MACE : hands.item(Kit.SPEAR).isEmpty() ? Kit.MACE_KIT : Kit.SPEAR_MACE);
 		return tactics.get(k);
 	}
+
+	private double healAt() {
+		return healBelow >= 0 ? healBelow : knob(Tactics.Knob.HEAL);
+	}
+
 	private float errorYawGoal, errorPitchGoal;
 
 	BotBrain(Player bot, Hands hands, Skill skill, FightModule moves) {
@@ -189,7 +200,11 @@ final class BotBrain {
 			rocket();
 			return;
 		}
-		if (!dodging && plan != Plan.CATCH && threatened()) defend();
+		// A flight is the best way out of a dive as well.
+		boolean flies = rocketsOnly && (canRocket() || !fightOn);
+		if (flies && (plan == Plan.DUEL || plan == Plan.IDLE)) choose();
+		else if (flies) dodging = false;
+		else if (!dodging && plan != Plan.CATCH && threatened()) defend();
 		else if (!dodging && plan != Plan.CATCH && charged()) sidestepFrom();
 		else if (plan == Plan.DUEL || plan == Plan.IDLE) choose();
 
@@ -206,7 +221,13 @@ final class BotBrain {
 			case ROCKET -> rocket();
 			case HEAL -> eat(Kit.APPLE);
 			case EAT -> eat(Kit.FOOD);
-			default -> duel();
+			default -> {
+				if (fightOn) duel();
+				else {
+					aimAtBody();
+					if (wearsElytra() && !canRocket()) dress(Kit.CHEST);
+				}
+			}
 		}
 		if (bot.isInWater() || bot.horizontalCollision && bot.onGround()) hands.jump = true;
 	}
@@ -311,10 +332,16 @@ final class BotBrain {
 		if (plan == Plan.IDLE) begin(Plan.DUEL);
 		// Healing does not wait for its turn.
 		if (healRest > 0) healRest--;
-		else if (bot.onGround() && health() <= knob(Tactics.Knob.HEAL) + (others > 1 ? 2 : 0) && ready(Kit.APPLE)) {
+		else if (bot.onGround() && health() <= healAt() + (healBelow < 0 && others > 1 ? 2 : 0) && ready(Kit.APPLE)) {
 			settle();
 			begin(Plan.HEAL);
 			healRest = 50;
+			return;
+		}
+		if (rocketsOnly && !fightOn || rocketsOnly && canRocket()) {
+			if (!bot.onGround()) return;
+			if (!canRocket()) hands.restock();
+			else if (!hands.item(Kit.MACE).isEmpty() && openSky(6)) begin(lastPlan = Plan.ROCKET);
 			return;
 		}
 		// A dash costs three hunger and does nothing at six or less, so eat before that point.
@@ -539,9 +566,11 @@ final class BotBrain {
 				// Everything ready before the feet leave the floor, so the rocket goes off on the way up.
 				turn(bot.getYRot(), -88);
 				if (!wearsElytra()) dress(Kit.ELYTRA);
-				else if (bot.getXRot() < -55) hands.jump = true;
+				// The head has the whole jump to finish turning up.
+				if (wearsElytra()) hands.jump = true;
 				return;
 			}
+			turn(bot.getYRot(), -88);
 			if (!wearsElytra()) {
 				dress(Kit.ELYTRA);
 				return;
@@ -549,6 +578,7 @@ final class BotBrain {
 			// Too low and sinking: land first, gliding along the floor leads nowhere.
 			if (vy <= 0 && ground(0.6)) return;
 			hands.glide();
+			if (!bot.isFallFlying()) return;
 			step = 1;
 		}
 		if (step == 1) {
@@ -570,7 +600,7 @@ final class BotBrain {
 				if (rocketRest == 0 && bot.getXRot() < -40) {
 					hands.select(Kit.ROCKET);
 					hands.use(InteractionHand.MAIN_HAND);
-					rocketRest = 12;
+					rocketRest = rocketGap;
 				}
 				return;
 			}
@@ -606,7 +636,7 @@ final class BotBrain {
 			if (flying && arrive > (rocketHeight > 0 && rocketHeight < 10 ? 5 : knob(Tactics.Knob.PUSH)) && rocketRest == 0 && bot.getXRot() > 30) {
 				hands.select(Kit.ROCKET);
 				hands.use(InteractionHand.MAIN_HAND);
-				rocketRest = 12;
+				rocketRest = rocketGap;
 			}
 			if (arrive > knob(Tactics.Knob.ARMOUR) || bot.fallDistance < 1.5) {
 				// Missed and past them: up again from where we are.
@@ -646,7 +676,7 @@ final class BotBrain {
 		if (cycle < 200) tally.merge("Rocket ticks", cycle, Integer::sum);
 		if (cycle < 200) tally.merge("Rocket pairs", 1, Integer::sum);
 		boolean on = rocketsOnly || random.nextDouble() * 20 < knob(Tactics.Knob.ROCKET);
-		if (on && health() > knob(Tactics.Knob.HEAL) * 0.6) begin(Plan.ROCKET);
+		if (on && health() > healAt() * 0.6) begin(Plan.ROCKET);
 		else begin(Plan.DIVE);
 	}
 

@@ -30,7 +30,7 @@ public abstract class Setting {
 	public static final class Toggle extends Setting {
 		public boolean on;
 
-		Toggle(String name, String hint, boolean on) {
+		public Toggle(String name, String hint, boolean on) {
 			super(name, hint);
 			this.on = on;
 		}
@@ -101,7 +101,7 @@ public abstract class Setting {
 		public final String[] options;
 		public int index;
 
-		Choice(String name, String hint, int index, String... options) {
+		public Choice(String name, String hint, int index, String... options) {
 			super(name, hint);
 			this.options = options;
 			this.index = index;

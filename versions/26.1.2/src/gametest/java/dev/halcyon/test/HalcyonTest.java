@@ -815,6 +815,14 @@ public final class HalcyonTest implements FabricClientGameTest {
 	/** Your own model: from all sides, walking, sneaking, with items, dancing, in the inventory and in first person. */
 	private void person(ClientGameTestContext ctx, TestSingleplayerContext world) {
 		world.getServer().runCommand("time set 6000");
+		// The test folder starts empty every time; the model itself is never part of the project.
+		try {
+			var to = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("veyra-person");
+			java.nio.file.Files.createDirectories(to);
+			for (String f : new String[] {"person.bin", "person.png"}) java.nio.file.Files.copy(java.nio.file.Path.of("C:/Users/Trace/Desktop/Halcyon/build/me", f), to.resolve(f), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+		} catch (java.io.IOException e) {
+			say("no model to copy: " + e);
+		}
 		module("My Model").setEnabled(true);
 		check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Person.on()), "the model in config/veyra-person was read");
 		ctx.runOnClient(mc -> {
@@ -1190,13 +1198,28 @@ public final class HalcyonTest implements FabricClientGameTest {
 			ctx.waitTicks(10);
 			ctx.runOnClient(mc -> {
 				mc.mouseHandler.grabMouse();
-				((Setting.Toggle) Modules.pilot.setting("Hostile mobs too")).on = true;
+				((Setting.Toggle) module("Auto Rocket Mace").setting("Hostile mobs too")).on = true;
 				module("Auto Rocket Mace").setEnabled(true);
 			});
+			// The third round aims silently.
+			boolean silent = level == 3;
+			ctx.runOnClient(mc -> ((Setting.Toggle) module("Auto Rocket Mace").setting("Silent aim")).on = silent);
+			float yaw = ctx.computeOnClient(mc -> mc.gameRenderer.getMainCamera().yRot()), moved = 0;
+			boolean flew = false;
+			int starts = 0, first = -1;
 			for (int i = 0; i < 160; i++) {
 				ctx.waitTick();
+				boolean flies = ctx.computeOnClient(mc -> mc.player.isFallFlying());
+				if (flies && !flew) {
+					starts++;
+					if (first < 0) first = i;
+				}
+				flew = flies;
+				if (i > 5) moved = Math.max(moved, Math.abs(Mth.wrapDegrees(ctx.computeOnClient(mc -> mc.gameRenderer.getMainCamera().yRot()) - yaw)));
 				if (i == 90) ctx.takeScreenshot("rocket" + level);
 			}
+			check(starts > 0 && first <= 8, "in the air quickly: " + starts + " glides, the first after " + first + " ticks");
+			if (silent) check(moved < 0.5F, "silent aim leaves the camera alone (" + moved + ")");
 			var t = ctx.computeOnClient(mc -> Modules.pilot.tally());
 			int pairs = t.getOrDefault("Rocket pairs", 0);
 			check(t.getOrDefault("Rocket smash", 0) >= 4, "wind burst " + level + ": " + t.getOrDefault("Rocket smash", 0) + " rocket smashes in 8 s, " + (pairs == 0 ? "-" : String.format(java.util.Locale.ROOT, "%.2f", t.get("Rocket ticks") / 20.0 / pairs)) + " s from one to the next " + t);
@@ -1223,7 +1246,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 			ctx.waitTicks(10);
 			ctx.runOnClient(mc -> {
 				mc.mouseHandler.grabMouse();
-				((Setting.Toggle) Modules.pilot.setting("Hostile mobs too")).on = true;
+				((Setting.Toggle) module("Auto Rocket Mace").setting("Hostile mobs too")).on = true;
 				module("Auto Rocket Mace").setEnabled(true);
 			});
 			int popped = -1, dead = -1;

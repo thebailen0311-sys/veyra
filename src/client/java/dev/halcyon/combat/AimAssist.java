@@ -60,7 +60,7 @@ public final class AimAssist extends Module {
 	/** @return extra mouse counts for this frame */
 	public double[] mouseCounts(double userX, double userY, double seconds) {
 		LocalPlayer self = mc.player;
-		if (self != null && dev.halcyon.core.Modules.pilot.frame(mc.getDeltaTracker().getGameTimeDeltaPartialTick(true))) {
+		if (self != null && dev.halcyon.core.Modules.pilot.frame(mc.getDeltaTracker().getGameTimeDeltaPartialTick(true), userX, userY)) {
 			release();
 			// Cancels the mouse while the bot has the camera.
 			return new double[] {-userX, -userY};

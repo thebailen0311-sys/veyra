@@ -52,9 +52,8 @@ public final class Pilot extends FightModule {
 	private boolean driving, wasAlive;
 	private int look;
 	private final dev.halcyon.core.Setting.Choice gear;
-	/** Set while Auto Rocket Mace runs it: rockets whenever they can fly. */
-	public boolean rockets;
-	public double rocketHeight;
+	/** Set while Auto Rocket Mace flies: its settings count then, not the ones here. */
+	private RocketModule rocket;
 	private Learned learned;
 	private float lastHealth;
 
@@ -66,9 +65,26 @@ public final class Pilot extends FightModule {
 		presets(1, new String[] {"Smooth", "Balanced", "Fast"}, new double[][] {{32, 3, 1.0}, {62, 1, 0.3}, {90, 0, 0.05}}, turn, reaction, error);
 	}
 
+	/** Auto Rocket Mace takes over, or hands back with null. The Mace Bot does not have to be on for it. */
+	void fly(RocketModule by) {
+		stop();
+		rocket = by;
+		brain = null;
+		target = null;
+		look = 0;
+	}
+
+	private boolean active() {
+		return enabled() || rocket != null;
+	}
+
+	private boolean mobs() {
+		return rocket != null ? rocket.mobs.on : mobs.on;
+	}
+
 	@Override
 	public String status() {
-		return !driving ? "waiting" : brain.status();
+		return !driving || brain == null ? "waiting" : brain.status();
 	}
 
 	private Learned memory() {
@@ -82,7 +98,7 @@ public final class Pilot extends FightModule {
 
 	/** Whether it has the controls right now; the other combat modules stand aside while it does. */
 	public boolean driving() {
-		return enabled() && driving;
+		return active() && driving;
 	}
 
 	/** Techniques that connected since it was switched on; used by the tests. */
@@ -92,12 +108,12 @@ public final class Pilot extends FightModule {
 
 	@Override
 	protected void onEnable() {
-		brain = null;
+		if (rocket == null) brain = null;
 	}
 
 	@Override
 	protected void onDisable() {
-		stop();
+		if (rocket == null) stop();
 	}
 
 	private void stop() {
@@ -115,28 +131,30 @@ public final class Pilot extends FightModule {
 
 	/** End of a tick with a screen open. */
 	public void whileOpen(LocalPlayer self) {
-		if (enabled() && hands != null) hands.whileOpen(self);
+		if (active()) hands.whileOpen(self);
 	}
 
 	/** Start of the tick, where the mouse and keyboard are read. */
 	public void tick(LocalPlayer self) {
-		if (!enabled()) return;
+		if (!active()) return;
 		if (hands.refilling(self)) return;
-		boolean yours = yield.on && (Keys.held(mc.options.keyUp) || Keys.held(mc.options.keyDown) || Keys.held(mc.options.keyLeft) || Keys.held(mc.options.keyRight));
+		RocketModule rocket = this.rocket;
+		boolean yours = (rocket != null ? rocket.yield.on : yield.on) && (Keys.held(mc.options.keyUp) || Keys.held(mc.options.keyDown) || Keys.held(mc.options.keyLeft) || Keys.held(mc.options.keyRight));
 		if (yours || mc.screen != null || self.isPassenger() || self.isSpectator() || !find(self)) {
 			stop(!yours);
 			return;
 		}
-		Skill now = new Skill("You", "", reaction.i(), turn.f(), error.f(), 1, 0);
+		Skill now = rocket != null ? new Skill("You", "", rocket.reaction.i(), rocket.turn.f(), rocket.error.f(), 1, 0) : new Skill("You", "", reaction.i(), turn.f(), error.f(), 1, 0);
+		FightModule moves = rocket != null ? rocket : this;
 		if (brain == null || !now.equals(skill)) {
-			BotBrain next = new BotBrain(self, hands, now, this);
+			BotBrain next = new BotBrain(self, hands, now, moves);
 			if (brain != null) next.tally.putAll(brain.tally);
 			brain = next;
 			skill = now;
 		}
 		if (brain.self() != self) {
 			// A respawn makes a new player object.
-			BotBrain next = new BotBrain(self, hands, now, this);
+			BotBrain next = new BotBrain(self, hands, now, moves);
 			next.tally.putAll(brain.tally);
 			brain = next;
 		}
@@ -144,16 +162,22 @@ public final class Pilot extends FightModule {
 			driving = true;
 			hands.grab(self);
 		}
-		brain.learned = learn.on ? memory() : null;
-		brain.totemFirst = offhand.is("Totem");
+		brain.learned = learn.on && rocket == null ? memory() : null;
+		brain.totemFirst = rocket != null || offhand.is("Totem");
 		survey(self);
 		brain.setTarget(target);
-		brain.rocketsOnly = rockets;
-		brain.rocketHeight = rockets ? rocketHeight : 0;
-		hands.leaveSpear = gear.is("Mace only");
+		brain.rocketsOnly = rocket != null;
+		brain.fightOn = rocket == null || rocket.fight.on;
+		brain.rocketHeight = rocket != null ? rocket.height.get() : 0;
+		brain.rocketGap = rocket != null ? rocket.boost.i() : 12;
+		brain.healBelow = rocket != null ? rocket.heal.get() * 2 : -1;
+		hands.leaveSpear = rocket == null && gear.is("Mace only");
+		hands.rockets = rocket != null;
+		hands.free(rocket != null && rocket.silent.on);
 		hands.before(self);
 		brain.tick();
 		hands.after(self);
+		if (rocket != null) rocket.check(self);
 	}
 
 	/** Our own death or theirs settles the last decision. */
@@ -171,13 +195,14 @@ public final class Pilot extends FightModule {
 	 * distance, health and whether they are coming for us, and a clearly better choice wins.
 	 */
 	private boolean find(LocalPlayer self) {
-		boolean valid = target != null && Targets.valid(target, true, mobs.on, false) && target.level() == self.level() && self.distanceTo(target) < range.get() * 1.3;
+		double range = rocket != null ? rocket.range.get() : this.range.get();
+		boolean valid = target != null && Targets.valid(target, true, mobs(), false) && target.level() == self.level() && self.distanceTo(target) < range * 1.3;
 		if (!valid && target != null && target.isDeadOrDying() && brain != null) brain.ended(true);
 		if (valid && --look > 0) return true;
 		look = 10;
 		LivingEntity best = null;
 		double bestScore = Double.MAX_VALUE;
-		for (LivingEntity e : enemies(self, range.get())) {
+		for (LivingEntity e : enemies(self, range)) {
 			double score = self.distanceTo(e) + (e.getHealth() + e.getAbsorptionAmount()) * 0.3;
 			if (coming(self, e) > 0.1) score -= 3;
 			if (!self.hasLineOfSight(e)) score += 12;
@@ -192,7 +217,7 @@ public final class Pilot extends FightModule {
 	}
 
 	private java.util.List<LivingEntity> enemies(LocalPlayer self, double reach) {
-		return self.level().getEntitiesOfClass(LivingEntity.class, self.getBoundingBox().inflate(reach), e -> Targets.valid(e, true, mobs.on, false));
+		return self.level().getEntitiesOfClass(LivingEntity.class, self.getBoundingBox().inflate(reach), e -> Targets.valid(e, true, mobs(), false));
 	}
 
 	/** Speed toward us in blocks per tick. */
@@ -223,13 +248,47 @@ public final class Pilot extends FightModule {
 	}
 
 	/** Every frame: the camera travels evenly between the directions of two ticks. */
-	public boolean frame(float partial) {
+	public boolean frame(float partial, double mouseX, double mouseY) {
 		if (!driving() || mc.player == null) return false;
+		hands.mouse(mouseX, mouseY);
 		hands.frame(partial);
 		return true;
 	}
 
+	/** Your own view as {yaw, pitch} while the bot turns without the camera, otherwise null. */
+	public float[] view() {
+		return driving() && hands.free ? new float[] {hands.viewYaw, hands.viewPitch} : null;
+	}
+
 	private static final class Mine extends Hands {
+		/** The mouse moves only the camera; the body, its keys and its clicks all follow the bot. */
+		private boolean free;
+		private float viewYaw, viewPitch;
+
+		void free(boolean on) {
+			if (on == free) return;
+			if (on) {
+				viewYaw = self.getYRot();
+				viewPitch = self.getXRot();
+			} else look();
+			free = on;
+		}
+
+		/** The body turns back to where you are looking. */
+		private void look() {
+			self.setYRot(self.getYRot() + Mth.wrapDegrees(viewYaw - self.getYRot()));
+			self.setXRot(viewPitch);
+			self.yRotO = self.getYRot();
+			self.xRotO = self.getXRot();
+		}
+
+		void mouse(double x, double y) {
+			if (!free) return;
+			double sens = mc.options.sensitivity().get() * 0.6 + 0.2, step = sens * sens * sens * 8 * 0.15;
+			viewYaw += (float) (x * step * (mc.options.invertMouseX().get() ? -1 : 1));
+			viewPitch = Mth.clamp(viewPitch + (float) (y * step * (mc.options.invertMouseY().get() ? -1 : 1)), -90, 90);
+		}
+
 		private final Minecraft mc = Minecraft.getInstance();
 		private LocalPlayer self;
 		private float fromYaw, fromPitch, toYaw, toPitch, nextYaw, nextPitch, shownYaw, shownPitch;
@@ -238,7 +297,7 @@ public final class Pilot extends FightModule {
 		private int flyingFor;
 		private Vec3 thrownFrom, thrownAt, thrownWith;
 		private boolean measured;
-		boolean leaveSpear;
+		boolean leaveSpear, rockets;
 
 		void grab(LocalPlayer self) {
 			refillFrom = -1;
@@ -268,6 +327,8 @@ public final class Pilot extends FightModule {
 
 		/** Hands every key back to the fingers. */
 		void drop() {
+			if (free && self != null) look();
+			free = false;
 			for (KeyMapping key : new KeyMapping[] {mc.options.keyUp, mc.options.keyDown, mc.options.keyLeft, mc.options.keyRight, mc.options.keyJump, mc.options.keySprint, mc.options.keyUse}) {
 				key.setDown(Keys.held(key));
 			}
@@ -569,6 +630,13 @@ public final class Pilot extends FightModule {
 
 		@Override
 		void restock() {
+			if (rockets && slots[Kit.ROCKET] < 0) {
+				for (int i = 0; i < 9; i++) {
+					if (!self.getInventory().getItem(i).isEmpty()) continue;
+					refill(Items.FIREWORK_ROCKET, i);
+					return;
+				}
+			}
 			Item missing = slots[Kit.FOOD] < 0 && self.getInventory().countItem(Items.COOKED_BEEF) > 0 ? Items.COOKED_BEEF : slots[Kit.PEARL] < 0 ? Items.ENDER_PEARL : null;
 			if (missing != null) {
 				for (int i = 0; i < 9; i++) {
