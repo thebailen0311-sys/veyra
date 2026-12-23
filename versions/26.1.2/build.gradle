@@ -1,0 +1,54 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version '1.20.2'
+}
+
+version = project.mod_version
+group = 'dev.halcyon'
+base { archivesName = 'veyra-client' }
+
+loom {
+	splitEnvironmentSourceSets()
+	mods {
+		halcyon { sourceSet sourceSets.client }
+	}
+	runs.configureEach {
+		if (name == 'clientGameTest') {
+			property 'fabric.client.gametest.disableNetworkSynchronizer', 'true'
+			// VEYRA_API=vulkan or opengl picks the renderer for a test run.
+			if (System.getenv('VEYRA_API') != null) programArgs '--graphicsBackend', System.getenv('VEYRA_API')
+		}
+	}
+}
+
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = 'halcyon-test'
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+processClientResources {
+	inputs.property 'version', project.version
+	filesMatching('fabric.mod.json') { expand 'version': project.version }
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 25
+	options.encoding = 'UTF-8'
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+tasks.withType(JavaCompile).configureEach { options.compilerArgs += ['-Xmaxerrs', '2000'] }

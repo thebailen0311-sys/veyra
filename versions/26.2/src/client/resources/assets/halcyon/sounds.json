@@ -1,0 +1,95 @@
+{
+ "hover": {
+  "sounds": [
+   "halcyon:hover"
+  ]
+ },
+ "click": {
+  "sounds": [
+   "halcyon:click"
+  ]
+ },
+ "on": {
+  "sounds": [
+   "halcyon:on"
+  ]
+ },
+ "off": {
+  "sounds": [
+   "halcyon:off"
+  ]
+ },
+ "success": {
+  "sounds": [
+   "halcyon:success"
+  ]
+ },
+ "fail": {
+  "sounds": [
+   "halcyon:fail"
+  ]
+ },
+ "open": {
+  "sounds": [
+   "halcyon:open"
+  ]
+ },
+ "close": {
+  "sounds": [
+   "halcyon:close"
+  ]
+ },
+ "slide": {
+  "sounds": [
+   "halcyon:slide"
+  ]
+ },
+ "emote.take_the_l": {
+  "sounds": [
+   "halcyon:emote/take_the_l"
+  ]
+ },
+ "emote.griddy": {
+  "sounds": [
+   "halcyon:emote/griddy"
+  ]
+ },
+ "emote.twerk": {
+  "sounds": [
+   "halcyon:emote/twerk"
+  ]
+ },
+ "emote.scuba": {
+  "sounds": [
+   "halcyon:emote/scuba"
+  ]
+ },
+ "emote.floss": {
+  "sounds": [
+   "halcyon:emote/floss"
+  ]
+ },
+ "emote.dab": {
+  "sounds": [
+   "halcyon:emote/dab"
+  ]
+ },
+ "emote.wave": {
+  "sounds": [
+   "halcyon:emote/wave"
+  ]
+ },
+ "emote.sit": {
+  "sounds": [
+   "halcyon:emote/sit"
+  ]
+ },
+ "emote.own": {
+  "sounds": [
+   {
+    "name": "halcyon:emote/floss",
+    "stream": true
+   }
+  ]
+ }
+}

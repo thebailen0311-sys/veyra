@@ -1,0 +1,335 @@
+"""Builds the rigged character and all emotes in Blender, saves tools/emotes.blend, exports the bones for the game.
+blender -b -P tools/emotes.py -- [preview <folder> [emote ...]]
+One unit is one pixel of the player model. The character looks along -Y, its right hand is at -X, up is +Z."""
+import bpy, json, math, os, sys
+from mathutils import Matrix, Vector, Quaternion, Euler
+FPS = 60
+sin, cos, pi = math.sin, math.cos, math.pi
+V = Vector
+
+# ---- curves ----
+def K(t, period, *keys):
+    """Keys (time, value or tuple) around a loop; passes every key, stops at turning points, never overshoots."""
+    t %= period
+    n = len(keys)
+    many = isinstance(keys[0][1], (tuple, list))
+    get = (lambda i, c: keys[i % n][1][c]) if many else (lambda i, c: keys[i % n][1])
+    at = lambda i: keys[i % n][0] + (i // n) * period
+    i = max((j for j in range(-1, n) if at(j) <= t), key=at)
+    h = at(i + 1) - at(i)
+    u = (t - at(i)) / h
+    out = []
+    for c in range(len(keys[0][1]) if many else 1):
+        def slope(j):
+            a, b = (get(j, c) - get(j - 1, c)) / (at(j) - at(j - 1)), (get(j + 1, c) - get(j, c)) / (at(j + 1) - at(j))
+            return 0 if a * b <= 0 else 2 * a * b / (a + b)
+        p0, p1, m0, m1 = get(i, c), get(i + 1, c), slope(i) * h, slope(i + 1) * h
+        out.append((2*u**3 - 3*u*u + 1) * p0 + (u**3 - 2*u*u + u) * m0 + (3*u*u - 2*u**3) * p1 + (u**3 - u*u) * m1)
+    return tuple(out) if many else out[0]
+def mir(p): return (-p[0],) + tuple(p[1:])
+def wave(t, period, shift=0): return sin(2 * pi * (t / period + shift))
+
+def ease(x): x = max(0, min(1, x)); return x * x * (3 - 2 * x)
+def dip(t, beat, share=.55):
+    """Weight on every beat: down fast, up slowly. 1 at the lowest point, 0 when standing tall."""
+    u = t / beat % 1
+    return ease(u / .22) if u < .22 else 1 - ease((u - .22) / share)
+def spring(t, period, *keys):
+    """Like K, but arrives with a little too much and settles."""
+    n = len(keys)
+    v = K(t, period, *keys)
+    for i in range(n):
+        d = (t - keys[i][0]) % period
+        jump = keys[i][1] - keys[i - 1][1]
+        if d < .4 and jump: v += jump * .10 * math.exp(-d * 11) * sin(d * 24)
+    return v
+
+# ---- the dances: t in seconds; hips and feet in the world, hands in the space of chest, head or world ----
+# Every length is a whole number of frames and of beats, so neither the loop nor the music (tools/emote_music.py) slips.
+def take_the_l(t):
+    # Beat .4: a straight leg flicks out to the side and hangs there, then a light hop onto the other one.
+    P = .8
+    foot = lambda u: K(u, P, (0, (6.2, -.9, 4.2)), (.08, (12.6, -1.6, 9.8)), (.13, (13.6, -1.6, 11.0)), (.24, (13.2, -1.6, 10.3)), (.33, (6.6, -1, 4.6)), (.41, (2.1, -.4, 1.2)), (.47, (1.9, 0, 0)), (.69, (1.9, 0, 0)), (.75, (2.3, -.4, 1.3)))
+    side = spring(t, P, (0, 0.), (.11, 1.), (.28, 1.), (.40, 0.), (.51, -1.), (.68, -1.))
+    late = spring(t - .05, P, (0, 0.), (.11, 1.), (.28, 1.), (.40, 0.), (.51, -1.), (.68, -1.))
+    air = max(0, cos(2 * pi * t / .4)) ** 1.6
+    return dict(len=P * 4, hips=(-1.2 * side, 0, .1 + .45 * min(1, abs(side)) + 1.35 * air), hipr=(0, 0, -7 * side), chest=(-1.5 * air, 3 * late, 5 * late), head=(3 - 4 * air, 0, 2 * late),
+        footL=foot(t), footR=mir(foot(t + P / 2)), kneeL=25, kneeR=25,
+        handR=('head', (-3.3, -5.1, 30.4)), elbowR=(-1, -.2, .1), handL=('chest', (5.6, -2.9, 13.6 + .3 * air)), elbowL=(1, .5, -.1))
+
+def griddy(t):
+    # Beat .75: heels tap in turn while loose arms swing together, out and back, then across the belly. Every eighth beat the glasses.
+    P, L = .75, 6.0
+    foot = lambda u: K(u, P, (0, (1.9, -1.4, 1.5)), (.10, (2.1, -4.6, .5)), (.16, (2.1, -5.0, .1)), (.26, (2, -2.8, 1.1)), (.37, (1.9, 0, 0)), (.67, (1.9, .3, 0)))
+    eyes = spring(t, L, (0, 0.), (4.95, 0.), (5.20, 1.), (5.68, 1.), (5.94, 0.))
+    c = max(0, min(1, eyes))
+    out = .5 - .5 * cos(2 * pi * t / P)
+    lag = .5 - .5 * cos(2 * pi * (t - .05) / P)
+    step, down = wave(t, P), dip(t, P / 2)
+    def hand(s):
+        a, m, b = V((s * 1.6, -6.7, 13.0)), V((s * 7.8, -3.4, 12.0)), V((s * 12.4, 2.6, 17.9))
+        low = a * (1 - lag) ** 2 + m * (2 * lag * (1 - lag)) + b * lag ** 2
+        return tuple(low.lerp(V((s * 2.9, -5.9, 28.0)), eyes) + V((s * 2, -2, 0)) * (4 * c * (1 - c)))
+    e = lambda s: tuple(V((s * .6, 1, -.3)).lerp(V((s * 1, -.1, -.3)), c))
+    return dict(len=L, hips=(.8 * step, 0, .45 - .35 * down), hipr=(0, 5 * step, 2.5 * step), chest=((6 - 9 * out) * (1 - c) - 5 * c, -6 * wave(t - .06, P), -3 * step),
+        head=((-4 + 5 * lag) * (1 - c) - 4 * c, 2 * step, 2 * step * (1 - c) + 6 * c * wave(t, P / 2)), footL=foot(t), footR=mir(foot(t + P / 2)), kneeL=6, kneeR=6,
+        handR=('chest', hand(-1)), handL=('chest', hand(1)), elbowR=e(-1), elbowL=e(1))
+
+def twerk(t):
+    # Beat .6: two pops to a beat, then slow heavy ones with a look over the shoulder.
+    L, B = 4.8, .3
+    slow = K(t, L, (0, 0.), (2.85, 0.), (3.1, 1.), (4.55, 1.))
+    pop = (1 - dip(t, B, .7)) * (1 - slow) + (1 - dip(t, B * 2, .7)) * slow
+    sway = wave(t, L / 2) * (1 - slow) + 2.0 * wave(t, B * 4) * slow
+    look = spring(t, L, (0, 0.), (.6, 0.), (.95, 1.), (2.4, 1.), (2.9, 0.))
+    return dict(len=L, waist=(1.6 * sway, -.8, 17.3 - .4 * pop), hipr=(42 - 44 * pop, 3 * sway, 5 * sway), chest_world=(28 + 3 * pop, 3 * sway, 2 * sway),
+        head=(-22 + 3 * pop, 38 * look, 9 * look), footL=(3.6, .3, 0), footR=(-3.6, .3, 0), kneeL=12, kneeR=12,
+        handL=('world', (5.8 + .4 * sway, -3.4, 12.6)), handR=('world', (-5.8 + .4 * sway, -3.4, 12.6)), elbowL=(1, .5, .3), elbowR=(-1, .5, .3))
+
+def scuba(t):
+    # Beat .375, it stinks: one hand on the nose, the other fans the air away. The hips lead, chest and head follow.
+    B = .75
+    w = lambda d: wave(t - d, B) + .18 * wave(t - d, B / 3)      # a flatter wave: it sits in each side for a moment
+    s, mid, lag = w(0), w(.05), w(.10)
+    fan = wave(t, B / 2)
+    step = lambda u: max(0, wave(u, B)) ** 1.4
+    return dict(len=B * 4, hips=(1.7 * s, 0, .35 - .3 * dip(t, B / 2)), hipr=(0, 8 * s, 5 * s), chest=(2, -10 * mid, -6 * mid), head=(-2 + 2 * dip(t, B / 2), 5 * lag, 5 * lag),
+        footL=(2.6, -.2 - .8 * step(t + B / 2), 1.2 * step(t + B / 2)), footR=(-2.6, -.2 - .8 * step(t), 1.2 * step(t)), kneeL=12, kneeR=12,
+        handL=('head', (1.0, -5.5, 26.4)), elbowL=(1, -.1, -.5), handR=('chest', (-8.4 + 1.5 * fan, -7.0 - .5 * abs(fan), 25.2 + .7 * fan)), elbowR=(-1, -.1, -.8))
+
+def floss(t):
+    # Two swings to a beat of .533: long straight arms, hips always the other way.
+    B = 16 / 60
+    L = B * 4
+    def arm(side):
+        # Both arms go to the same side together; the inner one crosses in front, then behind.
+        keys = []
+        way = [(1, -1), (-1, 1), (1, 1), (-1, -1)]
+        for b, (s, y) in enumerate(way):
+            outer = s == side
+            keys.append((b * B, (s * 12.6, -.4, 15.7) if outer else (s * 5.6, 5.4 * y, 14.8)))
+            cross = y if not outer else way[(b + 1) % 4][1]
+            keys.append((b * B + B / 2, (side * 5.2, 4.9 * cross, 12.2)))
+        return K(t, L, *keys)
+    c = lambda d: cos(pi * (t - d) / B)
+    s = c(0) - .12 * cos(3 * pi * t / B)
+    return dict(len=L * 2, hips=(-2.3 * s, 0, .1), hipr=(0, 0, 11 * s), chest=(2, 5 * s, -15 * s), head=(0, 0, 4 * c(.03)),
+        footL=(3.3, 0, 0), footR=(-3.3, 0, 0), kneeL=10, kneeR=10, handR=('chest', arm(-1)), handL=('chest', arm(1)), elbowR=(-.4, 1, 0), elbowL=(.4, 1, 0))
+
+def dab(t):
+    # Beat .75: wind up on the one, hit the dab on the two and hold it; then the other side.
+    H, L = 1.5, 3.0
+    side = 1 if t % L < H else -1            # which way the straight arm points
+    u = t % H
+    k = K(u, H, (0, 0.), (.40, -.02), (.58, -.20), (.75, 1.12), (.84, .96), (.93, 1.), (1.28, 1.), (1.46, 0.))
+    c = max(0, min(1, k))
+    beat = 1 - dip(t, .75)
+    rest = lambda s: V((s * 7.8, -2.4, 14.2 + .9 * beat))
+    fold, reach = -side, side
+    hands = {fold: rest(fold).lerp(V((fold * -.6, -7.4, 27.4)), k), reach: rest(reach).lerp(V((reach * 13.6, 1.4, 27.8)), k)}
+    poles = {fold: V((fold * .5, 1, -.3)).lerp(V((fold * 1, -1.0, .75)), c), reach: V((reach * .5, 1, -.3))}
+    return dict(len=L, hips=(-1.6 * side * k, .2, -.02 + .3 * beat * (1 - c)), hipr=(0, 9 * side * k, 5 * side * k), chest=(2 + 2 * k, 8 * side * k, 12 * side * k),
+        head=(24 * k + 4 * (1 - beat) * (1 - c), -30 * side * k, 14 * side * k), footL=(3.4 + .8 * c, 0, 0), footR=(-3.4 - .8 * c, 0, 0), kneeL=22, kneeR=22,
+        handL=('chest', tuple(hands[1])), handR=('chest', tuple(hands[-1])), elbowL=tuple(poles[1]), elbowR=tuple(poles[-1]))
+
+def hello(t):
+    # Beat .6: the forearm swings and the hand trails behind it; the body answers softly.
+    L = 4.8
+    s, sway = wave(t, .6), wave(t, 2.4)
+    lag = wave(t - .06, .6)
+    tilt = spring(t, L, (0, -.4), (.2, 1.), (2.3, 1.), (2.6, -.4))
+    return dict(len=L, hips=(.3 + .5 * sway, 0, .3 - .2 * dip(t, .6)), hipr=(0, -5, 4 + 2 * sway), chest=(-1, 6, -8 - 2 * s), head=(-3 + 2 * wave(t, 1.2), -5, 8 * tilt),
+        footL=(2, 0, 0), footR=(-2.2, 0, 0), kneeL=8, kneeR=8, handR=('chest', (-10.4 + 3.6 * lag, -2.2, 28.9 - .7 * abs(lag))), elbowR=(-.75, .25, -1),
+        handL=('chest', (6.4, -2.4, 13.9)), elbowL=(1, .55, .1))
+
+def sit(t):
+    # Beat .6: leaning back on both hands, one foot keeps time, the head looks around.
+    L = 9.6
+    a, tap = wave(t, 4.8), 1 - dip(t, .6, .5)
+    turn = spring(t, L, (0, 0.), (2.2, 0.), (2.7, 1.), (4.6, 1.), (5.2, -.7), (7.4, -.7), (7.9, 0.))
+    return dict(len=L, hips=(0, 0, -9.9), hipr=(-14, 0, 0), chest=(-9 + 1.8 * a, 0, 2 * turn), head=(14 + 3 * a + 3 * dip(t, .6), 32 * turn, -5 * turn),
+        footL=(3.1, -9.2, 0), footR=(-3.4, -10.2, 1.7 * tap), kneeL=16, kneeR=18, handL=('world', (7.2, 7.2, 1.4)), handR=('world', (-7.2, 7.2, 1.4)), elbowL=(.4, 1, .2), elbowR=(-.4, 1, .2))
+
+EMOTES = [('take_the_l', take_the_l), ('griddy', griddy), ('twerk', twerk), ('scuba', scuba), ('floss', floss), ('dab', dab), ('wave', hello), ('sit', sit)]
+
+# ---- from a pose to the eleven bones ----
+def rot(d):
+    """Pitch forward, yaw to the character's left, roll to its left; degrees."""
+    x, z, y = (math.radians(a) for a in d)
+    return Matrix.Rotation(z, 3, 'Z') @ Matrix.Rotation(y, 3, 'Y') @ Matrix.Rotation(x, 3, 'X')
+
+def limb(root, goal, a, b, pole, back):
+    """Two bones from root to goal, the joint pushed towards pole. Returns both turns, the joint and the end."""
+    to = goal - root
+    d = max(abs(a - b) + .05, min(a + b - .02, to.length))
+    way = to.normalized()
+    pole = (pole - way * pole.dot(way))
+    pole = pole.normalized() if pole.length > 1e-4 else V((0, 1, 0))
+    c = (a * a + d * d - b * b) / (2 * a * d)
+    joint = root + way * (a * c) + pole * (a * math.sqrt(max(0, 1 - c * c)))
+    end = root + way * d
+    out = []
+    side = None
+    for u in ((joint - root).normalized(), (end - joint).normalized()):
+        z = -u
+        f = pole * (-1 if back else 1)       # where the front of the limb looks
+        if side is None:
+            y = -(f - u * f.dot(u)).normalized()
+            side = y.cross(z).normalized()
+        y = z.cross(side).normalized()
+        out.append(Matrix((side, y, z)).transposed())
+    return out[0], out[1], joint, end
+
+def solve(p):
+    r = {}
+    Rh = rot(p['hipr'])
+    H = V(p['waist']) - Rh @ V((0, 0, 6)) if 'waist' in p else V((0, 0, 12)) + V(p['hips'])
+    Rc = rot(p['chest_world']) if 'chest_world' in p else Rh @ rot(p['chest'])
+    W = H + Rh @ V((0, 0, 6))
+    N = W + Rc @ V((0, 0, 6))
+    Rk = Rc @ rot(p['head'])
+    r['hips'], r['chest'], r['head'] = (Rh, H), (Rc, W), (Rk, N)
+    for s, n in ((-1, 'R'), (1, 'L')):
+        S = W + Rc @ V((s * 5, 0, 4))
+        space, at = p['hand' + n]
+        at = V(at)
+        goal = at if space == 'world' else N + Rk @ (at - V((0, 0, 24))) if space == 'head' else W + Rc @ (at - V((0, 0, 18)))
+        u, l, j, e = limb(S, goal, 4, 6, Rc @ V(p['elbow' + n]), True)
+        r['arm' + n], r['fore' + n] = (u, S), (l, j)
+        T = H + Rh @ V((s * 1.9, 0, 0))
+        out = math.radians(p['knee' + n]) * s
+        pole = rot((0, p['hipr'][1] * .5, 0)) @ V((sin(out), -cos(out), .12))
+        foot = V(p['foot' + n])
+        aim = foot.copy()
+        for _ in range(4):                    # the lowest corner of the sole touches the ground, not its middle
+            u, l, j, e = limb(T, aim, 6, 6, pole, False)
+            low = min((e + l @ V((x, y, 0))).z for x in (-2, 2) for y in (-2, 2))
+            aim.z += foot.z - low
+        r['leg' + n], r['shin' + n] = (u, T), (l, j)
+    return r
+
+REST = dict(hips=(0, 0, 12), chest=(0, 0, 18), head=(0, 0, 24), armR=(-5, 0, 22), foreR=(-5, 0, 18), armL=(5, 0, 22), foreL=(5, 0, 18), legR=(-1.9, 0, 12), shinR=(-1.9, 0, 6), legL=(1.9, 0, 12), shinL=(1.9, 0, 6))
+PARENT = dict(chest='hips', head='chest', armR='chest', armL='chest', foreR='armR', foreL='armL', legR='hips', legL='hips', shinR='legR', shinL='legL')
+TIP = dict(hips=(0, 0, 18), chest=(0, 0, 24), head=(0, 0, 32), armR=(-5, 0, 18), foreR=(-5, 0, 12), armL=(5, 0, 18), foreL=(5, 0, 12), legR=(-1.9, 0, 6), shinR=(-1.9, 0, 0), legL=(1.9, 0, 6), shinL=(1.9, 0, 0))
+
+# ---- game: x stays, y runs down from the neck, z runs to the back ----
+C = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))
+def game(r):
+    pos = lambda v: (v.x, 24 - v.z, v.y)
+    q = lambda m: tuple((lambda k: (k.x, k.y, k.z, k.w))((C @ m @ C.transposed()).to_quaternion()))
+    out = []
+    parts = [('head', None, r['head'][1]), ('chest', 'hips', r['chest'][1] + r['chest'][0] @ V((0, 0, 6)))] + [(a + s, b + s, r[a + s][1]) for a, b in (('arm', 'fore'), ('leg', 'shin')) for s in 'RL']
+    for up, low, at in parts:
+        out += [*pos(at), *q(r[up][0]), *(q(r[up][0].transposed() @ r[low][0]) if low else (0, 0, 0, 1))]
+    return out
+
+def build():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    sc.render.fps = FPS
+    arm = bpy.data.objects.new('Veyra rig', bpy.data.armatures.new('Veyra rig'))
+    sc.collection.objects.link(arm)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode='EDIT')
+    for n in REST:
+        b = arm.data.edit_bones.new(n)
+        b.head, b.tail = REST[n], TIP[n]
+        b.roll = 0
+        if n in PARENT: b.parent = arm.data.edit_bones[PARENT[n]]
+    bpy.ops.object.mode_set(mode='OBJECT')
+    arm.show_in_front = True
+    colours = dict(skin=(.80, .56, .43), shirt=(.10, .62, .66), trousers=(.20, .20, .62), shoe=(.22, .22, .24), hair=(.16, .09, .05), white=(.95, .95, .95), eye=(.18, .16, .55))
+    mats = {}
+    for n, c in colours.items():
+        mats[n] = m = bpy.data.materials.new(n)
+        m.diffuse_color = (*c, 1)
+    def box(name, x0, x1, y0, y1, z0, z1, bones, joint, paint):
+        n, verts, faces, mat = 12 if joint else 1, [], [], []
+        for i in range(n + 1):
+            z = z0 + (z1 - z0) * i / n
+            verts += [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)]
+        faces.append((3, 2, 1, 0)); mat.append(paint(z0))
+        for i in range(n):
+            for k in range(4): faces.append((i*4+k, i*4+(k+1)%4, i*4+4+(k+1)%4, i*4+4+k)); mat.append(paint(z0 + (z1 - z0) * (i + .5) / n))
+        faces.append((n*4, n*4+1, n*4+2, n*4+3)); mat.append(paint(z1))
+        me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces)
+        ob = bpy.data.objects.new(name, me); sc.collection.objects.link(ob)
+        used = list(dict.fromkeys(mat))
+        for u in used: me.materials.append(mats[u])
+        for f, u in zip(me.polygons, mat): f.material_index = used.index(u)
+        gs = [ob.vertex_groups.new(name=b) for b in bones]
+        for i, v in enumerate(verts):
+            k = 1 if not joint else max(0, min(1, (v[2] - joint + 2) / 4))
+            gs[0].add([i], k, 'REPLACE')
+            if joint: gs[1].add([i], 1 - k, 'REPLACE')
+        mod = ob.modifiers.new('rig', 'ARMATURE'); mod.object = arm; mod.use_deform_preserve_volume = True
+        ob.parent = arm
+    box('body', -4, 4, -2, 2, 12, 24, ('chest', 'hips'), 18, lambda z: 'shirt')
+    box('head', -4, 4, -4, 4, 24, 32, ('head',), 0, lambda z: 'skin')
+    box('hair', -4.2, 4.2, -4.2, 4.2, 30, 32.3, ('head',), 0, lambda z: 'hair')
+    box('hair back', -4.2, 4.2, 1, 4.2, 25, 30, ('head',), 0, lambda z: 'hair')
+    for s in (-1, 1):
+        box('eye', s*2-1, s*2+1, -4.1, -3.9, 27, 28, ('head',), 0, lambda z: 'white')
+        box('pupil', s*1.5-.5, s*1.5+.5, -4.2, -4, 27, 28, ('head',), 0, lambda z: 'eye')
+        n = 'L' if s > 0 else 'R'
+        box('arm' + n, s*6-2, s*6+2, -2, 2, 12, 24, ('arm' + n, 'fore' + n), 18, lambda z: 'shirt' if z > 19.5 else 'skin')
+        box('leg' + n, s*2-2, s*2+2, -2, 2, 0, 12, ('leg' + n, 'shin' + n), 6, lambda z: 'shoe' if z < 2 else 'trousers')
+    return arm
+
+def main():
+    args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+    arm = build()
+    arm.animation_data_create()
+    folder = 'src/client/resources/assets/halcyon/emotes/'
+    os.makedirs(folder, exist_ok=True)
+    acts = {}
+    for name, dance in EMOTES:
+        frames = round(dance(0)['len'] * FPS)
+        act = acts[name] = bpy.data.actions.new(name)
+        act.use_fake_user = True
+        arm.animation_data.action = act
+        rows, last = [], {}
+        for f in range(frames + 1):
+            r = solve(dance((f % frames) / FPS))
+            pose = {}
+            for n, (R, at) in r.items():
+                pose[n] = Matrix.Translation(at) @ R.to_4x4() @ Matrix.Translation(-V(REST[n])) @ arm.data.bones[n].matrix_local
+            for n in REST:
+                b, pb, up = arm.data.bones[n], arm.pose.bones[n], PARENT.get(n)
+                m = b.convert_local_to_pose(pose[n], b.matrix_local, parent_matrix=pose[up] if up else Matrix(), parent_matrix_local=arm.data.bones[up].matrix_local if up else Matrix(), invert=True)
+                loc, q, _ = m.decompose()
+                if n in last and last[n].dot(q) < 0: q.negate()
+                last[n] = q
+                pb.rotation_mode = 'QUATERNION'
+                pb.location, pb.rotation_quaternion = loc, q
+                pb.keyframe_insert('location', frame=f + 1)
+                pb.keyframe_insert('rotation_quaternion', frame=f + 1)
+            if f < frames: rows.append([round(v * 1000) for v in game(r)])
+        with open(folder + name + '.json', 'w', newline='\n') as o: json.dump({'fps': FPS, 'frames': rows}, o, separators=(',', ':'))
+        worst = max(abs(rows[(i + 1) % frames][k] - 2 * rows[i][k] + rows[i - 1][k]) for i in range(frames) for k in range(0, 66, 11))
+        seam = max(abs(rows[0][k] - rows[-1][k]) for k in range(66) if k % 11 < 3)
+        print('EMOTE', name, frames, 'frames, exact' if abs(dance(0)['len'] * FPS - frames) < 1e-6 else 'frames, SLIPS', 'jerk', worst, 'seam', seam)
+    arm.animation_data.action = acts['take_the_l']
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath('tools/emotes.blend'), compress=True)
+    if args[:1] == ['preview']:
+        sc = bpy.context.scene
+        cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
+        cam.data.type, cam.data.ortho_scale = 'ORTHO', 44
+        cam.location = (-38, -90, 34)
+        cam.rotation_euler = (V((0, 0, 16)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+        me = bpy.data.meshes.new('floor'); me.from_pydata([(-20, -20, 0), (20, -20, 0), (20, 20, 0), (-20, 20, 0)], [], [(0, 1, 2, 3)]); fl = bpy.data.objects.new('floor', me); sc.collection.objects.link(fl)
+        fm = bpy.data.materials.new('floor'); fm.diffuse_color = (.10, .10, .11, 1); me.materials.append(fm)
+        sc.render.engine = 'BLENDER_WORKBENCH'
+        sh = sc.display.shading; sh.light, sh.color_type, sh.show_shadows, sh.show_cavity = 'STUDIO', 'MATERIAL', True, True
+        sc.render.resolution_x = sc.render.resolution_y = 230
+        sc.render.image_settings.file_format = 'PNG'
+        for name, act in acts.items():
+            if args[2:] and name not in args[2:]: continue
+            arm.animation_data.action = act
+            n = int(act.frame_range[1]) - 1
+            span = min(n, dict(take_the_l=48, scuba=45, floss=64, twerk=200, griddy=348, dab=100, wave=72).get(name, n))
+            for i in range(9):
+                sc.frame_set(1 + round(span * i / 9))
+                sc.render.filepath = os.path.abspath(f'{args[1]}/{name}_{i}.png')
+                bpy.ops.render.render(write_still=True)
+main()

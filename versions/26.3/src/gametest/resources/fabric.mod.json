@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "halcyon-test",
+  "version": "1.0.0",
+  "name": "Halcyon tests",
+  "environment": "client",
+  "entrypoints": { "fabric-client-gametest": ["dev.halcyon.test.HalcyonTest"] },
+  "depends": { "halcyon": "*" }
+}
