@@ -87,8 +87,8 @@ def twerk(t):
         handL=('world', (5.8 + .4 * sway, -3.4, 12.6)), handR=('world', (-5.8 + .4 * sway, -3.4, 12.6)), elbowL=(1, .5, .3), elbowR=(-1, .5, .3))
 
 def scuba(t):
-    # Beat .4, it stinks: one hand on the nose, the other fans the air away. The hips lead, chest and head follow.
-    B = .8
+    # Beat .375, it stinks: one hand on the nose, the other fans the air away. The hips lead, chest and head follow.
+    B = .75
     w = lambda d: wave(t - d, B) + .18 * wave(t - d, B / 3)      # a flatter wave: it sits in each side for a moment
     s, mid, lag = w(0), w(.05), w(.10)
     fan = wave(t, B / 2)
@@ -327,7 +327,7 @@ def main():
             if args[2:] and name not in args[2:]: continue
             arm.animation_data.action = act
             n = int(act.frame_range[1]) - 1
-            span = min(n, dict(take_the_l=48, scuba=48, floss=64, twerk=200, griddy=348, dab=100, wave=72).get(name, n))
+            span = min(n, dict(take_the_l=48, scuba=45, floss=64, twerk=200, griddy=348, dab=100, wave=72).get(name, n))
             for i in range(9):
                 sc.frame_set(1 + round(span * i / 9))
                 sc.render.filepath = os.path.abspath(f'{args[1]}/{name}_{i}.png')

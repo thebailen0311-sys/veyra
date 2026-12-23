@@ -175,7 +175,7 @@ def twerk():
 
 def scuba():
     """Rubber bass, wood blocks and a plucked line; a wet wobble on every fourth beat."""
-    s = Song(.4, 32)
+    s = Song(.375, 32)
     line = [(0, 45), (.5, 45), (1.5, 48), (2, 50), (3, 45), (3.5, 43)]
     for bar in range(8):
         b, up = bar * 4, (0, 0, 5, 0, 0, 0, 7, 3)[bar]
