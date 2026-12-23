@@ -1,6 +1,28 @@
 {
-  "updated": "2026-12-23T17:38:14Z",
+  "updated": "2026-12-23T18:34:23Z",
   "entries": [
+    {
+      "version": "1.5.8",
+      "title": "Characters, finishers and shared effects",
+      "summary": "Become Tung Tung Tung Sahur, the Big Guy or the Fat Guy, finish people with them, and see the models and effects of everyone else on Veyra.",
+      "changes": [
+        "My Model: three characters come built in for everyone. Tung Tung Tung Sahur with his bat, the Big Guy and the Fat Guy.",
+        "Finisher: three new styles. Tung Tung Tung swings the bat three times, Ground Pound lands and flexes, Belly Flop bounces. Lightning is still there.",
+        "Players with Veyra on Tide MC see each other's characters, jump rings, trails, flames, hits and finishers. Each part can be switched off in Friends.",
+        "Your own model stays on your computer unless you switch on Others see it in My Model.",
+        "The first person arm and hand of a character are its own, bat included.",
+        "Bad Dog: crossed arms, hands by the face, a long stare, a big swing and a plea, all in time with the talking.",
+        "Bad Dog: the mouth follows the sound instead of just flapping, and the built-in sound has the same timing.",
+        "Bad Dog: the dog is black and wears a hoodie.",
+        "Server owners: VeyraFriends 1.2.1 shows players without Veyra a figure of blocks in the character's colours, and has the new dog."
+      ],
+      "date": "2026-12-23",
+      "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/3df6cc3",
+      "sha256": "055a4fde1f794f3af366f785a30a816c384bdc17876d54cc742e3cc1f3e563f5",
+      "file_size": 41000960,
+      "is_latest": true,
+      "download_url": "https://github.com/thebailen0311-sys/veyra/releases/download/v1.5.8/VeyraLauncher.exe"
+    },
     {
       "version": "1.5.7",
       "title": "Toilet, GG EZ and a new launcher",
@@ -18,7 +40,7 @@
       "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/4b68d04",
       "sha256": "c871e0dd7bde7b83152d91a28e71a4f3af622f90f90512048d64d2b379fe0c3d",
       "file_size": 30688256,
-      "is_latest": true,
+      "is_latest": false,
       "download_url": "https://github.com/thebailen0311-sys/veyra/releases/download/v1.5.7/VeyraLauncher.exe"
     },
     {
