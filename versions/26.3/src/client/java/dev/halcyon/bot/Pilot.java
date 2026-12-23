@@ -101,8 +101,14 @@ public final class Pilot extends FightModule {
 	}
 
 	private void stop() {
-		if (learned != null) learned.save();
+		stop(true);
+	}
+
+	/** While you only steer yourself the weapon stays in hand; otherwise your own item comes back. */
+	private void stop(boolean over) {
+		if (over && mc.player != null) hands.giveBack(mc.player);
 		if (!driving) return;
+		if (learned != null) learned.save();
 		driving = false;
 		hands.drop();
 	}
@@ -118,7 +124,7 @@ public final class Pilot extends FightModule {
 		if (hands.refilling(self)) return;
 		boolean yours = yield.on && (Keys.held(mc.options.keyUp) || Keys.held(mc.options.keyDown) || Keys.held(mc.options.keyLeft) || Keys.held(mc.options.keyRight));
 		if (yours || mc.gui.screen() != null || self.isPassenger() || self.isSpectator() || !find(self)) {
-			stop();
+			stop(!yours);
 			return;
 		}
 		Skill now = new Skill("You", "", reaction.i(), turn.f(), error.f(), 1, 0);
@@ -240,6 +246,24 @@ public final class Pilot extends FightModule {
 			fromYaw = toYaw = nextYaw = shownYaw = self.getYRot();
 			fromPitch = toPitch = nextPitch = shownPitch = self.getXRot();
 			flying = null;
+			laterSlot = thenSlot = offSlot = -1;
+			laterTarget = null;
+			laterUse = false;
+			if (own < 0) own = dev.halcyon.combat.HitSwap.home(self);
+			put = self.getInventory().getSelectedSlot();
+		}
+
+		/** The slot you had before the fight, and the one the bot chose last. */
+		private int own = -1, put = -1;
+
+		private void hold(int slot) {
+			self.getInventory().setSelectedSlot(put = slot);
+		}
+
+		/** Your own item again, unless you picked another one yourself since. */
+		void giveBack(LocalPlayer player) {
+			if (own >= 0 && player == self && player.getInventory().getSelectedSlot() == put) player.getInventory().setSelectedSlot(own);
+			own = -1;
 		}
 
 		/** Hands every key back to the fingers. */
@@ -261,8 +285,9 @@ public final class Pilot extends FightModule {
 			face(toYaw, toPitch);
 			nextYaw = toYaw;
 			nextPitch = toPitch;
+			seen = self.raycastHitResult(1, self);
 			sort();
-			later();
+			if (!swapping()) later();
 			if (flying != null) {
 				flying.step();
 				if (!measured) measure();
@@ -378,31 +403,63 @@ public final class Pilot extends FightModule {
 			nextPitch = Mth.clamp(toPitch + (float) (Math.rint((pitch - toPitch) / step) * step), -90, 90);
 		}
 
-		private int clicked = -1, laterSlot = -1;
+		private int clicked = -1, laterSlot = -1, thenSlot = -1;
 		private LivingEntity laterTarget;
+		private boolean laterUse;
+		/** What was under the crosshair as the tick began, with the item held then. */
+		private net.minecraft.world.phys.HitResult seen;
+		/** Slot of the item on its way to the off hand, and how far that has come. */
+		private int offSlot = -1, offStep, offHome;
+		private Item offItem;
 
 		/** One click per tick: whatever a plan wants on top waits for the next one, with the item really changed. */
 		private boolean spent() {
-			return clicked == self.tickCount;
+			return offSlot >= 0 || clicked == self.tickCount;
 		}
 
+		/** Slot, hit, slot: in the order the plan asked for them. */
 		private void later() {
-			if (laterSlot >= 0) self.getInventory().setSelectedSlot(laterSlot);
+			if (laterSlot >= 0) hold(laterSlot);
 			LivingEntity target = laterTarget;
-			laterSlot = -1;
+			int then = thenSlot;
+			laterSlot = thenSlot = -1;
 			laterTarget = null;
+			boolean use = laterUse;
+			laterUse = false;
 			if (target != null && target.isAlive()) attack(target);
+			else if (use && self.getMainHandItem().has(DataComponents.KINETIC_WEAPON)) use(InteractionHand.MAIN_HAND);
+			if (then < 0) return;
+			if (spent()) laterSlot = then;
+			else hold(then);
+		}
+
+		/**
+		 * The server hears about a new slot at the start of the next tick, and the off hand key does not wait for
+		 * that: pressed too early it swaps whatever was held before. So: hold it, swap, and back.
+		 */
+		private boolean swapping() {
+			if (offSlot < 0) return false;
+			boolean held = self.getInventory().getSelectedSlot() == offSlot;
+			if (offStep++ == 0 && held && self.getMainHandItem().is(offItem) && !self.isUsingItem()) {
+				Keys.press(mc.options.keySwapOffhand);
+				return true;
+			}
+			offSlot = -1;
+			if (held) hold(offHome);
+			return false;
 		}
 
 		@Override
 		void select(int role) {
 			if (spent()) {
-				if (slots[role] >= 0) laterSlot = slots[role];
+				if (slots[role] < 0) return;
+				if (laterTarget != null) thenSlot = slots[role];
+				else laterSlot = slots[role];
 				return;
 			}
 			if (slots[role] < 0 || slots[role] == self.getInventory().getSelectedSlot()) return;
 			if (self.isUsingItem() && self.getUsedItemHand() == InteractionHand.MAIN_HAND) release();
-			self.getInventory().setSelectedSlot(slots[role]);
+			hold(slots[role]);
 		}
 
 		@Override
@@ -421,12 +478,17 @@ public final class Pilot extends FightModule {
 				laterTarget = target instanceof LivingEntity l ? l : null;
 				return;
 			}
+			// Only what the crosshair is really on, with the item held a moment ago or with this one.
+			var hit = on(seen, target) ? seen : self.raycastHitResult(1, self);
+			if (!on(hit, target)) return;
 			clicked = self.tickCount;
 			release();
-			Vec3 eye = self.getEyePosition();
-			// Vanilla looked under the crosshair with the item held a moment ago; so did the brain.
-			mc.hitResult = new EntityHitResult(target, target.getBoundingBox().clip(eye, eye.add(self.getLookAngle().scale(6))).orElse(target.getEyePosition()));
+			mc.hitResult = hit;
 			((ClickBridge) mc).halcyon$attack();
+		}
+
+		private static boolean on(net.minecraft.world.phys.HitResult hit, Entity target) {
+			return hit instanceof EntityHitResult e && e.getEntity() == target;
 		}
 
 		@Override
@@ -446,7 +508,13 @@ public final class Pilot extends FightModule {
 
 		@Override
 		void use(InteractionHand hand) {
-			if (spent()) return;
+			// An item in use is already doing its job; a second click would start it over.
+			if (spent()) {
+				// A dash and then the lowered spear: the spear is the next click, not a lost one.
+				laterUse = offSlot < 0 && self.getItemInHand(hand).has(DataComponents.KINETIC_WEAPON);
+				return;
+			}
+			if (self.isUsingItem()) return;
 			clicked = self.tickCount;
 			boolean pearl = self.getItemInHand(hand).is(Items.ENDER_PEARL) && !self.getCooldowns().isOnCooldown(self.getItemInHand(hand));
 			mc.hitResult = self.raycastHitResult(1, self);
@@ -485,10 +553,14 @@ public final class Pilot extends FightModule {
 
 		@Override
 		boolean totem(boolean back) {
+			if (spent() || self.isUsingItem()) return false;
 			for (int i = 0; i < 9; i++) {
 				if (!self.getInventory().getItem(i).is(back ? Items.SHIELD : Items.TOTEM_OF_UNDYING)) continue;
-				self.getInventory().setSelectedSlot(i);
-				Keys.press(mc.options.keySwapOffhand);
+				offHome = self.getInventory().getSelectedSlot();
+				offItem = self.getInventory().getItem(i).getItem();
+				offStep = 0;
+				hold(i);
+				offSlot = i;
 				return true;
 			}
 			refill(back ? Items.SHIELD : Items.TOTEM_OF_UNDYING, Inventory.SLOT_OFFHAND);

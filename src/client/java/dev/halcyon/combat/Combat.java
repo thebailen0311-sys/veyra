@@ -46,6 +46,7 @@ public final class Combat {
 		Modules.pilot.tick(self);
 		if (Modules.pilot.driving()) {
 			Look.reset();
+			HitSwap.reset();
 			return;
 		}
 		Modules.jumpReset.tick(self);

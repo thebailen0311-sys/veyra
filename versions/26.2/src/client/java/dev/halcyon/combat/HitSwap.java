@@ -190,7 +190,7 @@ public final class HitSwap {
 	}
 
 	/** The slot that is really yours; whoever asks brings it back from now on. */
-	static int home(LocalPlayer self) {
+	public static int home(LocalPlayer self) {
 		int slot = back >= 0 ? back : self.getInventory().getSelectedSlot();
 		back = -1;
 		return slot;
