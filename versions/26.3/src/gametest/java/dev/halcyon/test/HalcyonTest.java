@@ -782,14 +782,14 @@ public final class HalcyonTest implements FabricClientGameTest {
 		ctx.runOnClient(mc -> HalcyonTest.hide(mc, false));
 		say("no look: " + Math.round(fps(ctx, false)) + " fps");
 		module("World Look").setEnabled(true);
-		for (int i = 0; i < 12; i++) {
+		for (int i = 0; i < 11; i++) {
 			choose("World Look", "World", i);
-			ctx.waitTicks(4);
+			ctx.waitTicks(35);
 			say("world " + i + ": " + Math.round(fps(ctx, false)) + " fps");
 			ctx.takeScreenshot("world" + i);
 		}
 		module("World Look").setEnabled(false);
-		int[] moods = {2, 6, 7};
+		int[] moods = {1, 4, 8};
 		for (int i = 0; i < 3; i++) {
 			int n = moods[i];
 			ctx.runOnClient(mc -> ((Setting.Action) module("Moods").settings.get(n)).run.run());
@@ -800,12 +800,48 @@ public final class HalcyonTest implements FabricClientGameTest {
 		ctx.waitTicks(20);
 		server.runCommand("tp @p 10 -60 5.2 -8 10");
 		module("Armour Shader").setEnabled(true);
-		for (int i = 0; i < 6; i++) {
+		for (int i = 0; i < 7; i++) {
 			choose("Armour Shader", "Material", i);
 			ctx.waitTicks(10);
 			ctx.takeScreenshot("armour" + i);
 		}
 		ctx.runOnClient(mc -> HalcyonTest.hide(mc, false));
+		module("Armour Shader").setEnabled(false);
+		server.runCommand("tp @p 8.5 -60 0.5 0 14");
+		ctx.waitTicks(10);
+		module("Domain").setEnabled(true);
+		ctx.waitTicks(4);
+		ctx.takeScreenshot("domain0");
+		ctx.waitTicks(30);
+		say("domain: " + Math.round(fps(ctx, false)) + " fps");
+		ctx.takeScreenshot("domain1");
+		module("Domain").setEnabled(false);
+		ctx.waitTicks(20);
+		module("Impact").setEnabled(true);
+		module("Swing Style").setEnabled(true);
+		server.runCommand("item replace entity @p weapon.mainhand with diamond_sword");
+		server.runCommand("tp @p 10.3 -60 6 -5 8");
+		ctx.waitTicks(20);
+		for (int i = 0; i < 13; i++) {
+			choose("Swing Style", "Animation", i);
+			ctx.waitTicks(12);
+			ctx.runOnClient(mc -> mc.player.swing(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true));
+			ctx.waitTicks(2);
+			ctx.takeScreenshot("swing" + i);
+		}
+		server.runCommand("item replace entity @p weapon.mainhand with mace");
+		server.runCommand("tp @p 10.3 -56 6 -5 40");
+		ctx.waitTicks(9);
+		ctx.runOnClient(mc -> mc.level.entitiesForRendering().forEach(x -> {
+			if (x instanceof net.minecraft.world.entity.monster.zombie.Zombie) {
+				mc.gameMode.attack(mc.player, x);
+				mc.player.swing(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
+			}
+		}));
+		for (int i = 0; i < 4; i++) {
+			ctx.waitTicks(1);
+			ctx.takeScreenshot("impact" + i);
+		}
 	}
 
 	/** Hover from standing over running and jumping to landing, every emote, and the wheel. */

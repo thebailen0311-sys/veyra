@@ -12,15 +12,15 @@ public final class Moods extends Module {
 	private Moods() {
 		super("Moods", "One click sets sky, world, colours and theme together", Category.AMBIENCE, false);
 		//        name            sky world  water     grass     leaves    theme
-		mood("Neon night", 1, 0, 0xFF16C8FF, 0xFF1C3340, 0xFF24505E, "Aurora");
-		mood("Ice age", 2, 1, 0xFF9CD8FF, 0xFFD6E6F2, 0xFFE6F2FA, "Glacier");
-		mood("Hellfire", 5, 2, 0xFFFF4A12, 0xFF3A1A12, 0xFF6E2210, "Lava");
-		mood("Comic", 3, 3, 0xFF6FA8D8, 0xFF8CC06A, 0xFF79AE55, "Mono");
-		mood("Deep sea", 2, 5, 0xFF1E7FC4, 0xFF1F7A74, 0xFF2AA08E, "Ocean");
-		mood("Golden hour", 3, 6, 0xFF4E8EA8, 0xFFC0A848, 0xFFD88A34, "Sunset");
-		mood("Storm", 4, 7, 0xFF33505E, 0xFF3E5446, 0xFF40584A, "Graphite");
-		mood("Blood moon", 4, 8, 0xFF8E0B1E, 0xFF4A1418, 0xFF6E1A20, "Blood");
-		mood("Matrix", 1, 9, 0xFF0FA84A, 0xFF0C3A1E, 0xFF12602E, "Matrix");
+		mood("Deep sea", 2, 0, 0xFF1E7FC4, 0xFF1F7A74, 0xFF2AA08E, "Ocean");
+		mood("Living night", 2, 1, 0xFF10A890, 0xFF12504A, 0xFF1A7468, "Aurora");
+		mood("Mirror", 4, 2, 0xFFB8C4D4, 0xFF8A929C, 0xFFA2ABB6, "Mono");
+		mood("Glasshouse", 0, 3, 0xFFCDEBFF, 0xFFBFD8D2, 0xFFD6E6F2, "Glacier");
+		mood("Inside the volcano", 5, 4, 0xFFFF4A12, 0xFF3A1A12, 0xFF6E2210, "Lava");
+		mood("Under the ice", 2, 5, 0xFF9CD8FF, 0xFFD6E6F2, 0xFFE6F2FA, "Glacier");
+		mood("Lost in space", 1, 6, 0xFF1F3C8C, 0xFF20283C, 0xFF2A3450, "Graphite");
+		mood("Nothing left", 4, 7, 0xFF101418, 0xFF14161A, 0xFF1A1D22, "Mono");
+		mood("Last sunset", 3, 8, 0xFF8E1B1E, 0xFF4A2418, 0xFF6E2A20, "Blood");
 		action("Back to normal", "", () -> "Reset", () -> {
 			WorldLook.get().setEnabled(false);
 			Tones.get().setEnabled(false);

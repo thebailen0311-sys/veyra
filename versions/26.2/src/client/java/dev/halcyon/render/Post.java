@@ -173,11 +173,16 @@ public final class Post {
 		}
 	}
 
-	private static final String[] WORLDS = {"NEON", "FROST", "EMBER", "INK", "SCAN", "DEEP", "GOLD", "STORM", "BLOOD", "MATRIX", "FILM", "GAMEBOY"};
+	private static final String[] WORLDS = {"DEEP", "ALIEN", "CHROME", "PRISM", "CORE", "ICE", "SPACE", "VOID", "ECLIPSE", "PAINT", "HOLO"};
+	/** Looks are worked out on a small picture and brought back to full size along the edges of things. */
+	private static final RenderPipeline UP = pipeline("world_up", "world", "WorldInfo", "UP", true, "InSampler", "BlurSampler");
+	private static final Target[] SMALL = {new Target("world a"), new Target("world b"), new Target("world c")};
 	private static final RenderPipeline[] WORLD = new RenderPipeline[WORLDS.length];
 	private static final RenderPipeline COPY = pipeline("world_copy", "world", "WorldInfo", "COPY", false, "InSampler");
 	private static final Target SCENE = new Target("scene");
-	private static GpuBuffer worldInfo;
+	private static final RenderPipeline BEND = pipeline("world_bend", "world", "WorldInfo", "BEND", false, "InSampler");
+	/** The look, the one it replaces, the domain, and the bending: each keeps its own numbers for the frame. */
+	private static final GpuBuffer[] INFOS = new GpuBuffer[4];
 	private static double moved;
 	private static long movedAt;
 
@@ -185,28 +190,50 @@ public final class Post {
 		for (int i = 0; i < WORLDS.length; i++) WORLD[i] = pipeline("world_" + WORLDS[i].toLowerCase(), "world", "WorldInfo", WORLDS[i], false, "InSampler", "BlurSampler");
 	}
 
-	/** Redraws the finished world through one of the looks. */
-	public static void world(int style, int first, int second, float strength, float clear, float sky, float pace, double x, double y, double z) {
+	private static GpuBuffer info(int slot) {
+		if (INFOS[slot] == null) INFOS[slot] = RenderSystem.getDevice().createBuffer(() -> "Halcyon world", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 192);
+		return INFOS[slot];
+	}
+
+	/** Bends the finished picture; what the 24 numbers mean stands in the shader. */
+	public static void bend(float[] v) {
+		var main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		GpuBuffer info = info(3);
+		try (MemoryStack stack = MemoryStack.stackPush()) {
+			Std140Builder b = Std140Builder.onStack(stack, 192).putMat4f(Projection.inverse());
+			for (int i = 0; i < 24; i += 4) b.putVec4(v[i], v[i + 1], v[i + 2], v[i + 3]);
+			b.putVec4(0, 0, 0, 0).putVec4(0, 0, 0, 0);
+			RenderSystem.getDevice().createCommandEncoder().writeToBuffer(info.slice(), b.get());
+		}
+		GpuTextureView scene = SCENE.at(main.width, main.height);
+		run(COPY, "WorldInfo", info, scene, main.getColorTextureView());
+		run(BEND, "WorldInfo", info, main.getColorTextureView(), scene);
+	}
+
+	/** Redraws the finished world through one of the looks, everywhere or inside a sphere. */
+	public static void world(int slot, int style, int divide, int first, int second, float strength, float clear, float sky, float pace, double x, double y, double z, float[] wave, int shellA, int shellB) {
 		var main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
 		var device = RenderSystem.getDevice();
 		long now = System.nanoTime();
 		moved = (moved + Math.min(0.2, (now - movedAt) / 1.0E9) * pace) % 3600;
 		movedAt = now;
-		if (worldInfo == null) worldInfo = device.createBuffer(() -> "Halcyon world", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 128);
+		GpuBuffer worldInfo = info(slot);
 		try (MemoryStack stack = MemoryStack.stackPush()) {
-			Std140Builder b = Std140Builder.onStack(stack, 128).putMat4f(Projection.inverse());
+			Std140Builder b = Std140Builder.onStack(stack, 192).putMat4f(Projection.inverse());
 			// Wrapped so the patterns stay sharp far out in the world.
 			color(color(b, first), second).putVec4((float) moved, strength, clear, sky).putVec4((float) Math.IEEEremainder(x, 512), (float) Math.IEEEremainder(y, 512), (float) Math.IEEEremainder(z, 512), 0);
+			color(color(b.putVec4(wave[0], wave[1], wave[2], wave[3]).putVec4(wave[4], wave[5], wave[6], wave[7]), shellA), shellB);
 			device.createCommandEncoder().writeToBuffer(worldInfo.slice(), b.get());
 		}
-		GpuTextureView scene = SCENE.at(main.width, main.height);
-		run(COPY, "WorldInfo", worldInfo, scene, main.getColorTextureView());
-		try (RenderPass pass = device.createCommandEncoder().createRenderPass(() -> "Halcyon world", main.getColorTextureView(), Optional.empty())) {
-			pass.setPipeline(WORLD[style]);
-			pass.setUniform("WorldInfo", worldInfo);
-			pass.bindTexture("InSampler", scene, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-			pass.bindTexture("BlurSampler", main.getDepthTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-			pass.draw(3, 1, 0, 0);
+		GpuTextureView small = SMALL[slot].at(Math.max(1, main.width / divide), Math.max(1, main.height / divide));
+		for (int step = 0; step < 2; step++) {
+			try (RenderPass pass = device.createCommandEncoder().createRenderPass(() -> "Halcyon world", step == 0 ? small : main.getColorTextureView(), Optional.empty())) {
+				pass.setPipeline(step == 0 ? WORLD[style] : UP);
+				pass.setUniform("WorldInfo", worldInfo);
+				pass.bindTexture("InSampler", step == 0 ? main.getColorTextureView() : small, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+				pass.bindTexture("BlurSampler", main.getDepthTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+				pass.draw(3, 1, 0, 0);
+			}
 		}
 	}
 

@@ -478,6 +478,15 @@ public final class World3D {
 		}
 	}
 
+	/** One piece of a crescent: outer and inner place and how far along it is, for both ends. */
+	public static void blade(double[] a, int ca, double[] b, int cb) {
+		if (!visible(b[0], b[1], b[2], 4)) return;
+		Layer.RIBBON.vertex(a[3], a[4], a[5], (float) a[6], -1, ca);
+		Layer.RIBBON.vertex(b[3], b[4], b[5], (float) b[6], -1, cb);
+		Layer.RIBBON.vertex(b[0], b[1], b[2], (float) b[6], 1, cb);
+		Layer.RIBBON.vertex(a[0], a[1], a[2], (float) a[6], 1, ca);
+	}
+
 	/** Upright sheet between two columns, used by trails. */
 	public static void sheet(double x0, double y0, double z0, int c0, double x1, double y1, double z1, int c1, double height, float u0, float u1) {
 		if (!visible(x1, y1, z1, height + 1)) return;

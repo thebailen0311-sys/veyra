@@ -75,6 +75,9 @@ public final class VisualModules {
 		jumps = Modules.add(new JumpRings());
 		pearl = Modules.add(new PearlPreview());
 		flames = Modules.add(new Flames());
+		Swing.register();
+		Impact.register();
+		Domain.register();
 	}
 
 	/** Whoever you are fighting: the last one you hit or are aiming at, for a few seconds. */
@@ -112,6 +115,8 @@ public final class VisualModules {
 		if (burst.enabled()) burst.fire(at, crit || smash);
 		if (smash && slam.enabled()) slam.add(target.position(), Math.min(1.9, 0.9 + player.fallDistance / 14));
 		if (flames.enabled()) flames.hit(living, smash);
+		Impact.hit(at, smash, crit);
+		if (smash) Domain.event(false, target.position());
 		numbers.nextCrit = crit || smash;
 	}
 
@@ -140,7 +145,11 @@ public final class VisualModules {
 			float hp = foe.getHealth() + foe.getAbsorptionAmount();
 			if (healthOf == foe.getId()) {
 				if (health - hp > 0.05F && numbers.enabled()) numbers.add(foe, health - hp);
-				if (health > 0 && foe.isDeadOrDying() && finisher.enabled()) finisher.add(foe.position());
+				if (health > 0 && foe.isDeadOrDying()) {
+					if (finisher.enabled()) finisher.add(foe.position());
+					Impact.kill(foe.position());
+					Domain.event(true, foe.position());
+				}
 			}
 			healthOf = foe.getId();
 			health = foe.isDeadOrDying() ? 0 : hp;
@@ -164,6 +173,8 @@ public final class VisualModules {
 		shots.render(partial);
 		if (pearl.enabled()) pearl.render(partial);
 		flames.render();
+		Swing.render();
+		Domain.render();
 		Ambience.render();
 		Extras.render(partial);
 		dev.halcyon.cosmetic.Glows.render(partial);

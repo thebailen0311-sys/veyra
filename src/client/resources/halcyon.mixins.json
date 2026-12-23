@@ -15,6 +15,7 @@
     "EquipmentLayerRendererMixin",
     "SkyRendererMixin",
     "HandMixin",
+    "SwingMixin",
     "MouseHandlerMixin",
     "KeyboardHandlerMixin",
     "GuiMixin",
