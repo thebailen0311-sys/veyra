@@ -1,6 +1,24 @@
 {
-  "updated": "2026-12-23T23:45:00Z",
+  "updated": "2026-12-23T13:54:05Z",
   "entries": [
+    {
+      "version": "1.5.1",
+      "title": "Launcher auto-update and public source",
+      "summary": "The Veyra launcher now updates itself: it says when a new update is out, shows what changed, downloads it and restarts into it. The source is now public on GitHub and the changelog updates itself.",
+      "changes": [
+        "Added auto-update: a new release downloads, swaps in and restarts the launcher.",
+        "Added a What's new card after the launcher updates.",
+        "Published the full source on GitHub with changelog.json for the website.",
+        "Added the Veyra Publisher app: live changes, one Push button, release build and Discord post.",
+        "Kept the launcher sign-in id out of the public source."
+      ],
+      "date": "2026-12-23",
+      "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/038f239",
+      "download_url": "https://github.com/thebailen0311-sys/veyra/releases/download/v1.5.1/VeyraLauncher.exe",
+      "sha256": "2cea89e46866872fccb4c551670848d30fb6222849edde0c16f6b330842e2cb9",
+      "file_size": 24732160,
+      "is_latest": true
+    },
     {
       "version": "1.5.0",
       "title": "Hit Fix, Simple Mode, calmer Storm and Neon rain",
@@ -14,7 +32,7 @@
       ],
       "date": "2026-12-23",
       "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/750c49a",
-      "is_latest": true
+      "is_latest": false
     }
   ]
 }
