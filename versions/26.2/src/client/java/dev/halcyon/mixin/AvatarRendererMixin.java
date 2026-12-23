@@ -26,6 +26,15 @@ abstract class AvatarRendererMixin {
 			state.rightHandItemState.clear();
 			state.leftHandItemState.clear();
 		}
+		if (dev.halcyon.cosmetic.Person.replaces(state.id)) {
+			// Block armour does not fit a person.
+			state.headEquipment = state.legsEquipment = state.feetEquipment = net.minecraft.world.item.ItemStack.EMPTY;
+			if (!state.chestEquipment.has(net.minecraft.core.component.DataComponents.GLIDER)) state.chestEquipment = net.minecraft.world.item.ItemStack.EMPTY;
+			state.headItem.clear();
+			state.wornHeadType = null;
+			state.showCape = false;
+			state.parrotOnLeftShoulder = state.parrotOnRightShoulder = null;
+		}
 		if (entity != Minecraft.getInstance().player || state.isUpsideDown || !Modules.rotations.shows()) return;
 		float[] to = Look.shown(partial);
 		if (to == null) return;
@@ -33,6 +42,11 @@ abstract class AvatarRendererMixin {
 		state.bodyRot = to[0] - Mth.clamp(Mth.wrapDegrees(to[0] - state.bodyRot), -50, 50);
 		state.yRot = Mth.wrapDegrees(to[0] - state.bodyRot);
 		state.xRot = to[1];
+	}
+
+	@Inject(method = "renderHand", at = @At("HEAD"), cancellable = true)
+	private void halcyon$arm(PoseStack pose, SubmitNodeCollector out, int light, net.minecraft.resources.Identifier skin, net.minecraft.client.model.geom.ModelPart arm, boolean sleeve, CallbackInfo ci) {
+		if (dev.halcyon.cosmetic.Person.arm(pose, out, light, arm == ((AvatarRenderer<?>) (Object) this).getModel().leftArm)) ci.cancel();
 	}
 
 	/** Our own name tag takes its place. */

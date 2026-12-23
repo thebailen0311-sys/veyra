@@ -36,6 +36,11 @@ abstract class ModelPartMixin implements Limb {
 		return halcyon$turn != null;
 	}
 
+	@Override
+	public Quaternionf halcyon$turn() {
+		return halcyon$turn;
+	}
+
 	@Inject(method = "compile", at = @At("HEAD"), cancellable = true)
 	private void halcyon$bends(PoseStack.Pose pose, VertexConsumer out, int light, int overlay, int color, CallbackInfo ci) {
 		if (halcyon$turn == null) return;

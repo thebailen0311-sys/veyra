@@ -10,6 +10,7 @@
     "EntityRendererMixin",
     "AvatarRendererMixin",
     "PlayerModelMixin",
+    "LivingEntityRendererMixin",
     "HumanoidModelMixin",
     "ModelPartMixin",
     "EquipmentLayerRendererMixin",

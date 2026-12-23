@@ -44,6 +44,7 @@ public final class Cosmetics {
 		head = Modules.add(new Headwear());
 		tail = Modules.add(new Tail());
 		walk = Modules.add(new Walk());
+		Person.register();
 		Emotes.register();
 		Glows.register();
 	}
@@ -97,7 +98,11 @@ public final class Cosmetics {
 
 	/** One lit surface: our own shader, with bumps, highlights and light shining through thin skin. */
 	private static RenderType material(String look, String texture) {
-		RenderPipeline pipeline = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.MATRICES_FOG_LIGHT_DIR_SNIPPET)
+		return type(pipeline(look, texture), "halcyon_wear_" + texture, Identifier.fromNamespaceAndPath("halcyon", "textures/cosmetic/" + texture + ".png"));
+	}
+
+	private static RenderPipeline pipeline(String look, String texture) {
+		return RenderPipelines.register(RenderPipeline.builder(RenderPipelines.MATRICES_FOG_LIGHT_DIR_SNIPPET)
 			.withSampler("Sampler0")
 			.withSampler("Sampler2")
 			.withVertexFormat(DefaultVertexFormat.ENTITY, com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS)
@@ -109,8 +114,16 @@ public final class Cosmetics {
 			.withShaderDefine(look)
 			.withCull(false)
 			.build());
-		Identifier id = Identifier.fromNamespaceAndPath("halcyon", "textures/cosmetic/" + texture + ".png");
-		return RenderType.create("halcyon_wear_" + texture, RenderSetup.builder(pipeline)
+	}
+
+	private static final RenderPipeline PERSON = pipeline("PERSON", "person");
+
+	static RenderType person(Identifier picture) {
+		return type(PERSON, "halcyon_" + picture.getPath(), picture);
+	}
+
+	private static RenderType type(RenderPipeline pipeline, String name, Identifier id) {
+		return RenderType.create(name, RenderSetup.builder(pipeline)
 			.withTexture("Sampler0", id, () -> RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR)).useLightmap().createRenderSetup());
 	}
 
@@ -131,6 +144,8 @@ public final class Cosmetics {
 		@Override
 		public void submit(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState s, float yaw, float pitch) {
 			if (!mine(s) || s.isInvisible) return;
+			boolean person = Person.on();
+			if (person) Person.submit(getParentModel(), pose, out, light, s);
 			float time = s.ageInTicks, move = Math.min(1, s.walkAnimationSpeed);
 			if (wings.enabled() && !s.isFallFlying) {
 				float dt = Mth.clamp(time - last, 0, 3);
@@ -146,7 +161,8 @@ public final class Cosmetics {
 				Parts.WingPose at = new Parts.WingPose(open, beat, power, time);
 				pose.pushPose();
 				getParentModel().root().translateAndRotate(pose);
-				getParentModel().body.translateAndRotate(pose);
+				if (person) Person.back(getParentModel(), s, pose);
+				else getParentModel().body.translateAndRotate(pose);
 				pose.translate(0, 0.17F, s.chestEquipment.isEmpty() ? 0.12F : 0.17F);
 				float k = wings.size.f() * 0.86F;
 				pose.scale(k, k, k);
@@ -175,7 +191,8 @@ public final class Cosmetics {
 			if (head.enabled()) {
 				pose.pushPose();
 				getParentModel().root().translateAndRotate(pose);
-				getParentModel().head.translateAndRotate(pose);
+				if (person) Person.head(getParentModel(), s, pose);
+				else getParentModel().head.translateAndRotate(pose);
 				float k = head.size.f();
 				pose.translate(0, -0.5F, 0);
 				pose.scale(k, k, k);
@@ -192,7 +209,8 @@ public final class Cosmetics {
 				float step = s.walkAnimationPos * 0.6662F, sway = tail.sway.f();
 				pose.pushPose();
 				getParentModel().root().translateAndRotate(pose);
-				getParentModel().body.translateAndRotate(pose);
+				if (person) Person.back(getParentModel(), s, pose);
+				else getParentModel().body.translateAndRotate(pose);
 				pose.translate(0, 0.66F, 0.10F);
 				put(pose, out, DEMON, light, b -> Parts.tail(b, time, step, move, sway));
 				pose.popPose();

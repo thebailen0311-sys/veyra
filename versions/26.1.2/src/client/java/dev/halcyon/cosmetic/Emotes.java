@@ -110,6 +110,10 @@ public final class Emotes {
 
 	public static void play(Emote e) {
 		if (mc.player == null) return;
+		if (e == Emote.TWERK && Person.on()) {
+			dev.halcyon.hud.Toasts.fail(e.title, "not with your own model");
+			return;
+		}
 		begin(mc.player.getId(), e);
 		if (wheel.turn.on && before == null) {
 			before = mc.options.getCameraType();
@@ -140,6 +144,7 @@ public final class Emotes {
 			if (before != null) stop();
 			return;
 		}
+		if (own() == Emote.TWERK.ordinal() && Person.on()) stop();
 		// Moving, jumping, hitting or being hit ends it.
 		var o = mc.options;
 		boolean busy = mc.screen == null && (o.keyUp.isDown() || o.keyDown.isDown() || o.keyLeft.isDown() || o.keyRight.isDown() || o.keyJump.isDown() || o.keyAttack.isDown() || o.keyUse.isDown());

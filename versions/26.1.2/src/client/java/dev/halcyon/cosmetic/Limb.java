@@ -18,6 +18,8 @@ public interface Limb {
 
 	boolean halcyon$bent();
 
+	Quaternionf halcyon$turn();
+
 	static void bend(ModelPart part, Quaternionf turn, float joint) {
 		// Sleeves, trousers and jackets lie over the limb and go with it.
 		for (ModelPart p : part.getAllParts()) if (p == part || p.x == 0 && p.y == 0 && p.z == 0) ((Limb) (Object) p).halcyon$bend(turn, joint);

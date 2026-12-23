@@ -50,6 +50,10 @@ void main() {
     alpha = smoothstep(0.5 - w, 0.5 + w, tex.a);
     height = tex.g;
 #endif
+#ifdef PERSON
+    alpha = tex.a < 0.4 ? 0.0 : 1.0;
+    height = 0.0;
+#endif
     if (alpha < 0.05) discard;
     vec3 base = tex.rgb * tint.rgb;
     base *= base;
@@ -66,6 +70,12 @@ void main() {
     col += base * vec3(1.5, 0.62, 0.42) * through * 0.55;
     float f = 0.04 + 0.5 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
     col += vec3(1.0, 0.95, 0.9) * (highlight(n, l0, v, 0.46) + 0.5 * highlight(n, l1, v, 0.46)) * f * (0.5 + height);
+#endif
+#ifdef PERSON
+    // Soft light that reaches a little around the edge, as on skin and cloth.
+    float d0 = max(dot(n, l0) * 0.75 + 0.25, 0.0), d1 = max(dot(n, l1) * 0.75 + 0.25, 0.0);
+    col = base * (0.40 + 0.52 * d0 + 0.30 * d1);
+    col += base * vec3(0.10, 0.03, 0.02) * pow(1.0 - max(dot(n, v), 0.0), 3.0);
 #endif
 #ifdef FEATHER
     n = bumped(n, height, 0.003);

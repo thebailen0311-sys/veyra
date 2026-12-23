@@ -143,6 +143,10 @@ public final class HalcyonTest implements FabricClientGameTest {
 				totems(ctx, world);
 				return;
 			}
+			if (only.equals("person")) {
+				person(ctx, world);
+				return;
+			}
 			if (only.equals("moves")) {
 				moves(ctx, world);
 				return;
@@ -806,6 +810,64 @@ public final class HalcyonTest implements FabricClientGameTest {
 			ctx.takeScreenshot("armour" + i);
 		}
 		ctx.runOnClient(mc -> HalcyonTest.hide(mc, false));
+	}
+
+	/** Your own model: from all sides, walking, sneaking, with items, dancing, in the inventory and in first person. */
+	private void person(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		world.getServer().runCommand("time set 6000");
+		module("My Model").setEnabled(true);
+		check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Person.on()), "the model in config/veyra-person was read");
+		ctx.runOnClient(mc -> {
+			mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+			mc.options.hideGui = true;
+			mc.options.fov().set(40);
+			mc.player.setYRot(60);
+			mc.player.setXRot(4);
+		});
+		ctx.waitTicks(25);
+		ctx.takeScreenshot("person0");
+		ctx.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+		ctx.waitTicks(3);
+		ctx.takeScreenshot("person1");
+		world.getServer().runCommand("item replace entity @a weapon.mainhand with diamond_sword");
+		world.getServer().runCommand("item replace entity @a weapon.offhand with shield");
+		world.getServer().runCommand("item replace entity @a armor.head with diamond_helmet");
+		ctx.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+		ctx.getInput().holdKey(o -> o.keyUp);
+		for (int i = 2; i < 5; i++) {
+			ctx.waitTicks(i == 2 ? 15 : 3);
+			ctx.takeScreenshot("person" + i);
+		}
+		ctx.getInput().releaseKey(o -> o.keyUp);
+		ctx.getInput().holdKey(o -> o.keyShift);
+		ctx.waitTicks(12);
+		ctx.takeScreenshot("person5");
+		ctx.getInput().releaseKey(o -> o.keyShift);
+		ctx.waitTicks(10);
+		int shot = 6;
+		for (var e : dev.halcyon.cosmetic.Emotes.Emote.values()) {
+			ctx.runOnClient(mc -> dev.halcyon.cosmetic.Emotes.play(e));
+			ctx.waitTicks(14);
+			boolean plays = ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Emotes.own()) == e.ordinal();
+			check(plays == (e != dev.halcyon.cosmetic.Emotes.Emote.TWERK), "own model and " + e.title);
+			if (e == dev.halcyon.cosmetic.Emotes.Emote.TWERK) continue;
+			ctx.takeScreenshot("person" + shot++);
+		}
+		ctx.runOnClient(mc -> {
+			dev.halcyon.cosmetic.Emotes.stop();
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			mc.options.hideGui = false;
+			mc.options.fov().set(70);
+		});
+		world.getServer().runCommand("clear @a");
+		ctx.waitTicks(20);
+		ctx.takeScreenshot("person13");
+		ctx.runOnClient(mc -> mc.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)));
+		ctx.waitTicks(4);
+		ctx.takeScreenshot("person14");
+		ctx.runOnClient(mc -> mc.setScreen(null));
+		module("My Model").setEnabled(false);
+		ctx.waitTicks(3);
 	}
 
 	/** Every emote is heard, stops with the dance, and gives way to a file of the user's. */
