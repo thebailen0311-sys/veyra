@@ -1206,7 +1206,8 @@ public final class HalcyonTest implements FabricClientGameTest {
 			ctx.runOnClient(mc -> ((Setting.Toggle) module("Auto Rocket Mace").setting("Silent aim")).on = silent);
 			float yaw = ctx.computeOnClient(mc -> mc.gameRenderer.getMainCamera().yRot()), moved = 0;
 			boolean flew = false;
-			int starts = 0, first = -1;
+			int starts = 0, first = -1, whips = 0;
+			float turned = 0, last = ctx.computeOnClient(mc -> mc.player.getYRot());
 			for (int i = 0; i < 160; i++) {
 				ctx.waitTick();
 				boolean flies = ctx.computeOnClient(mc -> mc.player.isFallFlying());
@@ -1215,9 +1216,14 @@ public final class HalcyonTest implements FabricClientGameTest {
 					if (first < 0) first = i;
 				}
 				flew = flies;
+				float at = ctx.computeOnClient(mc -> mc.player.getYRot()), by = Math.abs(Mth.wrapDegrees(at - last));
+				last = at;
+				turned += by;
+				if (by > 60) whips++;
 				if (i > 5) moved = Math.max(moved, Math.abs(Mth.wrapDegrees(ctx.computeOnClient(mc -> mc.gameRenderer.getMainCamera().yRot()) - yaw)));
 				if (i == 90) ctx.takeScreenshot("rocket" + level);
 			}
+			check(whips <= 16, "it does not whip around: " + whips + " of 160 ticks over 60 degrees sideways, " + Math.round(turned / 160) + " on average");
 			check(starts > 0 && first <= 8, "in the air quickly: " + starts + " glides, the first after " + first + " ticks");
 			if (silent) check(moved < 0.5F, "silent aim leaves the camera alone (" + moved + ")");
 			var t = ctx.computeOnClient(mc -> Modules.pilot.tally());

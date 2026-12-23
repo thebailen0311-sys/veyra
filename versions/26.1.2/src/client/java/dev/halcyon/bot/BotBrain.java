@@ -86,6 +86,8 @@ final class BotBrain {
 	private int tap;
 	/** Only rocket smashes, whenever there is something to fly with. */
 	boolean rocketsOnly;
+	/** The glide was ended by us, but the flag still says otherwise. */
+	private boolean stale;
 	private int rocketRest, armoured, lastSmash = -1000;
 	/** Blocks to dive from, or 0 for the trained height. */
 	double rocketHeight;
@@ -271,6 +273,11 @@ final class BotBrain {
 	private void aim(Vec3 point) {
 		// Where our eyes will be when this direction counts.
 		Vec3 d = point.subtract(bot.getEyePosition().add(hands.motion().scale(hands.lag())));
+		// Right above or below them every direction is the same one; following it would only spin the head.
+		if (d.horizontalDistance() < 0.22 && Math.abs(d.y) > 0.6) {
+			turn(bot.getYRot(), d.y < 0 ? 90 : -90);
+			return;
+		}
 		turn((float) (Math.toDegrees(Math.atan2(d.z, d.x)) - 90) + errorYaw, (float) -Math.toDegrees(Math.atan2(d.y, d.horizontalDistance())) + errorPitch);
 	}
 
@@ -554,7 +561,14 @@ final class BotBrain {
 	private void rocket() {
 		Vec3 me = bot.position();
 		double above = me.y - guess(0).y, vy = bot.getDeltaMovement().y;
-		boolean flying = bot.isFallFlying();
+		// Our own screen hears late that the chestplate ended a glide. Until then "still flying" is old news.
+		if (!bot.isFallFlying() || bot.tickCount - armoured > 20) stale = false;
+		boolean flying = bot.isFallFlying() && !stale;
+		// How high this climb still goes by itself; a strong wind burst needs no rocket at all.
+		double rise = 0;
+		for (double v = vy; v > 0; v = (v - 0.08) * 0.98) rise += v;
+		double want = rocketHeight > 0 ? rocketHeight : knob(Tactics.Knob.HEIGHT);
+		boolean carried = !bot.onGround() && above + rise * 0.6 >= want;
 		if (planTicks > 160 || !canRocket() && !flying || bot.isInWater()) {
 			if (wearsElytra() && dress(Kit.CHEST)) return;
 			begin(bot.onGround() ? Plan.DUEL : Plan.DIVE);
@@ -570,13 +584,17 @@ final class BotBrain {
 				if (wearsElytra()) hands.jump = true;
 				return;
 			}
-			turn(bot.getYRot(), -88);
+			// Eyes stay on them while the burst alone is enough.
+			if (carried) aimAtBody();
+			else turn(bot.getYRot(), -88);
 			if (!wearsElytra()) {
 				dress(Kit.ELYTRA);
 				return;
 			}
 			// Too low and sinking: land first, gliding along the floor leads nowhere.
 			if (vy <= 0 && ground(0.6)) return;
+			// Spread too early, wings that look down only eat the climb.
+			if (stale || carried && above <= want * 0.6) return;
 			hands.glide();
 			if (!bot.isFallFlying()) return;
 			step = 1;
@@ -586,17 +604,15 @@ final class BotBrain {
 				step = 0;
 				return;
 			}
-			// How high this climb still goes by itself; a strong wind burst needs no rocket at all.
-			double rise = 0;
-			for (double v = vy; v > 0; v = (v - 0.08) * 0.98) rise += v;
-			double want = rocketHeight > 0 ? rocketHeight : knob(Tactics.Knob.HEIGHT);
 			Vec3 over = guess(12).subtract(me).multiply(1, 0, 1);
 			float yaw = (float) (Math.toDegrees(Math.atan2(over.z, over.x)) - 90);
-			if (above >= want || above + rise * 0.6 >= want && above > want * 0.6) {
+			if (above >= want || carried && above > want * 0.6) {
 				step = 2;
 			} else {
 				double lean = Math.min(35, over.horizontalDistance() * 2.5);
-				turn(yaw, (float) (-88 + lean));
+				// Nearly above them there is no side to lean to.
+				if (over.horizontalDistance() < 2) turn(bot.getYRot(), -88);
+				else turn(yaw, (float) (-88 + lean));
 				if (rocketRest == 0 && bot.getXRot() < -40) {
 					hands.select(Kit.ROCKET);
 					hands.use(InteractionHand.MAIN_HAND);
@@ -630,6 +646,7 @@ final class BotBrain {
 				hands.release();
 				if (wearsElytra()) dress(Kit.CHEST);
 				armoured = bot.tickCount;
+				stale = bot.isFallFlying();
 				step = 3;
 				return;
 			}
@@ -645,6 +662,7 @@ final class BotBrain {
 			}
 			if (wearsElytra()) dress(Kit.CHEST);
 			armoured = bot.tickCount;
+			stale = bot.isFallFlying();
 			step = 3;
 			return;
 		}
@@ -659,7 +677,7 @@ final class BotBrain {
 			return;
 		}
 		// The chestplate ends the glide on the next server tick; our own screen hears about it later than that.
-		if (bot.fallDistance <= 1.5 || flying && bot.tickCount - armoured < 1 + hands.lag()) return;
+		if (bot.fallDistance <= 1.5 || bot.isFallFlying() && bot.tickCount - armoured < 1 + hands.lag()) return;
 		hands.select(shielded ? Kit.AXE : Kit.MACE);
 		if (!onTarget(0, 3)) {
 			if (above < -0.5) step = 0;
