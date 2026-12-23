@@ -584,6 +584,25 @@ final class BotBrain {
 			int arrive = (int) Math.ceil(far / speed);
 			Vec3 at = guess(Math.min(12, arrive) + hands.lag());
 			aim(new Vec3(at.x, at.y + 1, at.z));
+			boolean lance = flying && lances();
+			if (lance && arrive <= 16) {
+				// The lowered spear bites first and takes the totem; the mace follows before the hurt cooldown is over.
+				if (!bot.isUsingItem()) {
+					hands.select(Kit.SPEAR);
+					hands.use(InteractionHand.MAIN_HAND);
+				}
+				double near = Math.sqrt(target.getBoundingBox().distanceToSqr(bot.getEyePosition()));
+				spearHit = target.hurtTime >= 9 && hands.struck(target);
+				if (!spearHit && near > speed * 1.6 + 0.6) {
+					if (above < -1 || planTicks > 100) step = 0;
+					return;
+				}
+				hands.release();
+				if (wearsElytra()) dress(Kit.CHEST);
+				armoured = bot.tickCount;
+				step = 3;
+				return;
+			}
 			if (flying && arrive > (rocketHeight > 0 && rocketHeight < 10 ? 5 : knob(Tactics.Knob.PUSH)) && rocketRest == 0 && bot.getXRot() > 30) {
 				hands.select(Kit.ROCKET);
 				hands.use(InteractionHand.MAIN_HAND);
@@ -622,11 +641,19 @@ final class BotBrain {
 		cycle = bot.tickCount - lastSmash;
 		lastSmash = bot.tickCount;
 		landed("Rocket smash");
+		if (spearHit) landed("Through the totem");
+		spearHit = false;
 		if (cycle < 200) tally.merge("Rocket ticks", cycle, Integer::sum);
 		if (cycle < 200) tally.merge("Rocket pairs", 1, Integer::sum);
 		boolean on = rocketsOnly || random.nextDouble() * 20 < knob(Tactics.Knob.ROCKET);
 		if (on && health() > knob(Tactics.Knob.HEAL) * 0.6) begin(Plan.ROCKET);
 		else begin(Plan.DIVE);
+	}
+
+	/** Worth it only when the spear alone takes the last hearts of someone who holds a totem. */
+	private boolean lances() {
+		boolean totem = target.getOffhandItem().is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING) || target.getMainHandItem().is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING);
+		return totem && !hands.item(Kit.SPEAR).isEmpty() && !target.isBlocking() && target.getHealth() + target.getAbsorptionAmount() <= 12;
 	}
 
 	/** Right click with a chest piece swaps it with the one that is worn. */

@@ -134,6 +134,10 @@ public final class HalcyonTest implements FabricClientGameTest {
 				worlds(ctx, world);
 				return;
 			}
+			if (only.equals("totems")) {
+				totems(ctx, world);
+				return;
+			}
 			if (only.equals("moves")) {
 				moves(ctx, world);
 				return;
@@ -1099,6 +1103,46 @@ public final class HalcyonTest implements FabricClientGameTest {
 			ctx.runOnClient(mc -> module("Auto Rocket Mace").setEnabled(false));
 			ctx.waitTicks(40);
 		}
+	}
+
+	/** Someone with a totem and few hearts left: does the spear take the totem and the mace the rest? */
+	private void totems(ClientGameTestContext ctx, TestSingleplayerContext world) {
+		var server = world.getServer();
+		server.runCommand("gamerule spawn_mobs false");
+		int through = 0;
+		StringBuilder ends = new StringBuilder();
+		for (int round = 0; round < 6; round++) {
+			server.runCommand("clear @a");
+			server.runCommand("kill @e[type=!player]");
+			server.runCommand("effect give @a resistance infinite 4 true");
+			server.runCommand("item replace entity @a armor.chest with netherite_chestplate");
+			String[] bar = {"netherite_spear[enchantments={sharpness:5}]", "netherite_axe", "mace[enchantments={density:5,wind_burst:1}]", "ender_pearl 16", "firework_rocket 64", "elytra", "golden_apple 16"};
+			for (int i = 0; i < bar.length; i++) server.runCommand("item replace entity @a hotbar." + i + " with " + bar[i]);
+			server.runCommand("execute as @p at @s run summon zombie ~ ~ ~8 {NoAI:1b,Silent:1b,Health:10f,equipment:{head:{id:netherite_helmet},chest:{id:netherite_chestplate},legs:{id:netherite_leggings},feet:{id:netherite_boots},offhand:{id:totem_of_undying}}}");
+			ctx.waitTicks(10);
+			ctx.runOnClient(mc -> {
+				mc.mouseHandler.grabMouse();
+				((Setting.Toggle) Modules.pilot.setting("Hostile mobs too")).on = true;
+				module("Auto Rocket Mace").setEnabled(true);
+			});
+			int popped = -1, dead = -1;
+			for (int i = 0; i < 160 && dead < 0; i++) {
+				ctx.waitTick();
+				int[] now = ctx.computeOnClient(mc -> {
+					var z = (LivingEntity) zombie(mc);
+					return new int[] {z == null || !z.isAlive() ? 1 : 0, z == null || z.getOffhandItem().isEmpty() ? 1 : 0};
+				});
+				if (now[1] == 1 && popped < 0) popped = i;
+				if (now[0] == 1) dead = i;
+			}
+			ends.append(popped).append('>').append(dead).append(' ');
+			if (dead >= 0 && dead - popped <= 6) through++;
+			var t = ctx.computeOnClient(mc -> Modules.pilot.tally());
+			if (round == 5) say("totem rounds (tick of the pop > tick of the end): " + ends + t);
+			ctx.runOnClient(mc -> module("Auto Rocket Mace").setEnabled(false));
+			ctx.waitTicks(30);
+		}
+		check(through >= 4, "spear and mace go through a totem in " + through + " of 6");
 	}
 
 	/** The newer visuals and cosmetics; also what the Legit edition has left. */
