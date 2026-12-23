@@ -39,6 +39,9 @@ public abstract class UiScreen extends Screen {
 	private Object dragging;
 	private float dragX, dragW;
 	private int lastTick;
+	/** What the pointer rests on, since when, and what there is to say about it. */
+	private String tipFor = "", tipNow = "", tipText = "";
+	private long tipSince;
 
 	UiScreen(String title, int tab) {
 		super(Component.literal(title));
@@ -73,8 +76,18 @@ public abstract class UiScreen extends Screen {
 		if (to == null) Sounds.play("close");
 	}
 
+	private boolean writing;
+
+	/** Newer versions send letters only to a screen that asked for them. */
+	private void write(boolean on) {
+		if (on == writing) return;
+		writing = on;
+		minecraft.onTextInputFocusChange(this, on);
+	}
+
 	@Override
 	public void removed() {
+		write(false);
 		Config.save();
 	}
 
@@ -91,13 +104,15 @@ public abstract class UiScreen extends Screen {
 		mx = (float) (minecraft.mouseHandler.xpos() * window.getGuiScaledWidth() / window.getScreenWidth() / d.scale);
 		my = (float) (minecraft.mouseHandler.ypos() * window.getGuiScaledHeight() / window.getScreenHeight() / d.scale);
 		d.fade(shown);
-		hotNow = "";
+		hotNow = tipNow = "";
 		d.rect(-2, -2, d.width() + 4, d.height() + 4, 0, 0x8C000000);
 		d.vapor(-2, -2, d.width() + 4, d.height() + 4, 0, (u, v) -> Theme.alpha(Theme.at(u), 0.34F));
 		draw(d);
 		d.fade(shown);
 		tabs(d);
+		tip(d);
 		if (click >= 0) typing = false;
+		write(typing && !closing);
 		click = -1;
 		if (!hotNow.equals(hot) && !hotNow.isEmpty() && shown > 0.9F) Sounds.play("hover", 0.98F + (hotNow.hashCode() & 7) * 0.006F);
 		hot = hotNow;
@@ -147,6 +162,41 @@ public abstract class UiScreen extends Screen {
 		if (!over(x, y, w, h)) return false;
 		hotNow = id;
 		return true;
+	}
+
+	/** Explains the box after the pointer has rested on it for a moment. */
+	protected final void explain(String id, String text, float x, float y, float w, float h) {
+		if (text.isEmpty() || !over(x, y, w, h)) return;
+		tipNow = id;
+		tipText = text;
+	}
+
+	private void tip(Draw d) {
+		if (!tipNow.equals(tipFor) || down) {
+			tipFor = tipNow;
+			tipSince = System.currentTimeMillis();
+		}
+		float in = anim.to("tip", !tipNow.isEmpty() && System.currentTimeMillis() - tipSince > 450 ? 1 : 0, 20);
+		if (in < 0.02F || tipNow.isEmpty()) return;
+		java.util.List<String> lines = new java.util.ArrayList<>();
+		String line = "";
+		for (String word : tipText.split(" ")) {
+			String next = line.isEmpty() ? word : line + " " + word;
+			if (!line.isEmpty() && Type.SMALL.width(next) > 170) {
+				lines.add(line);
+				next = word;
+			}
+			line = next;
+		}
+		lines.add(line);
+		float w = 0, h = lines.size() * 10 + 9;
+		for (String l : lines) w = Math.max(w, Type.SMALL.width(l) + 16);
+		float x = Math.max(4, Math.min(d.width() - w - 4, mx + 9)), y = my + 14 + h > d.height() - 4 ? my - h - 6 : my + 14, base = d.fade();
+		d.fade(base * in);
+		d.rect(x, y, w, h, 6, 0xFF1E1E22);
+		d.border(x, y, w, h, 6, 0.75F, 0x28FFFFFF);
+		for (int i = 0; i < lines.size(); i++) d.text(Type.SMALL, lines.get(i), x + 8, mid(y + 9.5F + i * 10, Type.SMALL), 0xFFD6D6DC);
+		d.fade(base);
 	}
 
 	/** True once when the button was pressed inside the box this frame. */
@@ -287,6 +337,7 @@ public abstract class UiScreen extends Screen {
 	/** Toggles, sliders, choices, colours and buttons. Returns the height of the row. */
 	protected final float setting(Draw d, String owner, Setting s, float x, float y, float w, Runnable changed) {
 		String id = owner + "/" + s.name;
+		if (!(s instanceof Setting.Action)) explain(id, s.hint.isEmpty() && Type.BODY.width(s.name) > w - 40 ? s.name : s.hint, x, y, w, 15);
 		switch (s) {
 			case Setting.Toggle t -> {
 				boolean hot = hover(id, x, y, w, 17);
@@ -300,7 +351,7 @@ public abstract class UiScreen extends Screen {
 				return 17;
 			}
 			case Setting.Range r -> {
-				d.text(Type.BODY, r.name, x, mid(y + 7, Type.BODY), Palette.TEXT);
+				d.text(Type.BODY, Type.BODY.fit(r.name, w - 5 - Type.BODY.width(r.text())), x, mid(y + 7, Type.BODY), Palette.TEXT);
 				d.textRight(Type.BODY, r.text(), x + w, mid(y + 7, Type.BODY), Palette.TEXT);
 				float ty = y + 16, to = drag(r, x - 3, y + 11, w + 6, 12, x, w);
 				if (!Float.isNaN(to)) {
@@ -315,7 +366,7 @@ public abstract class UiScreen extends Screen {
 				return 24;
 			}
 			case Setting.Choice c -> {
-				d.text(Type.BODY, c.name, x, mid(y + 7, Type.BODY), Palette.TEXT);
+				d.text(Type.BODY, Type.BODY.fit(c.name, w), x, mid(y + 7, Type.BODY), Palette.TEXT);
 				float cx = x, cy = y + 14;
 				for (int i = 0; i < c.options.length; i++) {
 					float cw = Type.SMALL.width(c.options[i]) + 10;
@@ -336,7 +387,7 @@ public abstract class UiScreen extends Screen {
 				return cy - y + 19;
 			}
 			case Setting.Tint t -> {
-				d.text(Type.BODY, t.name, x, mid(y + 8.5F, Type.BODY), Palette.TEXT);
+				d.text(Type.BODY, Type.BODY.fit(t.name, w - 39), x, mid(y + 8.5F, Type.BODY), Palette.TEXT);
 				float grow = anim.to(id, hover(id, x, y, w, 17) ? 1 : 0, 18);
 				d.rect(x + w - 34, y + 3, 34, 11, 5.5F, (u, v) -> t.at(u * 0.5F));
 				d.border(x + w - 34, y + 3, 34, 11, 5.5F, 1, Theme.alpha(0xFFFFFFFF, 0.15F + 0.5F * grow));
@@ -350,7 +401,7 @@ public abstract class UiScreen extends Screen {
 				boolean on = waiting == b;
 				String key = on ? "Press a key" : Modules.keyName(b.key);
 				float kw = Type.SMALL.width(key) + 14;
-				d.text(Type.BODY, b.name, x, mid(y + 8.5F, Type.BODY), Palette.TEXT);
+				d.text(Type.BODY, Type.BODY.fit(b.name, w - kw - 5), x, mid(y + 8.5F, Type.BODY), Palette.TEXT);
 				d.rect(x + w - kw, y + 1.5F, kw, 14, 7, on ? Theme.primary() : hover(id, x, y, w, 17) ? 0x34FFFFFF : 0x1AFFFFFF);
 				d.text(Type.SMALL, key, x + w - kw + 7, mid(y + 8.5F, Type.SMALL), on && light(Theme.primary()) ? 0xFF111114 : 0xFFFFFFFF);
 				if (!on && pressed(x, y, w, 17)) {
@@ -360,7 +411,7 @@ public abstract class UiScreen extends Screen {
 				return 18;
 			}
 			case Setting.Blocks b -> {
-				d.text(Type.BODY, b.name, x, mid(y + 8.5F, Type.BODY), Palette.TEXT);
+				d.text(Type.BODY, Type.BODY.fit(b.name, w - 5 - Type.BODY.width(b.ids.size() + " chosen")), x, mid(y + 8.5F, Type.BODY), Palette.TEXT);
 				d.textRight(Type.BODY, b.ids.size() + " chosen", x + w, mid(y + 8.5F, Type.BODY), Palette.SOFT);
 				return 17;
 			}

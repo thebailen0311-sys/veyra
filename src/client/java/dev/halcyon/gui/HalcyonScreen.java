@@ -146,12 +146,16 @@ public final class HalcyonScreen extends UiScreen {
 	// ---- panels ----
 
 	private float[] place(Category c, Draw d) {
-		return PLACES.computeIfAbsent(c.name(), k -> {
+		float[] spot = PLACES.computeIfAbsent(c.name(), k -> {
 			// As many side by side as fit; the others start a second row.
 			int row = Math.max(1, Math.min(CATS.length, (int) ((d.width() - 12 + GAP) / (PW + GAP)))), i = List.of(CATS).indexOf(c), line = i / row, here = Math.min(row, CATS.length - line * row);
 			float all = here * (PW + GAP) - GAP;
 			return new float[] {(d.width() - all) / 2 + i % row * (PW + GAP), 42 + line * 210, 0};
 		});
+		// A smaller window never leaves a panel out of sight.
+		spot[0] = Math.max(-PW + 30, Math.min(d.width() - 30, spot[0]));
+		spot[1] = Math.max(2, Math.min(d.height() - HEAD - 4, spot[1]));
+		return spot;
 	}
 
 	private void panels(Draw d) {
@@ -244,7 +248,9 @@ public final class HalcyonScreen extends UiScreen {
 		int ink = Theme.mix(0xFF8C8C96, 0xFFFFFFFF, Math.max(on, h * 0.7F));
 		String key = m.key >= 0 ? Type.TINY.fit(Modules.keyName(m.key), 26) : "";
 		float kw = key.isEmpty() ? 0 : Type.TINY.width(key) + 5;
-		d.text(on > 0.5F ? Type.STRONG : Type.BODY, Type.STRONG.fit(m.name, PW - 42 - kw), x + 11, mid(y + ROW / 2, Type.BODY), ink);
+		d.text(on > 0.5F ? Type.STRONG : Type.BODY, Type.STRONG.fit(m.name, PW - 54 - kw), x + 23, mid(y + ROW / 2, Type.BODY), ink);
+		Svg.draw(d, Svg.of(m.name, icon(m.category)), x + 10, y + ROW / 2 - 4.75F, 9.5F, Theme.mix(ink, Theme.primary(), on * 0.5F));
+		if (inside) explain(m.name, Type.STRONG.width(m.name) > PW - 54 - kw ? m.name + ": " + m.description : m.description, x, y, PW - 32, ROW);
 		if (kw > 0) d.text(Type.TINY, key, x + PW - 29 - kw + 4, mid(y + ROW / 2, Type.TINY), 0xFF77777F);
 		pill(d, x + PW - 26, y + ROW / 2 - 4.5F, on);
 		if (pressed(x + PW - 32, y, 32, ROW) || pressed(x, y, PW, ROW, 1)) {

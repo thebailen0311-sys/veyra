@@ -36,7 +36,7 @@ public final class Motion {
 
 	private static final class Body {
 		final Spring forward = new Spring(), side = new Spring(), rise = new Spring(), bob = new Spring();
-		float last = -1, walk, arms, emote;
+		float last = -1, walk, arms, emote, at;
 		boolean ground = true;
 		Emotes.Emote shown;
 	}
@@ -76,6 +76,7 @@ public final class Motion {
 
 	/** After the game has posed a player model, or the armour on it. */
 	public static void pose(HumanoidModel<?> m, AvatarRenderState s) {
+		Dance.straighten(m);
 		Emotes.Playing playing = Emotes.of(s.id);
 		boolean own = mc.player != null && s.id == mc.player.getId();
 		int style = own ? Cosmetics.walkStyle() : -1;
@@ -93,11 +94,9 @@ public final class Motion {
 			blend(parts, b.walk, b.arms);
 		}
 		if (b.emote > 0.01F && b.shown != null) {
-			keep(parts);
-			float at = playing != null ? playing.age() : t;
-			m.root().zRot = m.root().xRot = 0;
-			b.shown.pose.at(m, at);
-			blend(parts, b.emote, 1);
+			// Fading out it dances on from where it was.
+			if (playing != null) b.at = playing.age();
+			b.shown.dance().pose(m, b.at, b.emote > 0.99F ? 1 : b.emote);
 		}
 		if (playing == null && style < 0 && b.emote < 0.01F) BODIES.remove(s.id);
 	}

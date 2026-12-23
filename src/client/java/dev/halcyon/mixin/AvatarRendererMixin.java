@@ -21,6 +21,11 @@ abstract class AvatarRendererMixin {
 	/** During a silent turn your own model looks where everyone else sees you look. */
 	@Inject(method = "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V", at = @At("TAIL"))
 	private void halcyon$silent(Avatar entity, AvatarRenderState state, float partial, CallbackInfo ci) {
+		// Nobody dances with a sword in hand.
+		if (dev.halcyon.cosmetic.Emotes.playing(state.id)) {
+			state.rightHandItemState.clear();
+			state.leftHandItemState.clear();
+		}
 		if (entity != Minecraft.getInstance().player || state.isUpsideDown || !Modules.rotations.shows()) return;
 		float[] to = Look.shown(partial);
 		if (to == null) return;

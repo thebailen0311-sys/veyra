@@ -54,7 +54,16 @@ static class Ui {
 	}
 
 	/// Fades and glides in from below; a wait per item makes lists arrive one after another.
+	/// Asked for here, or in Windows under "Animation effects".
+	public static bool Calm {
+		get { return Prefs.Calm || !SystemParameters.ClientAreaAnimation; }
+	}
+
 	public static T Rise<T>(T e, int wait, double from = 14) where T : FrameworkElement {
+		if (Calm) {
+			from = 0;
+			wait = 0;
+		}
 		var move = new TranslateTransform(0, from);
 		e.RenderTransform = move;
 		e.Opacity = 0;
@@ -90,6 +99,7 @@ static class Ui {
 
 	/// A soft light under the mouse that follows it across the surface, and a surface that leans toward it.
 	public static T Follow<T>(T b, double lean = 4) where T : Border {
+		if (Calm) lean = 0;
 		var glow = new RadialGradientBrush { RadiusX = 0.55, RadiusY = 1.1, MappingMode = BrushMappingMode.RelativeToBoundingBox, Opacity = 0 };
 		glow.GradientStops.Add(new GradientStop(Color.FromArgb(46, 255, 255, 255), 0));
 		glow.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 1));
@@ -350,7 +360,7 @@ static class Fx {
 	}
 
 	public static void Ring(Point at, double from, double to, double thick, int ms, int wait = 0) {
-		if (Layer == null) return;
+		if (Layer == null || Ui.Calm) return;
 		var ring = new System.Windows.Shapes.Ellipse { Width = 2, Height = 2, Stroke = new SolidColorBrush(Look.Now.Accent), StrokeThickness = thick / to * 2, IsHitTestVisible = false, Opacity = 0, RenderTransformOrigin = new Point(0.5, 0.5) };
 		var size = new ScaleTransform(from, from);
 		ring.RenderTransform = size;
@@ -365,7 +375,7 @@ static class Fx {
 
 	/// Slivers shaped like the strokes of the mark, flying outward.
 	public static void Splinters(Point at, int n, double far, int ms, int wait = 0) {
-		if (Layer == null) return;
+		if (Layer == null || Ui.Calm) return;
 		for (int i = 0; i < n; i++) {
 			double a = Math.PI * 2 * (i + Dice.NextDouble() * 0.7) / n, reach = far * (0.5 + Dice.NextDouble() * 0.7), size = 5 + Dice.NextDouble() * 7;
 			var p = new System.Windows.Shapes.Path { Data = Geometry.Parse("M0 0 L3 0 L5 9 L4 12 Z"), Fill = new SolidColorBrush(Dice.Next(3) == 0 ? Look.Now.Accent : Colors.White), Stretch = Stretch.Uniform, Width = size, Height = size * 1.6, IsHitTestVisible = false, Opacity = 0, RenderTransformOrigin = new Point(0.5, 0.5) };
@@ -422,6 +432,7 @@ static class Fx {
 
 	/// The window itself takes the blow.
 	public static void Shake(FrameworkElement e, double by, int wait) {
+		if (Ui.Calm) return;
 		var move = new TranslateTransform();
 		e.RenderTransform = move;
 		var x = new DoubleAnimationUsingKeyFrames { BeginTime = TimeSpan.FromMilliseconds(wait) };
@@ -602,6 +613,20 @@ class Launcher : Window {
 		if (greeted) return;
 		greeted = true;
 		shell.Opacity = 0;
+		if (Ui.Calm) shell.BeginAnimation(OpacityProperty, Ui.Ease(1, 220));
+		else await Opening();
+		Rail();
+		Go("home");
+		if (!File.Exists(Seen)) Tour(0);
+		if (testing) return;
+		await Task.Run(delegate {
+			Update.Tidy();
+			try { fresh = Update.Look(); } catch (Exception) { }
+		});
+		if (fresh && where == "home" && tour == null && !busy) Go("home");
+	}
+
+	async Task Opening() {
 		// Three pieces fly in and strike together at half a second; the name shoots out of the blow.
 		const int Impact = 500;
 		var words = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -643,15 +668,6 @@ class Launcher : Window {
 		await Task.Delay(230);
 		stack.Children.Remove(words);
 		shell.Opacity = 1;
-		Rail();
-		Go("home");
-		if (!File.Exists(Seen)) Tour(0);
-		if (testing) return;
-		await Task.Run(delegate {
-			Update.Tidy();
-			try { fresh = Update.Look(); } catch (Exception) { }
-		});
-		if (fresh && where == "home" && tour == null && !busy) Go("home");
 	}
 
 	/// A newer launcher is waiting on GitHub.
@@ -807,6 +823,7 @@ class Launcher : Window {
 
 	/// A picture of the page you leave, pushed out while the next one follows.
 	void Ghost(int way) {
+		if (Ui.Calm) return;
 		try {
 			var dpi = PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11;
 			var bmp = new RenderTargetBitmap((int) (page.ActualWidth * dpi), (int) (page.ActualHeight * dpi), 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
@@ -832,6 +849,7 @@ class Launcher : Window {
 
 	/// Page change: the new page fades and glides in.
 	void Swell(double from = 10) {
+		if (Ui.Calm) from = 0;
 		var move = new TranslateTransform(0, from);
 		page.RenderTransform = move;
 		page.Opacity = 0;
@@ -1087,8 +1105,38 @@ class Launcher : Window {
 
 	// ---- look and sound ----
 
+	/// A bar to drag, 0 to 100.
+	static Grid Slide(int value, Action<int> set, Action done) {
+		const double Wide = 170;
+		var full = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = Ui.Paint("#2E2E33"), VerticalAlignment = VerticalAlignment.Center };
+		var part = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = Ui.Paint("#F4F4F6"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Width = Wide * value / 100 };
+		var knob = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), Background = Brushes.White, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(Wide * value / 100 - 7, 0, 0, 0) };
+		var g = new Grid { Width = Wide, Height = 30, Background = Brushes.Transparent, Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0), Children = { full, part, knob } };
+		Action<MouseEventArgs> pull = delegate(MouseEventArgs e) {
+			int v = (int) Math.Round(Math.Max(0, Math.Min(1, e.GetPosition(g).X / Wide)) * 100);
+			part.Width = Wide * v / 100;
+			knob.Margin = new Thickness(Wide * v / 100 - 7, 0, 0, 0);
+			set(v);
+		};
+		g.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) {
+			e.Handled = true;
+			g.CaptureMouse();
+			pull(e);
+		};
+		g.MouseMove += delegate(object s, MouseEventArgs e) { if (g.IsMouseCaptured) pull(e); };
+		g.MouseLeftButtonUp += delegate {
+			if (!g.IsMouseCaptured) return;
+			g.ReleaseMouseCapture();
+			done();
+		};
+		return g;
+	}
+
 	Border Choice(string title, string about, bool on, Action<bool> set) {
-		var right = Ui.Switch(on, set);
+		return Choice(title, about, Ui.Switch(on, set));
+	}
+
+	Border Choice(string title, string about, FrameworkElement right) {
 		var d = new DockPanel();
 		DockPanel.SetDock(right, Dock.Right);
 		d.Children.Add(right);
@@ -1130,6 +1178,14 @@ class Launcher : Window {
 			Prefs.Ambience = on;
 			Prefs.Save();
 		}), 300));
+		list.Children.Add(Ui.Rise(Choice("Volume", "For the sounds and the music", Slide(Prefs.Volume, v => Prefs.Volume = v, delegate {
+			Prefs.Save();
+			Sound.Play("click");
+		})), 340));
+		list.Children.Add(Ui.Rise(Choice("Less motion", "Pages fade instead of flying, and the opening is short", Prefs.Calm, on => {
+			Prefs.Calm = on;
+			Prefs.Save();
+		}), 380));
 		page.Children.Add(g);
 	}
 
@@ -1769,9 +1825,9 @@ class Launcher : Window {
 		});
 		loginBusy = false;
 		device = null;
+		if (acc != null) Accounts.AddMicrosoft(acc);
 		if (where == "accounts") AccountPage();
 		if (acc != null) {
-			Accounts.AddMicrosoft(acc);
 			Say("Signed in as " + acc.Name + ".");
 			Sound.Play("success");
 		} else if (fail != "Sign-in cancelled.") {
@@ -1972,6 +2028,19 @@ class Launcher : Window {
 				check("checksum list is read", Update.Expected("ab\n" + new string('a', 64) + "  VeyraLauncher.exe\n", "VeyraLauncher.exe") == new string('a', 64) && Update.Expected("x", "VeyraLauncher.exe") == "");
 				w.Go("look");
 				await Task.Delay(700);
+				Prefs.Calm = true;
+				Prefs.Volume = 40;
+				Prefs.Save();
+				Prefs.Calm = false;
+				Prefs.Volume = 100;
+				Prefs.Load();
+				check("volume and less motion are kept", Prefs.Calm && Prefs.Volume == 40);
+				w.Go("look");
+				await Task.Delay(500);
+				Shoot(w, IOPath.Combine(dir, "calm.png"));
+				Prefs.Calm = false;
+				Prefs.Volume = 100;
+				Prefs.Save();
 				Click(w, "Mono");
 				await Task.Delay(1200);
 				w.Go("accounts");

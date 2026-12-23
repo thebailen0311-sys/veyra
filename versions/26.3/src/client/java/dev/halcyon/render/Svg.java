@@ -24,6 +24,8 @@ public final class Svg {
 	private static final Pattern PATH = Pattern.compile("<path([^>]*)/>"), TOKEN = Pattern.compile("[MLHVCZ]|-?\\d*\\.?\\d+");
 	private static final Map<String, TextureSetup> CACHE = new HashMap<>();
 
+	private static final Map<String, String> NAMES = new HashMap<>();
+
 	private Svg() {
 	}
 
@@ -42,6 +44,14 @@ public final class Svg {
 
 	public static void draw(Draw d, String name, float x, float y, float size, int color) {
 		draw(d, name, x, y, size, (u, v) -> color);
+	}
+
+	/** The icon of a module, or the one given when it has none. */
+	public static String of(String module, String other) {
+		return NAMES.computeIfAbsent(module, k -> {
+			String name = "m/" + k.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
+			return Svg.class.getResource("/assets/halcyon/icons/" + name + ".svg") == null ? "" : name;
+		}).isEmpty() ? other : NAMES.get(module);
 	}
 
 	private static TextureSetup bake(String name, int px) {

@@ -11,6 +11,7 @@
     "AvatarRendererMixin",
     "PlayerModelMixin",
     "HumanoidModelMixin",
+    "ModelPartMixin",
     "EquipmentLayerRendererMixin",
     "SkyRendererMixin",
     "HandMixin",

@@ -1,6 +1,8 @@
 package dev.halcyon.visual;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.PrimitiveTopology;
+import dev.halcyon.render.Pipe;
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.ColorTargetState;
 import com.mojang.blaze3d.pipeline.DepthStencilState;

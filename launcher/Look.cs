@@ -112,6 +112,7 @@ static class Sound {
 		if (!Clips.TryGetValue(name, out of)) return;
 		try {
 			var p = of[Turn[name]++ % of.Length];
+			p.Volume = 0.55 * Prefs.Volume / 100;
 			p.Position = TimeSpan.Zero;
 			p.Play();
 		} catch (Exception) { }
@@ -125,7 +126,7 @@ static class Sound {
 	/// Fades the background music in or out; it never starts or stops abruptly.
 	public static void Music(bool on) {
 		if (music == null) return;
-		double goal = on ? 0.16 : 0;
+		double goal = on ? 0.16 * Prefs.Volume / 100 : 0;
 		if (goal == level) return;
 		level = goal;
 		if (on) music.Play();

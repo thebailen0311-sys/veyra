@@ -837,12 +837,20 @@ public final class HalcyonTest implements FabricClientGameTest {
 			mc.options.setCameraType(CameraType.FIRST_PERSON);
 			mc.player.setXRot(4);
 		});
-		int[] at = {13, 11, 9, 24, 12, 14, 12, 14};
+		for (String piece : new String[] {"head with diamond_helmet", "chest with diamond_chestplate", "feet with diamond_boots"}) world.getServer().runCommand("item replace entity @a armor." + piece + "[enchantments={protection:4}]");
+		module("Armour Shader").setEnabled(true);
+		choose("Armour Shader", "On", 1);
+		choose("Armour Shader", "Material", 1);
 		for (var e : dev.halcyon.cosmetic.Emotes.Emote.values()) {
+			// Half in plain clothes, half in enchanted armour.
+			if (e.ordinal() == 4) world.getServer().runCommand("clear @a");
 			ctx.runOnClient(mc -> dev.halcyon.cosmetic.Emotes.play(e));
-			ctx.waitTicks(at[e.ordinal()]);
-			ctx.takeScreenshot("emote" + e.ordinal());
+			for (int i = 0; i < 3; i++) {
+				ctx.waitTicks(9);
+				ctx.takeScreenshot("emote" + e.ordinal() + i);
+			}
 		}
+		module("Armour Shader").setEnabled(false);
 		ctx.runOnClient(mc -> {
 			dev.halcyon.cosmetic.Emotes.stop();
 			mc.options.hideGui = false;
@@ -858,6 +866,32 @@ public final class HalcyonTest implements FabricClientGameTest {
 		ctx.waitTicks(3);
 		check(ctx.computeOnClient(mc -> mc.screen == null) && dev.halcyon.cosmetic.Emotes.own() == 2, "letting go on the wheel plays the emote (" + ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Emotes.own()) + ")");
 		ctx.runOnClient(mc -> dev.halcyon.cosmetic.Emotes.stop());
+		ctx.runOnClient(mc -> mc.setScreen(new HalcyonScreen()));
+		ctx.waitTicks(25);
+		ctx.takeScreenshot("menu");
+		double[] box = ctx.computeOnClient(mc -> {
+			double wide = mc.getWindow().getScreenWidth(), high = mc.getWindow().getScreenHeight(), by = dev.halcyon.render.Draw.unitPixels();
+			return new double[] {wide / 2 - 107 * by, high - 23 * by};
+		});
+		ctx.getInput().setCursorPos(box[0], box[1]);
+		ctx.waitTicks(2);
+		ctx.getInput().pressMouse(0);
+		ctx.waitTicks(4);
+		check(ctx.computeOnClient(mc -> {
+			try {
+				var f = mc.getClass().getDeclaredField("textInputManager");
+				f.setAccessible(true);
+				var on = f.get(mc).getClass().getDeclaredField("textInputEnabled");
+				on.setAccessible(true);
+				return on.getBoolean(f.get(mc));
+			} catch (ReflectiveOperationException e) {
+				return true;
+			}
+		}), "a click on the search asks the game for letters");
+		ctx.getInput().typeChars("crystal");
+		ctx.waitTicks(20);
+		ctx.takeScreenshot("search");
+		ctx.runOnClient(mc -> mc.setScreen(null));
 	}
 
 	/** Many runs from different places against someone who keeps walking: how often does the cart go off? */

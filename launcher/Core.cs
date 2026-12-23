@@ -534,7 +534,9 @@ static class Accounts {
 
 /// Small saved choices, such as sound.
 static class Prefs {
-	public static bool Sound = true, Ambience = true;
+	public static bool Sound = true, Ambience = true, Calm = false;
+	/// 0 to 100, for the clicks and the music alike.
+	public static int Volume = 100;
 	public static string Theme = "Mono";
 	static string FilePath { get { return Path.Combine(Store.Root, "settings.json"); } }
 
@@ -545,13 +547,16 @@ static class Prefs {
 			if (d.ContainsKey("sound")) Sound = d.Flag("sound");
 			if (d.ContainsKey("ambience")) Ambience = d.Flag("ambience");
 			if (d.ContainsKey("theme")) Theme = d.Text("theme");
+			if (d.ContainsKey("calm")) Calm = d.Flag("calm");
+			int v;
+			if (int.TryParse(d.Text("volume"), out v)) Volume = Math.Max(0, Math.Min(100, v));
 		} catch (Exception) { }
 	}
 
 	public static void Save() {
 		try {
 			Directory.CreateDirectory(Store.Root);
-			Store.Write(FilePath, Json.Write(new Dictionary<string, object> { { "sound", Sound }, { "ambience", Ambience }, { "theme", Theme } }));
+			Store.Write(FilePath, Json.Write(new Dictionary<string, object> { { "sound", Sound }, { "ambience", Ambience }, { "calm", Calm }, { "volume", Volume.ToString() }, { "theme", Theme } }));
 		} catch (Exception) { }
 	}
 }

@@ -153,7 +153,9 @@ final class KeysScreen extends UiScreen {
 			boolean mine = chosen >= 0 && m.key == chosen;
 			float hot = anim.to("m" + m.name, inside && hover("m" + m.name, cx, cy, cw, 21) ? 1 : 0, 18);
 			d.rect(cx, cy, cw, 21, 9, Theme.mix(mine ? 0x30FFFFFF : 0x12FFFFFF, 0x34FFFFFF, hot * 0.7F));
-			d.text(mine ? Type.STRONG : Type.BODY, Type.BODY.fit(m.name, cw - 52), cx + 8, mid(cy + 10.5F, Type.BODY), Palette.TEXT);
+			d.text(mine ? Type.STRONG : Type.BODY, Type.BODY.fit(m.name, cw - 64), cx + 20, mid(cy + 10.5F, Type.BODY), Palette.TEXT);
+			Svg.draw(d, Svg.of(m.name, "keys"), cx + 7, cy + 5.75F, 9.5F, m.enabled() ? accent() : Palette.SOFT);
+			if (inside) explain(m.name, m.description, cx, cy, cw, 21);
 			if (m.key >= 0) d.textRight(Type.SMALL, Type.SMALL.fit(Modules.keyName(m.key), 44), cx + cw - 8, mid(cy + 10.5F, Type.SMALL), accent());
 			if (inside && pressed(cx, cy, cw, 21)) {
 				if (chosen >= 0) {
