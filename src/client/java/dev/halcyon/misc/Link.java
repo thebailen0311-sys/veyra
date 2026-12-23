@@ -49,6 +49,8 @@ public final class Link {
 	public static final class Other {
 		public final String name;
 		public int emote;
+		/** The cosmetics, as {@link dev.halcyon.cosmetic.Cosmetics#worn} wrote them. */
+		public String wear = "";
 		final Map<Integer, String> sounds = new HashMap<>();
 
 		Other(String name) {
@@ -286,6 +288,7 @@ public final class Link {
 		UUID who = UUID.fromString(text(p, "as"));
 		Other o = new Other(text(p, "name"));
 		o.emote = p.get("e").getAsInt();
+		o.wear = text(p, "w");
 		for (var s : p.getAsJsonObject("sounds").entrySet()) o.sounds.put(Integer.parseInt(s.getKey()), s.getValue().getAsString());
 		others.put(who, o);
 	}
@@ -334,6 +337,7 @@ public final class Link {
 				if (!asks.isEmpty()) news.accept("Friends", asks.size() == 1 ? asks.values().iterator().next().name + " wants to be friends" : asks.size() + " friend requests");
 				if (!room.isEmpty() || !server.isEmpty()) send("at", "server", server, "room", room, "as", as.toString());
 				if (emote >= 0) send("emote", "e", emote);
+				if (!wear.isEmpty()) send("wear", "w", wear);
 				if (!ownNames.isEmpty()) send("sounds", "list", ownNames);
 			}
 			case "friend" -> {
@@ -389,6 +393,10 @@ public final class Link {
 				Other x = others.get(UUID.fromString(text(o, "as")));
 				if (x != null) x.emote = o.get("e").getAsInt();
 			}
+			case "wear" -> {
+				Other x = others.get(UUID.fromString(text(o, "as")));
+				if (x != null) x.wear = text(o, "w");
+			}
 			case "want" -> {
 				for (JsonElement e : o.getAsJsonArray("list")) for (var x : ownNames.entrySet()) if (x.getValue().equals(e.getAsString())) bring(x.getValue(), own.get(x.getKey()));
 			}
@@ -417,6 +425,15 @@ public final class Link {
 		if (e == emote) return;
 		emote = e;
 		if (state == State.ON) send("emote", "e", e);
+	}
+
+	private String wear = "";
+
+	/** What you wear, in words. */
+	public void wear(String w) {
+		if (w.equals(wear)) return;
+		wear = w;
+		if (state == State.ON) send("wear", "w", w);
 	}
 
 	public void add(String name) {

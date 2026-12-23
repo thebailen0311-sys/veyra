@@ -265,4 +265,23 @@ def sit():
     s.save("sit", .13)
 
 
-for song in (take_the_l, griddy, twerk, scuba, floss, dab, hello, sit): song()
+def six_seven():
+    """Fourteen seconds: a sparse groove, two bells where the numbers pop up, then a heavy half. No voice."""
+    s = Song(.4375, 32)
+    at = lambda x: x / .4375
+    for b in range(20):
+        s.put(b, .30, kick(.25, 48, 3) if b % 4 == 0 else hat(), .1)
+        if b % 4 == 2: s.put(b, .24, clap(), .4)
+        s.put(b + .5, .06, hat())
+        if b % 2 == 0: s.put(b, .16, pluck((50, 50, 53, 48)[b // 2 % 4], .8, .4), .5)
+    s.put(at(8.93), .34, keys(74, .5, 5), .5); s.put(at(9.36), .34, keys(81, .5, 5), .5)
+    s.put(at(9.57), .62, bass808(26, 1.5, -2)); s.put(at(9.57), .30, crash(), .3)
+    for i in range(9):
+        x = at(9.52 + .443 * i)
+        s.put(x, .34, kick(.25, 48, 4)); s.put(x + .5, .08, hat()); s.put(x, .16, keys((74, 81)[i % 2], .35, 6), .5)
+        if i % 2: s.put(x, .26, clap(), .4)
+        if i in (3, 5, 7): s.put(x, .42, bass808((26, 29, 24)[i // 2 - 1], .8))
+    s.save("six_seven")
+
+
+for song in (take_the_l, griddy, twerk, scuba, floss, dab, hello, sit, six_seven): song()

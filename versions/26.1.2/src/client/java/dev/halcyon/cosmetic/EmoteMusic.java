@@ -53,25 +53,25 @@ final class EmoteMusic extends AbstractTickableSoundInstance {
 		return FabricLoader.getInstance().getConfigDir().resolve("veyra-emotes");
 	}
 
-	/** A file of the user's with the name of the emote, or null. */
-	static Path own(Emotes.Emote e) {
+	/** A file of the user's with the name of the emote, from the second on with its number; or null. */
+	static Path own(Emotes.Emote e, int take) {
 		for (String end : new String[] {".ogg", ".wav"}) {
-			Path p = folder().resolve(e.file() + end);
+			Path p = folder().resolve(e.file() + (take == 0 ? "" : "_" + (take + 1)) + end);
 			if (Files.isRegularFile(p)) return p;
 		}
 		return null;
 	}
 
 	static void start(int dancer, Emotes.Playing playing) {
-		if (Emotes.volume(dancer) > 0) Minecraft.getInstance().getSoundManager().play(last = new EmoteMusic(dancer, playing, file(dancer, playing.emote())));
+		if (Emotes.volume(dancer) > 0) Minecraft.getInstance().getSoundManager().play(last = new EmoteMusic(dancer, playing, file(dancer, playing)));
 	}
 
 	/** Your own file for yourself; for others the one they dance to, if it is here. */
-	private static Path file(int dancer, Emotes.Emote e) {
+	private static Path file(int dancer, Emotes.Playing p) {
 		Minecraft mc = Minecraft.getInstance();
-		if (mc.player == null || dancer == mc.player.getId()) return own(e);
+		if (mc.player == null || dancer == mc.player.getId()) return own(p.emote(), p.take());
 		Entity who = mc.level.getEntity(dancer);
-		return who == null ? null : dev.halcyon.misc.Social.sound(who.getUUID(), e.ordinal());
+		return who == null ? null : dev.halcyon.misc.Social.sound(who.getUUID(), p.emote().ordinal() + Emotes.TAKE * p.take());
 	}
 
 	private void follow() {
@@ -89,7 +89,7 @@ final class EmoteMusic extends AbstractTickableSoundInstance {
 	@Override
 	public void tick() {
 		follow();
-		if (own == null && Emotes.of(dancer) == playing && file(dancer, playing.emote()) != null) {
+		if (own == null && Emotes.of(dancer) == playing && file(dancer, playing) != null) {
 			// Their sound has just arrived.
 			stop();
 			start(dancer, playing);

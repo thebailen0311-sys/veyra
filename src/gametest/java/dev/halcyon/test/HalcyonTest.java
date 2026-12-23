@@ -551,6 +551,23 @@ public final class HalcyonTest implements FabricClientGameTest {
 				run.accept(12);
 				check(ctx.computeOnClient(mc -> dev.halcyon.misc.Social.link().others.get(bot).emote) == 4, "the plugin tells a stranger's emote");
 				screen(ctx, "tide-here", dev.halcyon.gui.FriendsScreen::new);
+				ctx.runOnClient(mc -> {
+					for (String m : new String[] {"Wings", "Headwear", "Walk Style", "Halo", "Cape"}) module(m).setEnabled(true);
+					String worn = dev.halcyon.cosmetic.Cosmetics.worn();
+					for (String m : new String[] {"Wings", "Headwear", "Walk Style", "Halo", "Cape"}) module(m).setEnabled(false);
+					link[0].wear(worn);
+				});
+				run.accept(12);
+				check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Cosmetics.wears(foe(mc)) && !dev.halcyon.cosmetic.Cosmetics.wears(mc.player)), "their cosmetics on them, not on you");
+				ctx.takeScreenshot("tide-dressed");
+				ctx.runOnClient(mc -> link[0].emote(2 + dev.halcyon.cosmetic.Emotes.TAKE));
+				run.accept(12);
+				check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Emotes.playing(foe(mc).getId())), "a second sound of an emote");
+				ctx.runOnClient(mc -> link[0].emote(8));
+				run.accept(200);
+				ctx.takeScreenshot("tide-six-seven");
+				ctx.runOnClient(mc -> link[0].emote(4));
+				run.accept(12);
 				int heard = ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Emotes.heard());
 				check(heard == 2, "and is what you hear (" + heard + ")");
 				ctx.runOnClient(mc -> link[0].add(mc.getUser().getName()));

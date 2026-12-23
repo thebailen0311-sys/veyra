@@ -55,6 +55,8 @@ public final class Social extends Module {
 	private final Setting.Toggle marks = toggle("Veyra icon", "In the player list and over the heads of others with Veyra", true);
 	private final Setting.Choice sounds = choice("Emote sounds from", "Sounds others put in themselves are fetched for you", 0, "Everyone", "Friends", "Nobody");
 	private final Setting.Toggle mine = toggle("Share my emote sounds", "Others hear the files in your emote folder", true);
+	private final Setting.Toggle dress = toggle("Share my cosmetics", "Others with Veyra see your wings, cape, walk style and the rest", true);
+	private final Setting.Toggle looks = toggle("Cosmetics of others", "Their wings, capes, walk styles and the rest", true);
 	private final Setting.Toggle notes = toggle("Notifications", "Messages, requests and friends coming online", true);
 	private final Setting.Toggle quiet = toggle("Emotes on Tide MC", "Hidden in your skin layers. The admins of Tide MC could tell that you use Veyra; other servers get nothing", true);
 	/** Seen on this server by their skin layers. */
@@ -206,7 +208,9 @@ public final class Social extends Module {
 		if (++ticks % 10 == 0) where();
 		if (ticks % 200 == 1) read();
 		if (mc.level == null || mc.player == null) return;
-		link.emote(Emotes.own());
+		link.emote(Emotes.told());
+		// Not at every step of a slider.
+		if (ticks % 20 == 5) link.wear(dress.on ? dev.halcyon.cosmetic.Cosmetics.worn() : "");
 		dances();
 		if (ticks % 10 == 0 && sounds.index < 2) link.collect(id -> sounds.index == 0 || link.friendly(id));
 	}
@@ -309,10 +313,11 @@ public final class Social extends Module {
 			try {
 				Map<Integer, Path> all = new HashMap<>();
 				StringBuilder is = new StringBuilder(to.hashCode() + " ");
-				for (var e : Emotes.Emote.values()) {
-					Path p = Emotes.file(e);
+				for (int i = 0; i < Emotes.TAKE * Emotes.TAKES; i++) {
+					if (i % Emotes.TAKE >= Emotes.Emote.values().length) continue;
+					Path p = Emotes.file(Emotes.Emote.values()[i % Emotes.TAKE], i / Emotes.TAKE);
 					if (p == null || Files.size(p) > Link.MOST_SOUND || Files.size(p) < 64) continue;
-					all.put(e.ordinal(), p);
+					all.put(i, p);
 					is.append(p).append(Files.size(p)).append(Files.getLastModifiedTime(p));
 				}
 				if (is.toString().equals(before)) return;
@@ -335,6 +340,12 @@ public final class Social extends Module {
 	/** Whether somebody on this server has Veyra. */
 	public static boolean uses(UUID player) {
 		return link != null && link.others.containsKey(player) || self != null && self.spotted.contains(player);
+	}
+
+	/** What somebody else on this server wears; empty for nothing. */
+	public static String wearing(UUID player) {
+		Link.Other o = link == null || !self.looks.on ? null : link.others.get(player);
+		return o == null ? "" : o.wear;
 	}
 
 	private static boolean marked(UUID player) {

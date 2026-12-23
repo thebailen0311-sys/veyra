@@ -84,6 +84,11 @@
    "halcyon:emote/sit"
   ]
  },
+ "emote.six_seven": {
+  "sounds": [
+   "halcyon:emote/six_seven"
+  ]
+ },
  "emote.own": {
   "sounds": [
    {

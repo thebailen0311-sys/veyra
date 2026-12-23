@@ -17,7 +17,11 @@ public final class Emotes {
 	private static Wheel wheel;
 	private static CameraType before;
 
-	public record Playing(Emote emote, long since) {
+	/** How far apart the numbers of two sounds of one emote are, for other Veyra players; and how many there can be. */
+	public static final int TAKE = 16, TAKES = 4;
+
+	/** @param take which of its sounds, when there are several */
+	public record Playing(Emote emote, int take, long since) {
 		/** Seconds since it began. */
 		float age() {
 			return (System.nanoTime() - since) / 1.0E9F;
@@ -25,7 +29,7 @@ public final class Emotes {
 	}
 
 	public enum Emote {
-		TAKE_THE_L("Take the L"), GRIDDY("Get Griddy"), TWERK("Twerk"), SCUBA("Scuba"), FLOSS("Floss"), DAB("Dab"), WAVE("Wave"), SIT("Sit");
+		TAKE_THE_L("Take the L"), GRIDDY("Get Griddy"), TWERK("Twerk"), SCUBA("Scuba"), FLOSS("Floss"), DAB("Dab"), WAVE("Wave"), SIT("Sit"), SIX_SEVEN("6 7");
 
 		public final String title;
 		private Dance dance;
@@ -54,7 +58,7 @@ public final class Emotes {
 		Wheel() {
 			super("Emotes", "Hold a key for the wheel, let go on an emote to play it", Category.COSMETICS, true);
 			open.key = 66;
-			action("Your own music", "Put take_the_l, griddy, twerk, scuba, floss, dab, wave or sit here as .ogg or .wav", () -> "Folder", () -> {
+			action("Your own music", "Put take_the_l, griddy, twerk, scuba, floss, dab, wave, sit or six_seven here as .ogg or .wav; with twerk_2 to twerk_4 beside it one is drawn each time", () -> "Folder", () -> {
 				try {
 					java.nio.file.Files.createDirectories(EmoteMusic.folder());
 					net.minecraft.util.Util.getPlatform().openPath(EmoteMusic.folder());
@@ -91,6 +95,12 @@ public final class Emotes {
 		return p == null ? -1 : p.emote.ordinal();
 	}
 
+	/** The same with the sound that was drawn: emote + TAKE * sound. */
+	public static int told() {
+		Playing p = mc.player == null ? null : NOW.get(mc.player.getId());
+		return p == null ? -1 : p.emote.ordinal() + TAKE * p.take;
+	}
+
 	/** 0 to 1, for the one who dances. */
 	static float volume(int dancer) {
 		if (wheel == null) return 0;
@@ -98,17 +108,17 @@ public final class Emotes {
 		return mc.player != null && dancer == mc.player.getId() || v == 0 ? v : wheel.others.f() / 100;
 	}
 
-	/** Your own sound for an emote, or null. */
-	public static java.nio.file.Path file(Emote e) {
-		return EmoteMusic.own(e);
+	/** One of your own sounds for an emote, or null. */
+	public static java.nio.file.Path file(Emote e, int take) {
+		return EmoteMusic.own(e, take);
 	}
 
 	public static int heard() {
 		return EmoteMusic.heard();
 	}
 
-	private static void begin(int dancer, Emote e) {
-		Playing p = new Playing(e, System.nanoTime());
+	private static void begin(int dancer, Emote e, int take) {
+		Playing p = new Playing(e, take, System.nanoTime());
 		NOW.put(dancer, p);
 		EmoteMusic.start(dancer, p);
 	}
@@ -119,7 +129,9 @@ public final class Emotes {
 			dev.halcyon.hud.Toasts.fail(e.title, "not with your own model");
 			return;
 		}
-		begin(mc.player.getId(), e);
+		// With twerk.ogg, twerk_2.ogg and so on it is a different one each time.
+		var takes = java.util.stream.IntStream.range(0, TAKES).filter(i -> file(e, i) != null).toArray();
+		begin(mc.player.getId(), e, takes.length == 0 ? 0 : takes[java.util.concurrent.ThreadLocalRandom.current().nextInt(takes.length)]);
 		if (wheel.turn.on && before == null) {
 			before = mc.options.getCameraType();
 			mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
@@ -128,12 +140,13 @@ public final class Emotes {
 
 	/** Somebody else, as their client told us. */
 	public static void show(int entity, int emote) {
-		if (emote < 0 || emote >= Emote.values().length) {
+		int e = emote % TAKE, take = emote / TAKE;
+		if (emote < 0 || e >= Emote.values().length || take >= TAKES) {
 			NOW.remove(entity);
 			return;
 		}
 		Playing p = NOW.get(entity);
-		if (p == null || p.emote.ordinal() != emote) begin(entity, Emote.values()[emote]);
+		if (p == null || p.emote.ordinal() != e || p.take != take) begin(entity, Emote.values()[e], take);
 	}
 
 	public static void stop() {

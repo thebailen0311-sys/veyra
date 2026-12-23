@@ -150,7 +150,23 @@ def sit(t):
     return dict(len=L, hips=(0, 0, -9.9), hipr=(-14, 0, 0), chest=(-9 + 1.8 * a, 0, 2 * turn), head=(14 + 3 * a + 3 * dip(t, .6), 32 * turn, -5 * turn),
         footL=(3.1, -9.2, 0), footR=(-3.4, -10.2, 1.7 * tap), kneeL=16, kneeR=18, handL=('world', (7.2, 7.2, 1.4)), handR=('world', (-7.2, 7.2, 1.4)), elbowL=(.4, 1, .2), elbowR=(-.4, 1, .2))
 
-EMOTES = [('take_the_l', take_the_l), ('griddy', griddy), ('twerk', twerk), ('scuba', scuba), ('floss', floss), ('dab', dab), ('wave', hello), ('sit', sit)]
+def six_seven(t):
+    # One round of the sound, 14 s: nodding along, a palm for each of the two words, then the hands weigh on every beat.
+    # The numbers over the palms (SixSeven.java) use the same times.
+    L, B = 14.0, .4375
+    w = K(t, L, (0, 0.), (8.75, 0.), (9.12, 1.), (9.52, -1.), *[(9.52 + .443 * (i + 1), 1. if i % 2 == 0 else -1.) for i in range(8)], (13.56, 0.))
+    up = K(t, L, (0, 0.), (8.2, 0.), (9.0, 1.), (13.35, 1.), (13.95, 0.))
+    d, sway = dip(t, B), wave(t, B * 4)
+    def hand(s):
+        low = V((s * 7.2, -2.6 - .6 * d, 14.4 + .8 * d))
+        high = V((s * 5.9, -7.6, 19.4 - s * 2.9 * w))
+        return tuple(low.lerp(high, up) + V((s * 1.2, 0, 0)) * (4 * up * (1 - up)))
+    e = lambda s: tuple(V((s * .6, 1, -.2)).lerp(V((s * .5, .5, -1)), up))
+    return dict(len=L, hips=(.7 * sway * (1 - up) - .5 * w, 0, .35 - .35 * d), hipr=(0, 0, 2.5 * sway * (1 - up)), chest=(3 * d * (1 - up) - 2 * up, 0, -3 * sway * (1 - up) + 3.5 * w),
+        head=(7 * d * (1 - up * .5) - 2, 0, 4 * sway * (1 - up) - 5 * w), footL=(3.0, 0, 0), footR=(-3.0, 0, 0), kneeL=12, kneeR=12,
+        handR=('chest', hand(-1)), handL=('chest', hand(1)), elbowR=e(-1), elbowL=e(1))
+
+EMOTES = [('take_the_l', take_the_l), ('griddy', griddy), ('twerk', twerk), ('scuba', scuba), ('floss', floss), ('dab', dab), ('wave', hello), ('sit', sit), ('six_seven', six_seven)]
 
 # ---- from a pose to the eleven bones ----
 def rot(d):
@@ -329,7 +345,7 @@ def main():
             n = int(act.frame_range[1]) - 1
             span = min(n, dict(take_the_l=48, scuba=45, floss=64, twerk=200, griddy=348, dab=100, wave=72).get(name, n))
             for i in range(9):
-                sc.frame_set(1 + round(span * i / 9))
+                sc.frame_set(1 + round(span * i / 9) if name != 'six_seven' else 1 + round(60 * (2, 8.6, 9.12, 9.32, 9.52, 9.74, 9.963, 11, 13.8)[i]))
                 sc.render.filepath = os.path.abspath(f'{args[1]}/{name}_{i}.png')
                 bpy.ops.render.render(write_still=True)
 main()

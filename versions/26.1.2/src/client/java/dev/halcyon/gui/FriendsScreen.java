@@ -50,7 +50,8 @@ public final class FriendsScreen extends UiScreen {
 	/** What somebody on this server is doing, or nothing. */
 	private static String emote(Link.Other o) {
 		var all = Emotes.Emote.values();
-		return o == null || o.emote < 0 || o.emote >= all.length ? "" : all[o.emote].title;
+		int e = o == null ? -1 : o.emote % Emotes.TAKE;
+		return e < 0 || e >= all.length ? "" : all[e].title;
 	}
 
 	@Override

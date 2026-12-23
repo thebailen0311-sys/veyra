@@ -6,4 +6,4 @@ CP=""; for J in "paper-api-1.21.11*.jar" "gson-2*.jar" "adventure-api-4*.jar" "a
 rm -rf build/plugin; mkdir -p build/plugin dist
 javac -encoding UTF-8 --release 21 -nowarn -cp "$CP" -d build/plugin plugin/src/dev/veyra/server/*.java
 cp plugin/plugin.yml build/plugin/
-jar cf dist/VeyraFriends-1.0.0.jar -C build/plugin .
+jar cf dist/VeyraFriends-1.1.0.jar -C build/plugin .

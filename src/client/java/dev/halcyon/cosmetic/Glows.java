@@ -20,20 +20,17 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.phys.Vec3;
 
-/** Halo, aura and cape. Only you see them. */
+/** Halo, aura and cape. You see them, and others with Veyra where a server links you. */
 public final class Glows {
 	private static final Minecraft mc = Minecraft.getInstance();
-	private static Halo halo;
-	private static Aura aura;
-	private static Cape cape;
 
 	private Glows() {
 	}
 
 	static void register() {
-		halo = Modules.add(new Halo());
-		aura = Modules.add(new Aura());
-		cape = Modules.add(new Cape());
+		Outfit.MINE.halo = Modules.add(new Halo());
+		Outfit.MINE.aura = Modules.add(new Aura());
+		Outfit.MINE.cape = Modules.add(new Cape());
 	}
 
 	private static double time() {
@@ -45,9 +42,14 @@ public final class Glows {
 	}
 
 	public static void render(float partial) {
-		if (mc.player.isInvisible() || mc.player.isSpectator()) return;
-		if (halo.enabled() && outside()) halo.render(partial);
-		if (aura.enabled() && (outside() || aura.first.on)) aura.render(partial);
+		for (var p : mc.level.players()) {
+			if (p.isInvisible() || p.isSpectator() || mc.player.distanceToSqr(p) > 48 * 48) continue;
+			Outfit o = Outfit.of(p);
+			if (o == null) continue;
+			boolean seen = p != mc.player || outside();
+			if (o.wears(o.halo) && seen) o.halo.render(partial, p);
+			if (o.wears(o.aura) && (seen || o.aura.first.on)) o.aura.render(partial, p);
+		}
 	}
 
 	static final class Halo extends Module {
@@ -62,8 +64,7 @@ public final class Glows {
 			super("Halo", "A ring of light over your head", Category.COSMETICS, false);
 		}
 
-		void render(float partial) {
-			var p = mc.player;
+		void render(float partial, net.minecraft.world.entity.player.Player p) {
 			float yaw = Mth.rotLerp(partial, p.yHeadRotO, p.yHeadRot), pitch = Mth.lerp(partial, p.xRotO, p.getXRot());
 			double t = time(), r = 0.27 * size.get(), bob = Math.sin(t * 1.7) * 0.015;
 			// Sits on the head and leans with it, a little less than the head itself.
@@ -128,8 +129,7 @@ public final class Glows {
 			return v - Math.floor(v);
 		}
 
-		void render(float partial) {
-			var p = mc.player;
+		void render(float partial, net.minecraft.world.entity.player.Player p) {
 			double t = time() * pace.get(), x = Mth.lerp(partial, p.xo, p.getX()), y = Mth.lerp(partial, p.yo, p.getY()), z = Mth.lerp(partial, p.zo, p.getZ()), tall = p.getBbHeight();
 			switch (style.index) {
 				case 0 -> {
@@ -188,6 +188,11 @@ public final class Glows {
 				made = null;
 			}), () -> style.index == 4);
 			when(action("Config folder", "Put a picture named veyra-cape.png here", () -> "Open", () -> net.minecraft.util.Util.getPlatform().openPath(FabricLoader.getInstance().getConfigDir())), () -> style.index == 4);
+		}
+
+		/** The picture is a file of your own. */
+		boolean custom() {
+			return style.index == 4;
 		}
 
 		PlayerSkin on(PlayerSkin skin) {
@@ -250,7 +255,8 @@ public final class Glows {
 		}
 	}
 
-	public static PlayerSkin dressed(PlayerSkin skin) {
-		return cape != null && cape.enabled() ? cape.on(skin) : skin;
+	public static PlayerSkin dressed(net.minecraft.world.entity.Entity who, PlayerSkin skin) {
+		Outfit o = Outfit.of(who);
+		return o != null && o.wears(o.cape) ? o.cape.on(skin) : skin;
 	}
 }

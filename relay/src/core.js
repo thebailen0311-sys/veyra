@@ -27,7 +27,7 @@ export class Core {
 
   async ties(id) { return await this.host.get("f:" + id) ?? { friends: [], in: [], out: [] }; }
 
-  seen(s) { const d = s.data; return { as: d.as, name: d.name, e: d.e ?? -1, sounds: d.sounds ?? {} }; }
+  seen(s) { const d = s.data; return { as: d.as, name: d.name, e: d.e ?? -1, w: d.w ?? "", sounds: d.sounds ?? {} }; }
 
   async about(id) {
     const u = await this.user(id), s = this.of(id).find(x => x.data.server) ?? this.of(id)[0];
@@ -51,7 +51,7 @@ export class Core {
     if (m === null || typeof m !== "object") return s.close();
     if (m.t === "hello") return this.hello(s, m);
     if (!s.data?.id) return s.close();
-    const act = { at: this.at, emote: this.emote, sounds: this.mine, add: this.add, accept: this.accept, remove: this.remove, say: this.say, history: this.history }[m.t];
+    const act = { at: this.at, emote: this.emote, wear: this.wear, sounds: this.mine, add: this.add, accept: this.accept, remove: this.remove, say: this.say, history: this.history }[m.t];
     if (act) await act.call(this, s, m);
   }
 
@@ -136,6 +136,14 @@ export class Core {
     if (!Number.isInteger(m.e) || m.e < -1 || m.e > 63) return;
     s.data.e = m.e; s.save();
     this.room(s.data.room, { t: "emote", as: s.data.as, e: m.e }, s);
+  }
+
+  /** The cosmetics, in the words of the client. */
+  wear(s, m) {
+    // A worker may keep only little with each socket.
+    if (typeof m.w !== "string" || m.w.length > 3000) return;
+    s.data.w = m.w; s.save();
+    this.room(s.data.room, { t: "wear", as: s.data.as, w: m.w }, s);
   }
 
   // ---- sounds ----

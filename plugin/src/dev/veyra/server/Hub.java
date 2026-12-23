@@ -69,7 +69,7 @@ public final class Hub {
 		String bringing;
 		byte[] brought;
 		int got;
-		String room = "";
+		String room = "", wear = "";
 		boolean known;
 		int emote = -1, pace;
 		long since;
@@ -253,6 +253,7 @@ public final class Hub {
 		o.addProperty("as", h.id.toString());
 		o.addProperty("name", h.name);
 		o.addProperty("e", h.emote);
+		o.addProperty("w", h.wear);
 		// Only what is here already; the rest is told when it has come.
 		Map<Integer, String> ready = new HashMap<>(h.sounds);
 		ready.values().retainAll(have);
@@ -301,6 +302,15 @@ public final class Hub {
 				JsonObject x = say("emote");
 				x.addProperty("as", h.id.toString());
 				x.addProperty("e", e);
+				others(h, x);
+			}
+			case "wear" -> {
+				String w = text(o, "w");
+				if (w.length() > 3000) return;
+				h.wear = w;
+				JsonObject x = say("wear");
+				x.addProperty("as", h.id.toString());
+				x.addProperty("w", w);
 				others(h, x);
 			}
 			case "sounds" -> {
