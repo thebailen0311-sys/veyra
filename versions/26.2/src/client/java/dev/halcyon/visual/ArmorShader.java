@@ -5,8 +5,6 @@ import com.mojang.blaze3d.PrimitiveTopology;
 import dev.halcyon.render.Pipe;
 import com.mojang.blaze3d.PrimitiveTopology;
 import dev.halcyon.render.Pipe;
-import com.mojang.blaze3d.PrimitiveTopology;
-import dev.halcyon.render.Pipe;
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.ColorTargetState;
 import com.mojang.blaze3d.pipeline.DepthStencilState;
@@ -29,17 +27,17 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
-/** Worn armour made of something else entirely. */
+/** Worn armour made of liquid metal, plasma, crystal, lava, stars or circuits. */
 public final class ArmorShader extends Module {
 	private static final Minecraft mc = Minecraft.getInstance();
-	private static final String[] LOOKS = {"CHROME", "PLASMA", "VOID", "PRISM", "INFERNO", "NEBULA", "SHIELD"};
+	private static final String[] LOOKS = {"METAL", "PLASMA", "CRYSTAL", "LAVA", "GALAXY", "CIRCUIT"};
 	private static final RenderPipeline[] PIPELINES = new RenderPipeline[LOOKS.length];
 	private static final Identifier COLOURS = Identifier.fromNamespaceAndPath("halcyon", "armor_colours");
 	private static final Map<String, RenderType> TYPES = new HashMap<>();
 	private static ArmorShader self;
 	private static DynamicTexture colours;
 	private static int first, second;
-	private final Setting.Choice look = choice("Material", "", 1, "Liquid chrome", "Plasma", "Void", "Prism glass", "Inferno", "Nebula", "Energy shield");
+	private final Setting.Choice look = choice("Material", "", 0, "Liquid metal", "Plasma", "Crystal", "Lava", "Galaxy", "Circuit");
 	private final Setting.Tint tint = tint("Colours", "", 2);
 	private final Setting.Choice who = choice("On", "", 0, "Everyone", "Only me", "Only others");
 
@@ -61,7 +59,7 @@ public final class ArmorShader extends Module {
 	}
 
 	private ArmorShader() {
-		super("Armour Shader", "Liquid chrome, plasma, void, prism glass, fire, nebula or an energy shield on worn armour", Category.VISUALS, false);
+		super("Armour Shader", "Liquid metal, plasma, crystal, lava, galaxy or circuits on worn armour", Category.VISUALS, false);
 	}
 
 	static void register() {

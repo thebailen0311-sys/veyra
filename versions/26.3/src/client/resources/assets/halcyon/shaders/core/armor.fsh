@@ -32,11 +32,14 @@ float noise(vec2 p) {
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
-float cloud(vec2 p) {
-    return noise(p) * 0.55 + noise(p * 2.1 + 3.1) * 0.29 + noise(p * 4.3 + 7.7) * 0.16;
-}
-float vein(vec2 p, float thin) {
-    return pow(1.0 - abs(noise(p) * 2.0 - 1.0), thin);
+float wisp(vec2 p) {
+    float v = 0.0, a = 0.5;
+    for (int i = 0; i < 4; i++) {
+        v += a * noise(p);
+        p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.1;
+        a *= 0.5;
+    }
+    return v * 1.06;
 }
 
 void main() {
@@ -49,66 +52,52 @@ void main() {
     float rim = pow(1.0 - abs(dot(n, v)), 2.5), day = 0.35 + 0.65 * max(lamp.r, max(lamp.g, lamp.b));
     float shade = 0.55 + 0.45 * abs(dot(n, normalize(vec3(0.3, 0.85, 0.4))));
     vec3 col, light = vec3(0.0);
-#if defined(PLASMA)
+#if defined(METAL)
+    vec2 q = p * 0.22 + vec2(t * 0.05, t * 0.09);
+    q += 0.8 * vec2(noise(q + t * 0.07), noise(q + 9.1));
+    float h = noise(q) + 0.4 * noise(q * 2.3), e = noise(q + vec2(0.0, 0.08)) + 0.4 * noise((q + vec2(0.0, 0.08)) * 2.3) - h;
+    float sky = 0.5 + e * 3.2 + n.y * 0.15, band = smoothstep(0.40, 0.52, sky) * (1.0 - 0.5 * smoothstep(0.58, 0.85, sky)) + 0.08;
+    col = mix(first, second, band) * band * 1.35 + vec3(pow(max(0.0, 1.0 - abs(sky - 0.60) * 7.0), 3.0)) * 0.8;
+#elif defined(PLASMA)
     float a = noise(p * 0.35 + vec2(t * 0.25, 0.0)), b = noise(p * 0.6 + 7.0 - vec2(0.0, t * 0.35));
     float strand = 0.045 / (abs(sin((a * 2.0 + b) * 5.0 + t * 0.6)) + 0.05) + 0.03 / (abs(sin((b * 2.4 - a) * 6.0 - t * 0.45)) + 0.05);
     col = first * 0.10;
     light = mix(first, second, a) * strand * 0.9 + vec3(pow(min(strand, 1.0), 3.0)) * 0.5;
-#else
-    // Every other material is smooth: the texture only darkens it a little where plates meet.
-    plate = 0.80 + 0.30 * clamp(plate, 0.0, 1.0);
-    vec2 q = p * 0.17;
-    vec3 wob = vec3(noise(q + vec2(0.0, t * 0.12)), noise(q + vec2(9.0, -t * 0.10)), noise(q + vec2(21.0 + t * 0.08, 0.0))) - 0.5;
-    vec3 b = normalize(n + wob * 0.95), m = reflect(-v, b);
-    float face = abs(dot(b, v)), edge = pow(1.0 - face, 2.2);
-#if defined(CHROME)
-    // Poured metal in a studio: a dark floor, a bright horizon and two long lamps.
-    float line = smoothstep(-0.10, 0.03, m.y) * (1.0 - 0.80 * smoothstep(0.06, 0.70, m.y));
-    float lamps = smoothstep(0.10, 0.03, abs(m.x - 0.45)) + 0.6 * smoothstep(0.06, 0.01, abs(m.x + 0.30));
-    vec3 steel = mix(vec3(0.86, 0.90, 0.97), mix(first, second, 0.5 + 0.5 * m.x), 0.35);
-    col = vec3(0.02, 0.022, 0.028) + steel * (line * 0.95 + 0.22 * smoothstep(0.0, -0.8, m.y)) + vec3(lamps * 0.75 * smoothstep(-0.2, 0.3, m.y));
-    light = steel * edge * 0.25;
-#elif defined(VOID)
-    // No surface at all. Only the outline is lit, and cracks of light open and close.
-    float beat = pow(0.5 + 0.5 * sin(p.y * 0.22 - t * 1.7 + noise(q * 2.0) * 5.0), 5.0);
-    float crack = vein(p * 0.16 + noise(p * 0.22) * 1.3, 22.0);
-    col = vec3(0.004);
-    light = second * (edge * 0.8 + pow(edge, 4.0) * 1.2) + mix(first, vec3(1.0), 0.4 * beat) * crack * (0.10 + 1.5 * beat);
-#elif defined(PRISM)
-    // Glass with a film of every colour on it.
-    float film = face * 1.35 + cloud(q * 0.9 + t * 0.05) * 1.5;
-    vec3 rainbow = 0.5 + 0.5 * cos(6.2832 * (film + vec3(0.0, 0.33, 0.67)));
-    float glint = pow(max(dot(m, normalize(vec3(0.35, 0.80, 0.45))), 0.0), 26.0);
-    col = mix(vec3(0.03, 0.035, 0.06), first, 0.12) + rainbow * (0.12 + 0.50 * edge) + second * smoothstep(-0.2, 0.9, m.y) * 0.16;
-    light = rainbow * (edge * 0.65 + 0.45 * vein(q * 0.8 + 3.0, 16.0)) + vec3(glint * 0.9);
-#elif defined(INFERNO)
-    // Flames that climb; the armour under them is black.
-    vec2 f = vec2(p.x * 0.30, p.y * 0.15 + t * 0.85);
-    float bend = noise(f * 0.9 + 4.0), flame = cloud(f + vec2(bend * 1.5, bend * 0.6)), hot = smoothstep(0.44, 0.92, flame + 0.12 * edge);
-    col = vec3(0.022, 0.014, 0.012);
-    light = first * pow(hot, 1.2) * 0.9 + second * pow(hot, 2.6) * 1.0 + vec3(1.0, 0.9, 0.7) * pow(hot, 6.0) * 0.9 + first * edge * 0.45;
-#elif defined(NEBULA)
-    // A window into space; near and far clouds slide against each other as it turns.
-    vec2 far = gl_FragCoord.xy * 0.0045 + m.xy * 0.25, near = gl_FragCoord.xy * 0.0075 + m.xy * 0.8;
-    float a = cloud(far + t * 0.015), c = cloud(near * 1.3 - t * 0.02 + a * 1.3);
-    col = vec3(0.006, 0.008, 0.018);
-    light = first * pow(a, 4.2) * 2.6 + second * pow(c, 5.0) * 3.0;
-    for (int i = 0; i < 2; i++) {
-        vec2 g = gl_FragCoord.xy / (i == 0 ? 13.0 : 7.0) + m.xy * (i == 0 ? 3.0 : 1.2) + float(i) * 31.0;
-        float id = hash(floor(g)), d = length(fract(g) - 0.5);
-        light += step(0.93, id) * (smoothstep(0.30, 0.0, d) + 0.05 / (d * 8.0 + 0.2) * smoothstep(0.5, 0.2, d)) * (0.55 + 0.45 * sin(t * 2.0 + id * 400.0));
+#elif defined(CRYSTAL)
+    vec2 c = floor(p * 0.5), f = fract(p * 0.5);
+    float near = 9.0, next = 9.0, id = 0.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        vec2 o = vec2(x, y);
+        vec2 r = o + 0.5 + 0.4 * sin(6.283 * vec2(hash(c + o), hash(c + o + 17.3))) - f;
+        float d = dot(r, r);
+        if (d < near) { next = near; near = d; id = hash(c + o + 3.7); } else next = min(next, d);
     }
-    light += second * edge * 0.35;
+    float cut = 1.0 - smoothstep(0.0, 0.10, sqrt(next) - sqrt(near)), flash = pow(0.5 + 0.5 * sin(t * 0.8 + id * 40.0 + dot(v, vec3(9.0))), 8.0);
+    col = mix(first, second, id) * (0.35 + 0.75 * id) + cut * 0.35;
+    light = vec3(flash) * 0.6 * second;
+#elif defined(LAVA)
+    vec2 q = p * 0.28 + vec2(0.0, -t * 0.05);
+    float m = wisp(q + wisp(q + t * 0.03) * 1.6), crust = smoothstep(0.42, 0.62, m);
+    col = vec3(0.07, 0.06, 0.06) * crust * 1.5;
+    light = mix(second, first, smoothstep(0.25, 0.5, m)) * (1.0 - crust) * (1.1 + 0.25 * sin(t * 0.9 + p.x * 0.3));
+#elif defined(GALAXY)
+    // The stars stay behind the armour as it moves, like a window into somewhere else.
+    vec2 s = gl_FragCoord.xy * 0.010;
+    float cloud = wisp(s * 0.8 + t * 0.02), dust = wisp(s * 1.7 - t * 0.015 + 4.0);
+    col = vec3(0.012, 0.014, 0.025);
+    light = first * pow(cloud, 2.6) * 1.5 + second * pow(dust, 4.0) * 1.9;
+    vec2 g = gl_FragCoord.xy / 7.0;
+    float star = step(0.955, hash(floor(g))) * smoothstep(0.42, 0.0, length(fract(g) - 0.5));
+    light += star * (0.5 + 0.5 * sin(t * 2.0 + hash(floor(g) + 5.0) * 40.0));
+    plate = 0.8 + plate * 0.2;
 #else
-    // Energy: a clear shell of honeycomb with waves running down it.
-    vec2 h = p * 0.42 * vec2(1.0, 0.57735), i0 = floor(h + 0.5), i1 = floor(h) + 0.5;
-    vec2 d0 = (h - i0) * vec2(1.0, 1.73205), d1 = (h - i1) * vec2(1.0, 1.73205), d = dot(d0, d0) < dot(d1, d1) ? d0 : d1, id = dot(d0, d0) < dot(d1, d1) ? i0 : i1;
-    d = abs(d);
-    float cell = max(d.x, dot(d, vec2(0.5, 0.86603))), wall = smoothstep(0.40, 0.50, cell), k = hash(id * 2.0 + 0.5);
-    float wave = pow(0.5 + 0.5 * sin(p.y * 0.30 - t * 2.4 + p.x * 0.08), 8.0), blink = pow(0.5 + 0.5 * sin(t * 1.3 + k * 40.0), 10.0);
-    col = first * 0.05;
-    light = mix(first, second, wave) * (wall * (0.22 + 1.1 * wave) + 0.16 * wave + 0.35 * blink * (1.0 - wall)) + second * edge * 0.9;
-#endif
+    // Circuit: thin lines along the pixels with pulses running through them.
+    vec2 c = floor(p), f = fract(p);
+    float way = step(0.5, hash(c * 0.5 + 0.3)), along = way > 0.5 ? p.x : p.y, across = way > 0.5 ? f.y : f.x;
+    float line = 1.0 - smoothstep(0.10, 0.20, abs(across - 0.5)), node = step(0.86, hash(c + 2.0)) * (1.0 - smoothstep(0.18, 0.30, length(f - 0.5)));
+    float run = pow(0.5 + 0.5 * sin(along * 0.7 - t * 3.0 + hash(vec2(way, c.x + c.y)) * 6.0), 10.0);
+    col = vec3(0.045, 0.048, 0.055);
+    light = mix(first, second, run) * (line * (0.18 + 1.1 * run) + node * 0.9);
 #endif
     col = col * plate * shade * day + light * (0.45 + 0.55 * min(plate, 1.0)) + second * rim * 0.45;
     fragColor = apply_fog(vec4(col, 1.0), sphericalVertexDistance, cylindricalVertexDistance, FogEnvironmentalStart, FogEnvironmentalEnd, FogRenderDistanceStart, FogRenderDistanceEnd, FogColor);

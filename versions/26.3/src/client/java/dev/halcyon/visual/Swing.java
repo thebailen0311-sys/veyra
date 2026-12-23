@@ -58,7 +58,7 @@ public final class Swing extends Module {
 	private double lastArc;
 
 	private Swing() {
-		super("Swing Style", "Your own swing animations, item position and light behind the blade", Category.VISUALS, true);
+		super("Swing Style", "Your own swing animations, item position and light behind the blade", Category.VISUALS, false);
 		bold();
 		self = this;
 	}

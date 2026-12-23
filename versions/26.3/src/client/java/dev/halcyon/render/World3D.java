@@ -468,7 +468,6 @@ public final class World3D {
 			oz = sz;
 		}
 	}
-
 	/** One piece of a crescent: outer and inner place and how far along it is, for both ends. */
 	public static void blade(double[] a, int ca, double[] b, int cb) {
 		if (!visible(b[0], b[1], b[2], 4)) return;
