@@ -1,6 +1,25 @@
 {
-  "updated": "2026-12-24T02:34:17Z",
+  "updated": "2026-12-24T03:15:04Z",
   "entries": [
+    {
+      "version": "1.6.0",
+      "title": "Veyra is now Glasune",
+      "summary": "A new name, a new logo, and a launcher made of liquid glass.",
+      "changes": [
+        "The client, the launcher and the server plugin are called Glasune now, with a glass moon that holds a drop as the logo.",
+        "Your accounts, instances, worlds, settings, profiles and friends come along by themselves.",
+        "The sky, the island and the fireworks shine through every panel, blurred and live.",
+        "The edge of the glass bends what is behind it, and its light follows the mouse.",
+        "Buttons give way like a drop when you press them, and the light in the hotbar flows from slot to slot.",
+        "Round corners everywhere, the window included, and smooth headlines."
+      ],
+      "date": "2026-12-24",
+      "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/92969c0",
+      "sha256": "4ebb958c97433dab14114450412501677858a1f6afc7531d24bc37e57b9f3331",
+      "file_size": 41252864,
+      "is_latest": true,
+      "download_url": "https://github.com/thebailen0311-sys/veyra/releases/download/v1.6.0/GlasuneLauncher.exe"
+    },
     {
       "version": "1.5.9",
       "title": "Welcome to 2027",
@@ -24,7 +43,7 @@
       "commit_url": "https://github.com/thebailen0311-sys/veyra/commit/91d87f5",
       "sha256": "0002c2c53b2c15f5b46520e2db517f58e8440314157770a145eab5f825e91515",
       "file_size": 41088512,
-      "is_latest": true,
+      "is_latest": false,
       "download_url": "https://github.com/thebailen0311-sys/veyra/releases/download/v1.5.9/VeyraLauncher.exe"
     },
     {
