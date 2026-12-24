@@ -136,7 +136,7 @@ class News {
 }
 
 static class Update {
-	public const string Version = "1.5.8";
+	public const string Version = "1.5.9";
 	public static string Tag = "", File = "", Sums = "", Notes = "";
 
 	/// "owner/name", from a file built into the launcher. Empty: no updates.
@@ -556,36 +556,55 @@ static class Accounts {
 
 	public static long Now() { return (long) (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds; }
 
+	/// Has to run at every start, before anything can be saved: saving writes the whole list.
 	public static void Load() {
 		All.Clear(); Current = null;
+		if (!Read(FilePath)) Read(FilePath + ".bak");
+		// Up to 1.4 they were kept next to the instances. Whatever is still there is taken over once.
+		if (!File.Exists(Before)) return;
+		var chosen = Current;
+		if (!Read(Before)) return;
+		if (chosen != null) Current = chosen;
+		if (!Save()) return;
 		try {
-			if (!File.Exists(FilePath)) {
-				// Up to 1.4 they were kept next to the instances.
-				if (!File.Exists(Before)) return;
-				Directory.CreateDirectory(Store.Local);
-				File.Copy(Before, FilePath);
-				if (File.ReadAllText(FilePath) == File.ReadAllText(Before)) File.Delete(Before);
-			}
-			var d = Json.Map(File.ReadAllText(FilePath));
+			File.Delete(Before);
+		} catch (Exception) {
+			// It is read again next time and changes nothing.
+		}
+	}
+
+	/// Adds the accounts of one file to the list. False when there is no file or it is damaged.
+	static bool Read(string file) {
+		try {
+			if (!File.Exists(file)) return false;
+			var d = Json.Map(File.ReadAllText(file));
 			foreach (var m in d.Maps("accounts")) {
 				long exp = 0; long.TryParse(m.Text("expires"), out exp);
+				if (All.Any(a => a.Id == m.Text("id"))) continue;
 				All.Add(new Account { Id = m.Text("id"), Kind = m.Text("kind"), Name = m.Text("name"), Uuid = m.Text("uuid"), Access = m.Text("access"), Refresh = m.Text("refresh"), Expires = exp });
 			}
 			string cur = d.Text("current");
 			Current = All.FirstOrDefault(a => a.Id == cur) ?? All.FirstOrDefault();
+			return true;
 		} catch (Exception) {
-			// A damaged file starts fresh; sign-in is quick.
+			return false;
 		}
 	}
 
-	public static void Save() {
+	/// False when the disk did not take it.
+	public static bool Save() {
 		try {
 			Directory.CreateDirectory(Store.Local);
+			// The last good list stays next to the new one.
+			if (File.Exists(FilePath)) File.Copy(FilePath, FilePath + ".bak", true);
 			Store.Write(FilePath, Json.Write(new Dictionary<string, object> {
 				{ "current", Current != null ? Current.Id : "" },
 				{ "accounts", All.Select(a => new Dictionary<string, object> { { "id", a.Id }, { "kind", a.Kind }, { "name", a.Name }, { "uuid", a.Uuid }, { "access", a.Access }, { "refresh", a.Refresh }, { "expires", a.Expires } }).ToList() }
 			}));
-		} catch (Exception) { }
+			return true;
+		} catch (Exception) {
+			return false;
+		}
 	}
 
 	public static Account AddOffline(string raw) {
@@ -638,7 +657,7 @@ static class Accounts {
 static class Prefs {
 	public static bool Sound = true, Ambience = true, Calm = false;
 	/// 0 to 100, for the clicks and the music alike.
-	public static int Volume = 100;
+	public static int Volume = 100, Best = 0;
 	public static string Theme = "";
 	static bool? festive;
 	/// Snow, lights and carols: by the calendar until somebody chooses.
@@ -657,6 +676,8 @@ static class Prefs {
 			// "theme" is from before the new design, where Mono was simply what everybody started with.
 			if (d.ContainsKey("look")) Theme = d.Text("look");
 			else if (d.ContainsKey("theme") && d.Text("theme") != "Mono") Theme = d.Text("theme");
+			// Everybody sees the new year once; Christmas can be picked again after that.
+			if (!d.ContainsKey("year") && Theme == "Christmas") Theme = "2027";
 			Gift.Day = d.Text("giftday");
 			Gift.Snow = d.Text("giftsnow");
 			Gift.Block = d.Text("giftblock");
@@ -666,6 +687,7 @@ static class Prefs {
 			if (d.ContainsKey("festive")) festive = d.Flag("festive");
 			if (d.ContainsKey("calm")) Calm = d.Flag("calm");
 			int v;
+			int.TryParse(d.Text("best"), out Best);
 			if (int.TryParse(d.Text("volume"), out v)) Volume = Math.Max(0, Math.Min(100, v));
 		} catch (Exception) { }
 	}
@@ -673,7 +695,7 @@ static class Prefs {
 	public static void Save() {
 		try {
 			Directory.CreateDirectory(Store.Root);
-			var all = new Dictionary<string, object> { { "sound", Sound }, { "ambience", Ambience }, { "calm", Calm }, { "volume", Volume.ToString() }, { "look", Theme }, { "giftday", Gift.Day }, { "gifts", string.Join("|", Gift.Mine) }, { "giftsnow", Gift.Snow }, { "giftblock", Gift.Block }, { "giftclick", Gift.Click } };
+			var all = new Dictionary<string, object> { { "sound", Sound }, { "ambience", Ambience }, { "calm", Calm }, { "volume", Volume.ToString() }, { "look", Theme }, { "year", "2027" }, { "best", Best.ToString() }, { "giftday", Gift.Day }, { "gifts", string.Join("|", Gift.Mine) }, { "giftsnow", Gift.Snow }, { "giftblock", Gift.Block }, { "giftclick", Gift.Click } };
 			if (festive != null) all["festive"] = festive.Value;
 			Store.Write(FilePath, Json.Write(all));
 		} catch (Exception) { }

@@ -1,6 +1,27 @@
 {
  "entries": [
   {
+   "version": "1.5.9",
+   "title": "Welcome to 2027",
+   "summary": "A completely new launcher: every instance is an island in the sky, you stand on it yourself, and the new year is coming.",
+   "changes": [
+    "Accounts are kept. The launcher saved them but did not read them back when it started.",
+    "Every instance is its own floating island. Drag, scroll or use the arrow keys to jump to the next one.",
+    "You stand on the island in your own skin. W, A, S and D walk, Space jumps, and a click gets a wave, a spin or a dance.",
+    "2027 in blocks of gold, with a countdown to midnight. Hit the figures in the right order.",
+    "Fireworks: click anywhere in the sky to send one up.",
+    "Light the TNT and switch the music at the jukebox.",
+    "Hit the lanterns that rise through the sky. Several in a row count as a streak.",
+    "Mods, texture packs and shaders lie in slots like in a chest: click to switch one on or off. Your account page shows your figure in 3D.",
+    "The menu is a hotbar at the bottom. Keys 1 to 6 or the mouse wheel change the page.",
+    "Ctrl K searches everything: instances, pages and styles.",
+    "The Christmas look is still there under Style.",
+    "Finishers in the game now also play on servers that never let players die, such as Tide MC.",
+    "The launcher no longer fills up memory while it is open. It reached 2 GB before."
+   ],
+   "date": "2026-12-24"
+  },
+  {
    "version": "1.5.8",
    "title": "Characters, finishers and shared effects",
    "summary": "Become Tung Tung Tung Sahur, the Big Guy or the Fat Guy, finish people with them, and see the models and effects of everyone else on Veyra.",

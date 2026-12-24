@@ -15,10 +15,12 @@ using System.Windows.Media.Media3D;
 /// without an installed game everything falls back to plain shapes.
 static class Tex {
 	static readonly Dictionary<string, BitmapSource> Raw = new Dictionary<string, BitmapSource>(), Large = new Dictionary<string, BitmapSource>();
-	public const string Gem = "entity/end_crystal/end_crystal", Chest = "entity/chest/christmas";
+	public const string Gem = "entity/end_crystal/end_crystal", Chest = "entity/chest/christmas", Steve = "entity/player/wide/steve";
 	public static readonly string[] Orbit = { "item/totem_of_undying", "item/golden_apple", "item/netherite_sword", "item/snowball", "item/diamond", "item/cookie", "item/ender_pearl", "item/mace" };
 	public static readonly string[] Covers = { "block/obsidian", "block/spruce_planks", "block/blue_ice", "block/red_wool", "block/crying_obsidian", "block/snow", "block/emerald_block", "block/packed_ice" };
-	static readonly string[] Others = { "block/snow", "block/bedrock", "item/emerald", "item/end_crystal", "item/gold_nugget", "item/sugar", "item/firework_star", "item/bread", "item/gold_ingot", "item/clock", "block/diamond_block", "block/gold_block", "font/ascii" };
+	static readonly string[] Others = { "block/snow", "block/bedrock", "item/emerald", "item/end_crystal", "item/gold_nugget", "item/sugar", "item/firework_star", "item/bread", "item/gold_ingot", "item/clock", "block/diamond_block", "block/gold_block", "font/ascii", Steve,
+		"block/tnt_side", "block/tnt_top", "block/jukebox_side", "block/jukebox_top", "block/crimson_nylium", "block/crimson_nylium_side", "block/warped_nylium", "block/warped_nylium_side", "block/netherrack", "block/crimson_stem", "block/nether_wart_block", "block/warped_stem", "block/warped_wart_block", "block/end_stone", "block/purpur_block", "block/moss_block", "block/dirt", "block/stone", "block/deepslate", "block/sculk", "block/amethyst_block", "block/azalea_leaves", "block/cherry_leaves", "block/cherry_log", "block/oak_log", "block/spruce_log",
+		"item/compass_00", "item/bundle", "item/spyglass", "item/brush", "item/writable_book" };
 
 	public static bool Ready {
 		get { lock (Raw) return Raw.ContainsKey(Gem); }
@@ -82,7 +84,7 @@ static class Tex {
 		if (Large.TryGetValue(name, out b)) return b;
 		var small = Get(name);
 		if (small == null) return null;
-		int w = small.PixelWidth, h = small.PixelHeight, k = Math.Max(1, 512 / Math.Max(w, h));
+		int w = small.PixelWidth, h = small.PixelHeight, k = Math.Max(1, (name.StartsWith("block/") ? 256 : 512) / Math.Max(w, h));
 		int[] from = Pixels(small), to = new int[w * k * h * k];
 		for (int y = 0; y < h * k; y++) for (int x = 0; x < w * k; x++) to[y * w * k + x] = from[y / k * w + x / k];
 		b = BitmapSource.Create(w * k, h * k, 96, 96, PixelFormats.Bgra32, null, to, w * k * 4);
@@ -91,7 +93,7 @@ static class Tex {
 	}
 
 	/// Words in the game's own letters, or null without the game.
-	public static Image Words(string text, double size, Color colour) {
+	public static Image Words(string text, double size, Color colour, bool soft = false) {
 		var font = Get("font/ascii");
 		if (font == null) return null;
 		int cell = font.PixelWidth / 16;
@@ -108,6 +110,7 @@ static class Tex {
 		int W = wide + 1, H = cell + 1;
 		var to = new int[W * H];
 		int light = 255 << 24 | colour.R << 16 | colour.G << 8 | colour.B, dark = 255 << 24 | colour.R / 4 << 16 | colour.G / 4 << 8 | colour.B / 4;
+		if (soft) dark = 62 << 24;
 		for (int pass = 0; pass < 2; pass++)
 			foreach (int[] g in at)
 				for (int x = 0; x < Math.Min(g[2], cell); x++)
@@ -214,6 +217,8 @@ class Snow : FrameworkElement {
 	/// Where the mouse is; flakes blow away from it.
 	public Point Wind = new Point(-999, -999);
 	static readonly Brush[] Gold = { Solid(Color.FromArgb(120, 255, 190, 60)), Solid(Color.FromArgb(180, 255, 205, 80)), Solid(Color.FromArgb(235, 255, 225, 130)) };
+	static readonly Color[] Confetti = { Color.FromRgb(255, 214, 92), Color.FromRgb(255, 92, 168), Color.FromRgb(96, 214, 255), Color.FromRgb(196, 150, 255) };
+	readonly Brush[] paper = Confetti.Select(c => Solid(Color.FromArgb(210, c.R, c.G, c.B))).ToArray();
 	static readonly Color[] Bulbs = { Color.FromRgb(255, 72, 64), Color.FromRgb(255, 205, 70), Color.FromRgb(80, 220, 110), Color.FromRgb(90, 170, 255) };
 	readonly Brush[] on = Bulbs.Select(c => Solid(c)).ToArray(), off = Bulbs.Select(c => Solid(Look.Mix(c, Colors.Black, 0.6))).ToArray(), glow = Bulbs.Select(c => Halo(c)).ToArray();
 	readonly Brush[] white = { Solid(Color.FromArgb(90, 255, 255, 255)), Solid(Color.FromArgb(140, 255, 255, 255)), Solid(Color.FromArgb(200, 255, 255, 255)) };
@@ -271,8 +276,16 @@ class Snow : FrameworkElement {
 			double[] f = flakes[i];
 			double s = 2 + Math.Round(f[2] * 4);
 			int deep = Math.Min(2, (int) (f[2] * 3));
+			if (NewYear.On && Gift.Snow == "") {
+				// Paper that turns over while it falls.
+				if (i % 2 == 1 && storm <= 0) continue;
+				double turn = Math.Abs(Math.Sin(last * 3 + f[3] * 4));
+				dc.DrawRectangle(paper[i % 4], null, new Rect(Math.Round(f[0] * w), Math.Round(f[1] * h), s + 2, 2 + s * turn));
+				continue;
+			}
 			dc.DrawRectangle(Gift.Snow == "Golden snow" ? Gold[deep] : Gift.Snow == "Rainbow snow" ? on[i % 4] : white[deep], null, new Rect(Math.Round(f[0] * w), Math.Round(f[1] * h), s, s));
 		}
+		if (NewYear.On) return;
 		// The wire hangs between hooks on the upper edge.
 		const int Arcs = 7;
 		double span = (w - 40) / Arcs;

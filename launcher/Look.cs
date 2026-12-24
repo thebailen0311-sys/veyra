@@ -24,6 +24,7 @@ class Look {
 
 	public static readonly Look[] All = {
 		new Look("Veyra", "#FF7ACB", "#8E6FC4", "#C4157F", "#5B2BE0"),
+		new Look("2027", "#FFD76A", "#8F86B8", "#3B1F9E", "#7A2BE0") { End = "#FF9AD5" },
 		new Look("Christmas", "#FF6A5E", "#A5786C", "#C2121F", "#0A7A3C") { End = "#FFD27A" },
 		new Look("Mono", "#F4F4F6", "#8C8C95", "#6F737C", "#7E7A78"),
 		new Look("Ocean", "#A9D4FF", "#6D8FB5", "#1557C8", "#129FB8"),
@@ -66,6 +67,7 @@ class Look {
 
 	public static void Pick(string name) {
 		Now = All.FirstOrDefault(l => l.Name == name) ?? All[Prefs.Festive ? 1 : 0];
+		Sound.Tune();
 	}
 
 	/// The code speaks in greys; this is where they take on the look.
@@ -121,11 +123,14 @@ static class Sound {
 		}
 	}
 
+	static string tuned = "";
+
 	/// Carols or lofi, whichever goes with the look of the launcher.
 	public static void Tune() {
 		if (music == null) return;
-		string file = Path.Combine(Path.GetTempPath(), "veyra-launcher", "sounds-4", Prefs.Festive ? "christmas.mp3" : "lofi.wav");
-		if (!File.Exists(file)) return;
+		string file = Path.Combine(Path.GetTempPath(), "veyra-launcher", "sounds-4", Prefs.Festive && Look.Now.Name == "Christmas" ? "christmas.mp3" : "lofi.wav");
+		if (!File.Exists(file) || file == tuned) return;
+		tuned = file;
 		music.Volume = 0;
 		level = 0;
 		music.Open(new Uri(file));

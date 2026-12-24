@@ -87,6 +87,13 @@ public final class VisualModules {
 	private static void engage(LivingEntity e, long millis) {
 		opponentUntil = Math.max(opponent == e ? opponentUntil : 0, System.currentTimeMillis() + millis);
 		opponent = e;
+		Kills.fight(e);
+	}
+
+	static void fell(Vec3 at, int id) {
+		if (!finisher.enabled()) return;
+		finisher.add(at);
+		Shared.tell(3, at, at, 1, id);
 	}
 
 	/** What others with Veyra may see too. */
@@ -96,6 +103,7 @@ public final class VisualModules {
 
 	public static void reset() {
 		Shared.clear();
+		Kills.clear();
 		if (opponent == null && healthOf < 0 && trail.paths.isEmpty() && shots.paths.isEmpty()) return;
 		opponent = null;
 		healthOf = -1;
@@ -143,15 +151,13 @@ public final class VisualModules {
 		LivingEntity aimed = Modules.spear.target() != null ? Modules.spear.target() : Modules.aim.target();
 		if (aimed != null) engage(aimed, 1200);
 
+		Kills.tick();
 		LivingEntity foe = opponent();
 		if (foe != null) {
 			float hp = foe.getHealth() + foe.getAbsorptionAmount();
 			if (healthOf == foe.getId()) {
 				if (health - hp > 0.05F && numbers.enabled()) numbers.add(foe, health - hp);
-				if (health > 0 && foe.isDeadOrDying() && finisher.enabled()) {
-					finisher.add(foe.position());
-					Shared.tell(3, foe.position(), foe.position(), 1, foe.getId());
-				}
+				if (health > 0 && foe.isDeadOrDying()) Kills.empty(foe);
 			}
 			healthOf = foe.getId();
 			health = foe.isDeadOrDying() ? 0 : hp;

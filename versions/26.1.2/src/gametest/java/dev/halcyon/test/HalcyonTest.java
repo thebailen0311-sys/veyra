@@ -37,6 +37,10 @@ public final class HalcyonTest implements FabricClientGameTest {
 	@Override
 	public void runTest(ClientGameTestContext ctx) {
 		ctx.getInput().resizeWindow(1920, 1080);
+		if ("fell".equals(System.getenv("HALCYON_ONLY"))) {
+			fell(ctx);
+			return;
+		}
 		if ("cast".equals(System.getenv("HALCYON_ONLY"))) {
 			cast(ctx);
 			return;
@@ -477,6 +481,67 @@ public final class HalcyonTest implements FabricClientGameTest {
 
 	/** The home server: the sign in the skin layers, then the plugin's own code behind the server of this world. */
 	/** The toilet from start to end with somebody next to it, and GG EZ. */
+	private static int finishers() {
+		try {
+			var f = module("Finisher");
+			var list = f.getClass().getDeclaredField("list");
+			list.setAccessible(true);
+			return ((java.util.ArrayDeque<?>) list.get(f)).size();
+		} catch (ReflectiveOperationException e) {
+			throw new RuntimeException(e);
+		}
+	}
+
+	/** Kills as servers show them: by a message alone, by a body that is gone at once, and as the game does it. */
+	private void fell(ClientGameTestContext ctx) {
+		java.util.function.BiPredicate<String, String> won = (text, foe) -> dev.halcyon.visual.Kills.won(text, "Alex", foe);
+		check(won.test("TideMC \u00bb \u2694 You killed Steve with 10.0\u2764 left.", "Steve") && won.test("TideMC \u00bb \u2620 Alex eliminated Steve. (1 kills)", "Steve") && won.test("Steve was slain by Alex using Sword", "Steve"), "messages of a win");
+		check(!won.test("TideMC \u00bb \u2620 Steve killed you with Diamond sword and had 10.0\u2764 left.", "Steve") && !won.test("TideMC \u00bb \u2620 Steve eliminated Alex. (2 kills)", "Steve") && !won.test("Alex was slain by Steve", "Steve") && !won.test("You killed Steve2 with 3 left", "Steve"), "messages of a loss and of others");
+		try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
+			world.getServer().runCommand("time set 1000");
+			world.getServer().runCommand("gamemode creative @a");
+			ctx.runOnClient(mc -> {
+				module("Finisher").setEnabled(true);
+				Modules.spar.setEnabled(true);
+			});
+			ctx.waitFor(mc -> foe(mc) != null, 200);
+			String name = ctx.computeOnClient(mc -> foe(mc).getName().getString());
+			ctx.runOnClient(mc -> dev.halcyon.visual.VisualModules.onAttack(mc.player, foe(mc)));
+			ctx.waitTicks(3);
+			world.getServer().runCommand("tellraw @a \"TideMC \u00bb " + name + " killed you with Diamond sword.\"");
+			ctx.waitTicks(5);
+			check(ctx.computeOnClient(mc -> finishers()) == 0, "nothing when you lose");
+			world.getServer().runCommand("tellraw @a \"TideMC \u00bb You killed " + name + " with 10.0 left.\"");
+			ctx.waitFor(mc -> finishers() > 0, 60);
+			world.getServer().runCommand("tellraw @a \"TideMC \u00bb " + ctx.computeOnClient(mc -> mc.player.getScoreboardName()) + " eliminated " + name + ". (1 kills)\"");
+			ctx.waitTicks(3);
+			check(ctx.computeOnClient(mc -> finishers()) == 1, "one finisher for a win that only the chat tells");
+			ctx.takeScreenshot("fell-chat");
+			ctx.runOnClient(mc -> Modules.spar.setEnabled(false));
+			ctx.waitTicks(80);
+			for (boolean gone : new boolean[] {true, false}) {
+				world.getServer().runCommand("summon husk ~ ~ ~3 {NoAI:1b}");
+				ctx.waitFor(mc -> java.util.stream.StreamSupport.stream(mc.level.entitiesForRendering().spliterator(), false).anyMatch(e -> e instanceof net.minecraft.world.entity.monster.Enemy), 100);
+				int id = ctx.computeOnClient(mc -> {
+					var e = java.util.stream.StreamSupport.stream(mc.level.entitiesForRendering().spliterator(), false).filter(x -> x instanceof net.minecraft.world.entity.monster.Enemy).findFirst().orElseThrow();
+					dev.halcyon.visual.VisualModules.onAttack(mc.player, e);
+					return e.getId();
+				});
+				ctx.waitTicks(3);
+				world.getServer().runOnServer(sv -> {
+					var e = sv.overworld().getEntity(id);
+					if (gone) {
+						sv.overworld().broadcastEntityEvent(e, (byte) 3);
+						e.discard();
+					} else ((net.minecraft.world.entity.LivingEntity) e).setHealth(0);
+				});
+				ctx.waitTicks(6);
+				check(ctx.computeOnClient(mc -> finishers()) == 1, gone ? "a body that is gone at once" : "an ordinary death");
+				ctx.waitTicks(80);
+			}
+		}
+	}
+
 	private void cast(ClientGameTestContext ctx) {
 		try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
 			world.getServer().runCommand("time set 1000");
