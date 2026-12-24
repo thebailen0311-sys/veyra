@@ -191,8 +191,8 @@ public final class Trailer {
 		}
 		t.play(now);
 		mc.getToastManager().clear();
-		((MouseAccessor) mc.mouseHandler).veyra$x(t.x);
-		((MouseAccessor) mc.mouseHandler).veyra$y(t.y);
+		((MouseAccessor) mc.mouseHandler).glasune$x(t.x);
+		((MouseAccessor) mc.mouseHandler).glasune$y(t.y);
 		Clock.step(FPS);
 		t.count++;
 	}

@@ -4,7 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
 /**
- * One jar, two editions. {@code -Dveyra.edition=legit}, or a file named veyra-edition.txt inside the jar that says
+ * One jar, two editions. {@code -Dglasune.edition=legit}, or a file named glasune-edition.txt inside the jar that says
  * "legit", leaves out everything that acts for you or shows what the game would not.
  */
 public final class Edition {
@@ -15,9 +15,9 @@ public final class Edition {
 	}
 
 	private static boolean legit() {
-		String asked = System.getProperty("veyra.edition", System.getenv("VEYRA_EDITION"));
+		String asked = System.getProperty("glasune.edition", System.getenv("GLASUNE_EDITION"));
 		if (asked == null) {
-			try (var in = Edition.class.getResourceAsStream("/veyra-edition.txt")) {
+			try (var in = Edition.class.getResourceAsStream("/glasune-edition.txt")) {
 				asked = in == null ? "" : new String(in.readAllBytes(), StandardCharsets.UTF_8);
 			} catch (java.io.IOException e) {
 				asked = "";

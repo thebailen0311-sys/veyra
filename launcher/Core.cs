@@ -17,7 +17,7 @@ using System.Web.Script.Serialization;
 /// One Minecraft setup: its own version, mods, packs, settings and worlds.
 class Instance {
 	public string Id, Name, Game;
-	public bool Veyra, Vulkan;
+	public bool Glasune, Vulkan;
 	/// Leaves out everything that acts for you: the Legit edition of the client.
 	public bool Legit;
 	/// Sodium and friends: wanted until they are in once, so what you remove stays removed.
@@ -32,7 +32,7 @@ class Instance {
 	public void Save() {
 		Directory.CreateDirectory(Folder);
 		Store.Write(Path.Combine(Folder, "instance.json"), Json.Write(new Dictionary<string, object> {
-			{ "name", Name }, { "game", Game }, { "veyra", Veyra }, { "legit", Legit }, { "vulkan", Vulkan }, { "boost", Boost }, { "memory", Memory },
+			{ "name", Name }, { "game", Game }, { "client", Glasune }, { "legit", Legit }, { "vulkan", Vulkan }, { "boost", Boost }, { "memory", Memory },
 			{ "mods", Mods.Select(m => new Dictionary<string, object> { { "file", m.File }, { "title", m.Title }, { "project", m.Project }, { "icon", m.Icon }, { "kind", m.Kind }, { "on", m.On } }).ToList() }
 		}));
 	}
@@ -136,7 +136,7 @@ class News {
 }
 
 static class Update {
-	public const string Version = "1.5.9";
+	public const string Version = "1.6.0";
 	public static string Tag = "", File = "", Sums = "", Notes = "";
 
 	/// "owner/name", from a file built into the launcher. Empty: no updates.
@@ -161,7 +161,7 @@ static class Update {
 		foreach (var a in d.Maps("assets")) {
 			string url = a.Text("browser_download_url");
 			if (!url.StartsWith(from, StringComparison.OrdinalIgnoreCase)) continue;
-			if (a.Text("name") == "VeyraLauncher.exe") exe = url;
+			if (a.Text("name") == "GlasuneLauncher.exe") exe = url;
 			if (a.Text("name") == "SHA256SUMS.txt") sums = url;
 		}
 		if (exe == "" || sums == "") return false;
@@ -188,7 +188,7 @@ static class Update {
 	/// Returns the launcher to start next.
 	public static string Get(Action<long, long> tell = null) {
 		string own = Assembly.GetExecutingAssembly().Location, fresh = own + ".new", old = own + ".old";
-		string want = Expected(Web.Get(Sums), "VeyraLauncher.exe");
+		string want = Expected(Web.Get(Sums), "GlasuneLauncher.exe");
 		if (want == "") throw new Exception("The release has no checksum for the launcher.");
 		Web.File(File, fresh, "", tell);
 		if (Hash(fresh) != want) {
@@ -295,7 +295,7 @@ static class Web {
 	static WebClient Client() {
 		ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
 		var w = new WebClient { Encoding = Encoding.UTF8 };
-		w.Headers[HttpRequestHeader.UserAgent] = "veyra-launcher/" + Update.Version;
+		w.Headers[HttpRequestHeader.UserAgent] = "glasune-launcher/" + Update.Version;
 		return w;
 	}
 
@@ -315,7 +315,7 @@ static class Web {
 			req.Method = method;
 			req.Timeout = 30000;
 			req.ReadWriteTimeout = 30000;
-			req.UserAgent = "veyra-launcher/" + Update.Version;
+			req.UserAgent = "glasune-launcher/" + Update.Version;
 			req.Accept = "application/json";
 			if (bearer != null) req.Headers[HttpRequestHeader.Authorization] = "Bearer " + bearer;
 			if (body != null) {
@@ -371,12 +371,31 @@ static class Web {
 }
 
 static class Store {
-	public static string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VeyraLauncher");
+	public static string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GlasuneLauncher");
 	/// Accounts stay on this computer; the roaming folder can be copied to others.
-	public static string Local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VeyraLauncher");
+	public static string Local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GlasuneLauncher");
 	public static string Minecraft = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft");
-	/// Game versions Veyra itself is built for.
+	/// Game versions Glasune itself is built for.
 	public static readonly string[] Builds = { "26.3", "26.2", "26.1.2", "1.21.11" };
+
+	/// Brings along what the launcher kept under its old name. Folders are only renamed, so it is all or nothing;
+	/// while something in the old one is still open it is used where it lies, and moved another time.
+	public static void Adopt() {
+		Root = Adopt(Path.Combine(Path.GetDirectoryName(Root), "VeyraLauncher"), Root);
+		Local = Adopt(Path.Combine(Path.GetDirectoryName(Local), "VeyraLauncher"), Local);
+	}
+
+	public static string Adopt(string old, string now) {
+		if (Directory.Exists(now) || !Directory.Exists(old)) return now;
+		try {
+			Directory.Move(old, now);
+			return now;
+		} catch (IOException) {
+			return old;
+		} catch (UnauthorizedAccessException) {
+			return old;
+		}
+	}
 
 	public static void Write(string file, string text) {
 		string tmp = file + ".tmp";
@@ -394,7 +413,7 @@ static class Store {
 			if (!File.Exists(file)) continue;
 			try {
 				var d = Json.Map(File.ReadAllText(file));
-				var i = new Instance { Id = Path.GetFileName(f), Name = d.Text("name"), Game = d.Text("game"), Veyra = d.Flag("veyra"), Legit = d.Flag("legit"), Vulkan = d.Flag("vulkan"), Boost = d.Flag("boost") };
+				var i = new Instance { Id = Path.GetFileName(f), Name = d.Text("name"), Game = d.Text("game"), Glasune = d.Flag("client") || d.Flag("veyra"), Legit = d.Flag("legit"), Vulkan = d.Flag("vulkan"), Boost = d.Flag("boost") };
 				int mb;
 				if (int.TryParse(d.Text("memory"), out mb) && mb >= 1024) i.Memory = Math.Min(mb, Math.Max(2048, Hardware.Total()));
 				foreach (var m in d.Maps("mods")) {
@@ -410,7 +429,7 @@ static class Store {
 						string name = Path.GetFileName(path), bare = name.EndsWith(".disabled") ? name.Substring(0, name.Length - 9) : name;
 						bool fits = kind == Kinds.Mod ? bare.EndsWith(".jar") : bare.EndsWith(".zip") || bare.EndsWith(".mcpack");
 						if (!fits) continue;
-						if (kind == Kinds.Mod && bare.StartsWith("veyra-client-")) continue;
+						if (kind == Kinds.Mod && (bare.StartsWith("glasune-client-") || bare.StartsWith("veyra-client-"))) continue;
 						if (i.Mods.All(m => m.File != bare || m.Kind != kind)) i.Mods.Add(new Mod { File = bare, Title = Path.GetFileNameWithoutExtension(bare), Project = "", Icon = "", Kind = kind, On = name == bare });
 					}
 				}
@@ -427,7 +446,7 @@ static class Store {
 		if (id.Length == 0) id = "instance";
 		string free = id;
 		for (int n = 2; Directory.Exists(Path.Combine(Root, "instances", free)); n++) free = id + "-" + n;
-		var i = new Instance { Id = free, Name = name, Game = game, Veyra = Builds.Contains(game), Legit = legit, Boost = boost };
+		var i = new Instance { Id = free, Name = name, Game = game, Glasune = Builds.Contains(game), Legit = legit, Boost = boost };
 		Directory.CreateDirectory(i.ModFolder);
 		foreach (string f in new[] { "options.txt", "servers.dat" }) {
 			string from = Path.Combine(Minecraft, f);
@@ -507,10 +526,11 @@ static class Store {
 				i.Save();
 			}
 		}
-		tell("Checking Veyra", 0.75);
-		foreach (string old in Directory.GetFiles(i.ModFolder, "veyra-client-*.jar")) File.Delete(old);
-		if (i.Veyra && Builds.Contains(i.Game)) {
-			using (Stream from = Resource("veyra-" + i.Game + ".jar")) using (Stream to = File.Create(Path.Combine(i.ModFolder, "veyra-client-" + i.Game + ".jar"))) from.CopyTo(to);
+		tell("Checking Glasune", 0.75);
+		// Up to 1.5.9 the client was called Veyra; two of it would not start.
+		foreach (string old in Directory.GetFiles(i.ModFolder, "glasune-client-*.jar").Concat(Directory.GetFiles(i.ModFolder, "veyra-client-*.jar"))) File.Delete(old);
+		if (i.Glasune && Builds.Contains(i.Game)) {
+			using (Stream from = Resource("glasune-" + i.Game + ".jar")) using (Stream to = File.Create(Path.Combine(i.ModFolder, "glasune-client-" + i.Game + ".jar"))) from.CopyTo(to);
 		}
 		tell("Ready", 1);
 		return id;
@@ -677,6 +697,7 @@ static class Prefs {
 			if (d.ContainsKey("look")) Theme = d.Text("look");
 			else if (d.ContainsKey("theme") && d.Text("theme") != "Mono") Theme = d.Text("theme");
 			// Everybody sees the new year once; Christmas can be picked again after that.
+			if (Theme == "Veyra") Theme = "Glasune";
 			if (!d.ContainsKey("year") && Theme == "Christmas") Theme = "2027";
 			Gift.Day = d.Text("giftday");
 			Gift.Snow = d.Text("giftsnow");
@@ -707,11 +728,11 @@ class DeviceLogin {
 	public int Interval, Expires;
 }
 
-/// Microsoft sign-in by device code. The app id is not in the source: it is read from VEYRA_MS_CLIENT_ID, an embedded "clientid.txt" resource, or clientid.txt next to the exe. Use your own Azure app id there.
+/// Microsoft sign-in by device code. The app id is not in the source: it is read from GLASUNE_MS_CLIENT_ID, an embedded "clientid.txt" resource, or clientid.txt next to the exe. Use your own Azure app id there.
 static class Auth {
 	static readonly string ClientId = ClientIdValue();
 	static string ClientIdValue() {
-		string id = Environment.GetEnvironmentVariable("VEYRA_MS_CLIENT_ID");
+		string id = Environment.GetEnvironmentVariable("GLASUNE_MS_CLIENT_ID");
 		if (!string.IsNullOrEmpty(id)) return id.Trim();
 		try {
 			using (Stream s = typeof(Auth).Assembly.GetManifestResourceStream("clientid.txt")) {
@@ -1081,7 +1102,7 @@ static class Game {
 		tell("Building launch command", 0.92);
 		var map = new Dictionary<string, string>();
 		map["natives_directory"] = natives;
-		map["launcher_name"] = "Veyra Launcher";
+		map["launcher_name"] = "Glasune Launcher";
 		map["launcher_version"] = Update.Version;
 		map["library_directory"] = libRoot;
 		map["classpath_separator"] = ";";
@@ -1100,7 +1121,7 @@ static class Game {
 		map["user_properties"] = "{}";
 
 		var jvm = new List<string> { "-Xms512M", "-Xmx" + i.Memory + "M" };
-		if (i.Legit) jvm.Add("-Dveyra.edition=legit");
+		if (i.Legit) jvm.Add("-Dglasune.edition=legit");
 		AddArgs(jvm, baseJson, "arguments", "jvm", map);
 		AddArgs(jvm, childJson, "arguments", "jvm", map);
 		var gameArgs = new List<string>();

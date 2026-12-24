@@ -7,8 +7,8 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 @Mixin(MouseHandler.class)
 public interface MouseAccessor {
 	@Accessor("xpos")
-	void veyra$x(double x);
+	void glasune$x(double x);
 
 	@Accessor("ypos")
-	void veyra$y(double y);
+	void glasune$y(double y);
 }

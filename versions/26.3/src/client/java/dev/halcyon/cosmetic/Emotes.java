@@ -19,7 +19,7 @@ public final class Emotes {
 	private static Wheel wheel;
 	private static CameraType before;
 
-	/** How far apart the numbers of two sounds of one emote are, for other Veyra players; and how many there can be. */
+	/** How far apart the numbers of two sounds of one emote are, for other Glasune players; and how many there can be. */
 	public static final int TAKE = 16, TAKES = 4;
 
 	/** @param take which of its sounds, when there are several */
@@ -104,7 +104,7 @@ public final class Emotes {
 		return p == null ? -1 : p.age();
 	}
 
-	/** Number of the emote you are playing and how long, for other Veyra players; -1 for none. */
+	/** Number of the emote you are playing and how long, for other Glasune players; -1 for none. */
 	public static int own() {
 		Playing p = mc.player == null ? null : NOW.get(mc.player.getId());
 		return p == null ? -1 : p.emote.ordinal();

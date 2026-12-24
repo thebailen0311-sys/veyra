@@ -77,7 +77,7 @@ final class Outfit {
 		if (!MINE.wears(part)) return;
 		JsonObject o = words(part, false);
 		// Your own picture stays with you.
-		if (part == MINE.cape && MINE.cape.custom()) o.addProperty("Picture", "Veyra");
+		if (part == MINE.cape && MINE.cape.custom()) o.addProperty("Picture", "Glasune");
 		all.add(name, o);
 	}
 
@@ -110,7 +110,7 @@ final class Outfit {
 			o.cape = part(all, "cape", Glows.Cape::new);
 			if (o.cape != null && o.cape.custom()) o.cape = null;
 		} catch (RuntimeException e) {
-			// From a newer Veyra or no Veyra at all; what was read so far is worn.
+			// From a newer Glasune or no Glasune at all; what was read so far is worn.
 		}
 		return o;
 	}

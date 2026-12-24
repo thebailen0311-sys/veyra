@@ -67,6 +67,11 @@ class Sky : FrameworkElement {
 	}
 
 	protected override void OnRender(DrawingContext dc) {
+		Paint(dc);
+	}
+
+	/// Also drawn a second time, very small, for the glass.
+	public void Paint(DrawingContext dc) {
 		double w = ActualWidth, h = ActualHeight;
 		var air = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Top, 0), new GradientStop(Look.Mix(Look.Now.VaporA, Look.Now.Accent, 0.55), 0.5), new GradientStop(Look.Mix(Look.Now.Accent, Look.Far, 0.6), 1) }, new Point(0, 0), new Point(0, 1));
 		Shown = Try;
@@ -385,6 +390,9 @@ class Isles : Grid {
 	public readonly Figure Who = new Figure();
 	readonly Border whoTag;
 	double at, last, turned;
+	public double At { get { return at; } }
+	/// Whether nothing slides or fades in any more.
+	public bool Rests { get { return Math.Abs(at - chosen) < 0.01 && Opacity > 0.99 && clock.Elapsed.TotalSeconds > 1; } }
 	int chosen;
 	public Point Eye;
 	public bool Run;
@@ -611,7 +619,7 @@ class Isles : Grid {
 	static Border Label(string name) {
 		var t = Ui.Text(name, 14, "#FFFFFF", true);
 		t.HorizontalAlignment = HorizontalAlignment.Center;
-		return new Border { Background = new SolidColorBrush(Color.FromArgb(150, 14, 14, 18)), Padding = new Thickness(9, 3, 9, 4), Child = t };
+		return new Border { CornerRadius = new CornerRadius(13), BorderBrush = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)), BorderThickness = new Thickness(1), Background = new SolidColorBrush(Color.FromArgb(130, 20, 18, 34)), Padding = new Thickness(11, 3, 11, 4), Child = t };
 	}
 
 	public void To(int n) {

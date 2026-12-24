@@ -384,7 +384,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 	/** Friends, icons and emote sounds against a relay on this computer: node relay/src/local.js 8792 */
 	private void friends(ClientGameTestContext ctx) {
 		try {
-			java.nio.file.Path home = java.nio.file.Files.createTempDirectory("veyra-home");
+			java.nio.file.Path home = java.nio.file.Files.createTempDirectory("glasune-home");
 			System.setProperty("user.home", home.toString());
 			ctx.runOnClient(mc -> {
 				var social = module("Friends");
@@ -439,7 +439,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 					}
 				};
 				run.accept(80);
-				check(ctx.computeOnClient(mc -> dev.halcyon.misc.Social.uses(id)), "knows that the other one has Veyra");
+				check(ctx.computeOnClient(mc -> dev.halcyon.misc.Social.uses(id)), "knows that the other one has Glasune");
 				check(ctx.computeOnClient(mc -> dev.halcyon.misc.Social.sound(id, 4) != null), "fetched the other one's emote sound");
 				ctx.runOnClient(mc -> link.emote(4));
 				run.accept(12);
@@ -494,6 +494,19 @@ public final class HalcyonTest implements FabricClientGameTest {
 
 	/** Kills as servers show them: by a message alone, by a body that is gone at once, and as the game does it. */
 	private void fell(ClientGameTestContext ctx) {
+		try {
+			// What was kept under the old name comes along, once, and nothing is written over.
+			java.nio.file.Path old = java.nio.file.Files.createTempDirectory("glasune-moved"), conf = java.nio.file.Files.createDirectories(old.resolve("config")), key = java.nio.file.Files.createDirectories(old.resolve(".veyra")).resolve("friends-a.key");
+			java.nio.file.Files.writeString(java.nio.file.Files.createDirectories(conf.resolve("veyra-profiles")).resolve("mine.json"), "{}");
+			java.nio.file.Files.writeString(conf.resolve("veyra-relay.txt"), "old");
+			java.nio.file.Files.writeString(conf.resolve("glasune-relay.txt"), "new");
+			java.nio.file.Files.writeString(key, "k");
+			dev.halcyon.core.Moved.run(conf, old);
+			dev.halcyon.core.Moved.run(conf, old);
+			check(java.nio.file.Files.exists(conf.resolve("glasune-profiles").resolve("mine.json")) && java.nio.file.Files.readString(conf.resolve("glasune-relay.txt")).equals("new") && java.nio.file.Files.readString(old.resolve(".glasune").resolve("friends-a.key")).equals("k") && java.nio.file.Files.exists(key), "profiles and keys come along from the old name");
+		} catch (java.io.IOException e) {
+			throw new java.io.UncheckedIOException(e);
+		}
 		java.util.function.BiPredicate<String, String> won = (text, foe) -> dev.halcyon.visual.Kills.won(text, "Alex", foe);
 		check(won.test("TideMC \u00bb \u2694 You killed Steve with 10.0\u2764 left.", "Steve") && won.test("TideMC \u00bb \u2620 Alex eliminated Steve. (1 kills)", "Steve") && won.test("Steve was slain by Alex using Sword", "Steve"), "messages of a win");
 		check(!won.test("TideMC \u00bb \u2620 Steve killed you with Diamond sword and had 10.0\u2764 left.", "Steve") && !won.test("TideMC \u00bb \u2620 Steve eliminated Alex. (2 kills)", "Steve") && !won.test("Alex was slain by Steve", "Steve") && !won.test("You killed Steve2 with 3 left", "Steve"), "messages of a loss and of others");
@@ -691,7 +704,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 
 	private void tide(ClientGameTestContext ctx) {
 		try {
-			java.nio.file.Path home = java.nio.file.Files.createTempDirectory("veyra-home");
+			java.nio.file.Path home = java.nio.file.Files.createTempDirectory("glasune-home");
 			System.setProperty("user.home", home.toString());
 			var layers = dev.halcyon.mixin.AvatarAccessor.halcyon$layers();
 			try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
@@ -701,7 +714,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 				ctx.waitFor(mc -> foe(mc) != null, 200);
 				world.getServer().runCommand("gamemode creative @a");
 				java.util.function.IntSupplier mine = () -> world.getServer().computeOnServer(sv -> (int) sv.getPlayerList().getPlayers().stream().filter(p -> !(p instanceof dev.halcyon.bot.BotPlayer)).findFirst().orElseThrow().getEntityData().get(layers));
-				check(!dev.halcyon.misc.Layers.veyra(mine.getAsInt()), "any other server hears nothing");
+				check(!dev.halcyon.misc.Layers.glasune(mine.getAsInt()), "any other server hears nothing");
 				ctx.runOnClient(mc -> {
 					try {
 						var lab = dev.halcyon.misc.Social.class.getDeclaredField("lab");
@@ -712,7 +725,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 					}
 				});
 				ctx.waitTicks(20);
-				check(dev.halcyon.misc.Layers.veyra(mine.getAsInt()) && dev.halcyon.misc.Layers.emote(mine.getAsInt()) == -1, "the home server passes the sign on");
+				check(dev.halcyon.misc.Layers.glasune(mine.getAsInt()) && dev.halcyon.misc.Layers.emote(mine.getAsInt()) == -1, "the home server passes the sign on");
 				ctx.runOnClient(mc -> dev.halcyon.cosmetic.Emotes.play(dev.halcyon.cosmetic.Emotes.Emote.FLOSS));
 				ctx.waitTicks(15);
 				check(dev.halcyon.misc.Layers.emote(mine.getAsInt()) == 4, "and the floss");
@@ -740,7 +753,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 				check(ctx.computeOnClient(mc -> !dev.halcyon.cosmetic.Emotes.playing(foe(mc).getId())), "sees the end of it");
 				screen(ctx, "tide-no-plugin", dev.halcyon.gui.FriendsScreen::new);
 
-				var hub = new dev.veyra.server.Hub(home.resolve("server"));
+				var hub = new dev.glasune.server.Hub(home.resolve("server"));
 				world.getServer().runOnServer(sv -> net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(dev.halcyon.misc.Packet.TYPE, (p, context) -> {
 					var who = context.player();
 					hub.open(who.getUUID(), who.getName().getString(), out -> net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(who, new dev.halcyon.misc.Packet(out)));
@@ -790,7 +803,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 					((Setting.Choice) module("My Model").setting("Character")).index = 2;
 					module("My Model").setEnabled(true);
 				});
-				java.nio.file.Path shared = home.resolve(".veyra").resolve("own.model");
+				java.nio.file.Path shared = home.resolve(".glasune").resolve("own.model");
 				for (int i = 0; i < 40 && !java.nio.file.Files.exists(shared); i++) run.accept(5);
 				run.accept(300);
 				java.util.UUID me = ctx.computeOnClient(mc -> mc.player.getUUID());
@@ -862,7 +875,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 				check(ctx.computeOnClient(mc -> !dev.halcyon.misc.Social.link().friends.get(bot).on()), "offline when they leave");
 				ctx.runOnClient(mc -> module("Friends").setEnabled(false));
 				ctx.waitTicks(15);
-				check(!dev.halcyon.misc.Layers.veyra(mine.getAsInt()), "switched off, the sign is gone");
+				check(!dev.halcyon.misc.Layers.glasune(mine.getAsInt()), "switched off, the sign is gone");
 				ctx.runOnClient(mc -> Modules.spar.setEnabled(false));
 			}
 		} catch (java.io.IOException e) {
@@ -1349,14 +1362,14 @@ public final class HalcyonTest implements FabricClientGameTest {
 		world.getServer().runCommand("time set 6000");
 		// The test folder starts empty every time; the model itself is never part of the project.
 		try {
-			var to = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("veyra-person");
+			var to = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("glasune-person");
 			java.nio.file.Files.createDirectories(to);
 			for (String f : new String[] {"person.bin", "person.png"}) java.nio.file.Files.copy(java.nio.file.Path.of(System.getenv("USERPROFILE") + "/Desktop/Halcyon/build/me", f), to.resolve(f), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 		} catch (java.io.IOException e) {
 			say("no model to copy: " + e);
 		}
 		module("My Model").setEnabled(true);
-		check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Person.on()), "the model in config/veyra-person was read");
+		check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Person.on()), "the model in config/glasune-person was read");
 		ctx.runOnClient(mc -> {
 			mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
 			mc.options.hideGui = true;
@@ -1421,7 +1434,7 @@ public final class HalcyonTest implements FabricClientGameTest {
 		ctx.runOnClient(mc -> dev.halcyon.cosmetic.Emotes.stop());
 		ctx.waitTicks(12);
 		check(ctx.computeOnClient(mc -> dev.halcyon.cosmetic.Emotes.heard()) == 0, "the music ends with the dance");
-		var dir = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("veyra-emotes");
+		var dir = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("glasune-emotes");
 		try {
 			java.nio.file.Files.createDirectories(dir);
 			try (var in = HalcyonTest.class.getResourceAsStream("/assets/halcyon/sounds/emote/dab.ogg")) {
@@ -2166,8 +2179,8 @@ public final class HalcyonTest implements FabricClientGameTest {
 						// A hand moving from one totem to the next.
 						int column = at < 12 ? 2 : 3;
 						double k = mc.getWindow().getScreenWidth() / (double) mc.getWindow().getGuiScaledWidth(), side = (mc.screen.width - 176) / 2.0, top = (mc.screen.height - 166) / 2.0;
-						((dev.halcyon.test.mixin.MouseAccessor) mc.mouseHandler).veyra$x((side + 8 + column * 18 + 8) * k);
-						((dev.halcyon.test.mixin.MouseAccessor) mc.mouseHandler).veyra$y((top + 84 + 8) * k);
+						((dev.halcyon.test.mixin.MouseAccessor) mc.mouseHandler).glasune$x((side + 8 + column * 18 + 8) * k);
+						((dev.halcyon.test.mixin.MouseAccessor) mc.mouseHandler).glasune$y((top + 84 + 8) * k);
 					}
 					return new int[] {mc.screen != null ? 1 : 0, totem(mc, 40) ? 1 : 0, totem(mc, 8) ? 1 : 0};
 				});

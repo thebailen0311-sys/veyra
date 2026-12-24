@@ -1,1 +1,1 @@
-{ "name": "veyra-relay", "private": true, "type": "module", "scripts": { "test": "node test.js", "local": "node src/local.js" } }
+{ "name": "glasune-relay", "private": true, "type": "module", "scripts": { "test": "node test.js", "local": "node src/local.js" } }

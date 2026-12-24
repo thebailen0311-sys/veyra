@@ -5,7 +5,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
-/** What the client and the VeyraFriends plugin tell each other. */
+/** What the client and the GlasuneFriends plugin tell each other. The channel keeps its first name, so older clients and servers still understand it. */
 public record Packet(byte[] data) implements CustomPacketPayload {
 	public static final Type<Packet> TYPE = new Type<>(Identifier.fromNamespaceAndPath("veyra", "link"));
 	static final StreamCodec<RegistryFriendlyByteBuf, Packet> CODEC = StreamCodec.of((buf, p) -> buf.writeBytes(p.data), buf -> {

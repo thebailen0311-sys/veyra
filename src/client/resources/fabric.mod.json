@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "halcyon",
   "version": "${version}",
-  "name": "Veyra",
+  "name": "Glasune",
   "description": "PvP client: smart triggerbot, smooth aim assist, combat visuals and sparring bots.",
   "authors": [],
   "license": "All-Rights-Reserved",

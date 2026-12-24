@@ -20,7 +20,7 @@ public final class Config {
 	private Config() {
 	}
 
-	private static final Path PROFILES = FILE.resolveSibling(Edition.LEGIT ? "veyra-profiles-legit" : "veyra-profiles");
+	private static final Path PROFILES = FILE.resolveSibling(Edition.LEGIT ? "glasune-profiles-legit" : "glasune-profiles");
 	public static String profile = "";
 
 	public static java.util.List<String> profiles() {

@@ -37,9 +37,9 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 
 /**
- * Friends, and seeing who else has Veyra. On the home servers (home.txt) their VeyraFriends plugin carries it, and even
+ * Friends, and seeing who else has Glasune. On the home servers (home.txt) their GlasuneFriends plugin carries it, and even
  * without that the icon and emotes travel in your skin layers; no other server gets either. Elsewhere it takes the relay
- * in relay/, whose address is in the jar (relay.txt) or in config/veyra-relay.txt. It is told your name and id, the server you are on, your emote and its sound, and what you
+ * in relay/, whose address is in the jar (relay.txt) or in config/glasune-relay.txt. It is told your name and id, the server you are on, your emote and its sound, and what you
  * write to friends.
  */
 public final class Social extends Module {
@@ -52,16 +52,16 @@ public final class Social extends Module {
 
 	private final Setting.Bind open = bind("Friends key", "Opens your friends", 79);
 	private final Setting.Toggle share = toggle("Share my server", "Friends see where you play and can join you", true);
-	private final Setting.Toggle marks = toggle("Veyra icon", "In the player list and over the heads of others with Veyra", true);
+	private final Setting.Toggle marks = toggle("Glasune icon", "In the player list and over the heads of others with Glasune", true);
 	private final Setting.Choice sounds = choice("Emote sounds from", "Sounds others put in themselves are fetched for you", 0, "Everyone", "Friends", "Nobody");
 	private final Setting.Toggle mine = toggle("Share my emote sounds", "Others hear the files in your emote folder", true);
-	private final Setting.Toggle dress = toggle("Share my cosmetics", "Others with Veyra see your wings, cape, walk style and the rest", true);
+	private final Setting.Toggle dress = toggle("Share my cosmetics", "Others with Glasune see your wings, cape, walk style and the rest", true);
 	private final Setting.Toggle looks = toggle("Cosmetics of others", "Their wings, capes, walk styles and the rest", true);
-	private final Setting.Toggle glint = toggle("Share my effects", "Others with Veyra see your jump rings, trails, flames and hits", true);
+	private final Setting.Toggle glint = toggle("Share my effects", "Others with Glasune see your jump rings, trails, flames and hits", true);
 	private final Setting.Toggle glints = toggle("Effects of others", "Their jump rings, trails, flames and hits, in their colours", true);
 	private final Setting.Toggle models = toggle("Models of others", "Those who share their own 3D model are drawn as it", true);
 	private final Setting.Toggle notes = toggle("Notifications", "Messages, requests and friends coming online", true);
-	private final Setting.Toggle quiet = toggle("Emotes on Tide MC", "Hidden in your skin layers. The admins of Tide MC could tell that you use Veyra; other servers get nothing", true);
+	private final Setting.Toggle quiet = toggle("Emotes on Tide MC", "Hidden in your skin layers. The admins of Tide MC could tell that you use Glasune; other servers get nothing", true);
 	/** Seen on this server by their skin layers. */
 	private final java.util.Set<UUID> spotted = new java.util.HashSet<>();
 	private final java.util.Set<Integer> dancing = new java.util.HashSet<>();
@@ -75,7 +75,7 @@ public final class Social extends Module {
 	private volatile boolean reading;
 
 	private Social() {
-		super("Friends", "Friends, messages, and the emotes and icons of others with Veyra", Category.HUD, true);
+		super("Friends", "Friends, messages, and the emotes and icons of others with Glasune", Category.HUD, true);
 		self = this;
 		action("Your friends", "", () -> "Open", () -> later = true);
 	}
@@ -97,7 +97,7 @@ public final class Social extends Module {
 		return link;
 	}
 
-	/** Whether this Veyra knows a relay at all. */
+	/** Whether this Glasune knows a relay at all. */
 	public static boolean possible() {
 		return self != null && (self.address() != null || link != null);
 	}
@@ -126,7 +126,7 @@ public final class Social extends Module {
 	private URI address() {
 		if (address != null) return address.toString().isEmpty() ? null : address;
 		String s = "";
-		Path file = FabricLoader.getInstance().getConfigDir().resolve("veyra-relay.txt");
+		Path file = FabricLoader.getInstance().getConfigDir().resolve("glasune-relay.txt");
 		try {
 			if (Files.exists(file)) s = Files.readString(file).trim();
 			if (s.isEmpty()) try (InputStream in = Social.class.getResourceAsStream("/assets/halcyon/relay.txt")) {
@@ -146,7 +146,7 @@ public final class Social extends Module {
 	}
 
 	private static Path folder() {
-		return Path.of(System.getProperty("user.home"), ".veyra");
+		return Path.of(System.getProperty("user.home"), ".glasune");
 	}
 
 	/** Proves to the relay that the name is yours. The same for every instance on this computer. */
@@ -287,7 +287,7 @@ public final class Social extends Module {
 			if (p == mc.player) continue;
 			Link.Other o = link == null ? null : link.others.get(p.getUUID());
 			int layers = home ? p.getEntityData().get(dev.halcyon.mixin.AvatarAccessor.halcyon$layers()) : 0;
-			if (Layers.veyra(layers)) spotted.add(p.getUUID());
+			if (Layers.glasune(layers)) spotted.add(p.getUUID());
 			int e = o != null ? o.emote : Layers.emote(layers);
 			if (e >= 0) dancing.add(p.getId());
 			else if (!dancing.remove(p.getId())) continue;
@@ -345,7 +345,7 @@ public final class Social extends Module {
 
 	// ---- for the rest of the client ----
 
-	/** Whether somebody on this server has Veyra. */
+	/** Whether somebody on this server has Glasune. */
 	public static boolean uses(UUID player) {
 		return link != null && link.others.containsKey(player) || self != null && self.spotted.contains(player);
 	}
@@ -387,7 +387,7 @@ public final class Social extends Module {
 		return uses(player) || (link != null && link.state == Link.State.ON || self.home && self.quiet.on) && mc.player != null && player.equals(mc.player.getUUID());
 	}
 
-	/** The name with the Veyra icon in front, where it belongs. */
+	/** The name with the Glasune icon in front, where it belongs. */
 	public static Component mark(UUID player, Component name) {
 		if (name == null || !marked(player)) return name;
 		MutableComponent icon = Component.literal("\uE001").withStyle(s -> s.withFont(MARK).withColor(Theme.mix(Theme.primary(), 0xFFFFFFFF, 0.25F) & 0xFFFFFF).withBold(false).withItalic(false));

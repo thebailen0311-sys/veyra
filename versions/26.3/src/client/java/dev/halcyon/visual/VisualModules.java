@@ -96,7 +96,7 @@ public final class VisualModules {
 		Shared.tell(3, at, at, 1, id);
 	}
 
-	/** What others with Veyra may see too. */
+	/** What others with Glasune may see too. */
 	static Map<String, Module> shown() {
 		return Map.of("trail", trail, "jumps", jumps, "flames", flames, "slam", slam, "burst", burst, "finisher", finisher, "shots", shots);
 	}

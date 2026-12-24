@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(PlayerTabOverlay.class)
 abstract class PlayerTabOverlayMixin {
-	/** The Veyra icon in front of everybody who has it. */
+	/** The Glasune icon in front of everybody who has it. */
 	@Inject(method = "getNameForDisplay", at = @At("RETURN"), cancellable = true)
 	private void halcyon$mark(PlayerInfo info, CallbackInfoReturnable<Component> cir) {
 		Component name = cir.getReturnValue(), marked = Social.mark(info.getProfile().id(), name);

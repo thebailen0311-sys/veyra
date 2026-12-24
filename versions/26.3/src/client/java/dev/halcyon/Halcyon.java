@@ -11,11 +11,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public final class Halcyon implements ClientModInitializer {
-	public static final String NAME = "Veyra";
+	public static final String NAME = "Glasune";
 	public static final Logger LOG = LoggerFactory.getLogger(NAME);
 
 	@Override
 	public void onInitializeClient() {
+		dev.halcyon.core.Moved.run();
 		Modules.init();
 		World3D.init();
 		Draw.init();

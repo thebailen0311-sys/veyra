@@ -1,4 +1,4 @@
-package dev.veyra.server;
+package dev.glasune.server;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -21,7 +21,7 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Transformation;
 
 /**
- * Whoever shares their own model walks about as a figure of blocks for players without Veyra. The real player stays where
+ * Whoever shares their own model walks about as a figure of blocks for players without Glasune. The real player stays where
  * they are and is only unseen, so hits, reach, armour and the held item are the game's own.
  */
 final class Doubles {
@@ -54,7 +54,7 @@ final class Doubles {
 		try {
 			v = new Veil();
 		} catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-			plugin.getLogger().warning("This server version is new to VeyraFriends: own models are shown to players without Veyra only during emotes (" + e + ")");
+			plugin.getLogger().warning("This server version is new to GlasuneFriends: own models are shown to players without Glasune only during emotes (" + e + ")");
 		}
 		veil = v;
 	}

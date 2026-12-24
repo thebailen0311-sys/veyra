@@ -90,7 +90,7 @@ public final class Speed {
 		private int level, wait;
 
 		Detail() {
-			super("Smart Detail", "Lowers Veyra's effects while frames are tight", Category.SPEED, true);
+			super("Smart Detail", "Lowers Glasune's effects while frames are tight", Category.SPEED, true);
 			action("Fast video settings", "Shadows and clouds off, less blending", () -> "Apply", () -> {
 				mc.options.entityShadows().set(false);
 				mc.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);

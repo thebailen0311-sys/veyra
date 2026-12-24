@@ -30,7 +30,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * A model of a real person in place of the block figure. It is read from config/veyra-person and stays on this
+ * A model of a real person in place of the block figure. It is read from config/glasune-person and stays on this
  * computer unless you choose to share it. Eleven bones follow the game's six parts; the skin is bent with dual quaternions, which keep their
  * length, so no joint pinches or stretches. The model counts in centimetres: x to its left, y up, z forward.
  */
@@ -53,16 +53,16 @@ public final class Person extends Module {
 	private static final float[] SIZE = {1.04F, 1.13F, 1.03F};
 	private static final Mesh[] cast = new Mesh[3];
 	private static final boolean[] called = new boolean[3];
-	private final Setting.Choice who = choice("Character", "Yourself needs your own files; the others come with Veyra", 0, "Yourself", "Tung Tung Tung Sahur", "Big Guy", "Fat Guy");
+	private final Setting.Choice who = choice("Character", "Yourself needs your own files; the others come with Glasune", 0, "Yourself", "Tung Tung Tung Sahur", "Big Guy", "Fat Guy");
 
 	private final Setting.Range tall = range("Height", "170 cm is the usual one", 170, 150, 190, 1, " cm");
 	private final Setting.Toggle hand = toggle("Arm in first person", "Your own arm instead of the block one", true);
 
-	private final Setting.Toggle shared = toggle("Others see it", "For Yourself: sends your model, face included, to everyone with Veyra on Tide MC, and they could keep a copy. Everyone else there sees a figure of blocks in its colours. The characters are always seen", false);
+	private final Setting.Toggle shared = toggle("Others see it", "For Yourself: sends your model, face included, to everyone with Glasune on Tide MC, and they could keep a copy. Everyone else there sees a figure of blocks in its colours. The characters are always seen", false);
 
 	private Person() {
 		super("My Model", "Turns you into a 3D model: your own, or one of the characters", Category.COSMETICS, false);
-		action("Files", "person.bin and person.png in veyra-person. They stay on this computer unless you turn on Others see it", () -> "Folder", () -> {
+		action("Files", "person.bin and person.png in glasune-person. They stay on this computer unless you turn on Others see it", () -> "Folder", () -> {
 			try {
 				Files.createDirectories(folder());
 				net.minecraft.util.Util.getPlatform().openPath(folder());
@@ -77,7 +77,7 @@ public final class Person extends Module {
 	}
 
 	private static Path folder() {
-		return FabricLoader.getInstance().getConfigDir().resolve("veyra-person");
+		return FabricLoader.getInstance().getConfigDir().resolve("glasune-person");
 	}
 
 	@Override
@@ -96,7 +96,7 @@ public final class Person extends Module {
 				own.ready("");
 			} catch (Exception e) {
 				Halcyon.LOG.warn("The model in {} could not be read", folder(), e);
-				Toasts.fail(self.name, "no model in config/veyra-person");
+				Toasts.fail(self.name, "no model in config/glasune-person");
 			}
 		}
 		return own != null;
@@ -231,7 +231,7 @@ public final class Person extends Module {
 				if (!now.equals(packed)) {
 					byte[] all = who > 0 ? pack(bytes(who - 1, ".bin"), bytes(who - 1, ".png")) : pack(Files.readAllBytes(bin), Files.readAllBytes(png));
 					if (all.length > dev.halcyon.misc.Link.MOST_MODEL) throw new IOException("too large to share");
-					Path to = Path.of(System.getProperty("user.home"), ".veyra", "own.model");
+					Path to = Path.of(System.getProperty("user.home"), ".glasune", "own.model");
 					Files.createDirectories(to.getParent());
 					Files.write(to, all);
 					packedFile = to;
@@ -255,7 +255,7 @@ public final class Person extends Module {
 		try (var zip = new java.util.zip.GZIPOutputStream(model)) {
 			zip.write(bin);
 		}
-		Path half = Files.createTempFile("veyra", ".png");
+		Path half = Files.createTempFile("glasune", ".png");
 		try (var in = new java.io.ByteArrayInputStream(png); NativeImage whole = NativeImage.read(in)) {
 			if (whole.getWidth() > 1024) try (NativeImage small = Mesh.half(whole)) {
 				small.writeToFile(half);
@@ -385,7 +385,7 @@ public final class Person extends Module {
 			for (int i = 0; i < LEVELS; i++) {
 				NativeImage now = image[i];
 				Identifier id = Identifier.fromNamespaceAndPath("halcyon", "person_" + name + i);
-				Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "Veyra person", now));
+				Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "Glasune person", now));
 				picture[i] = id;
 				type[i] = Cosmetics.person(id);
 				image[i] = null;

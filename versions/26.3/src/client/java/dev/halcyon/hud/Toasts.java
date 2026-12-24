@@ -45,7 +45,7 @@ public final class Toasts extends HudElement {
 	private final Setting.Range stay = range("Stay", "", 1.8, 0.8, 5, 0.1, " s");
 	private final Setting.Toggle macros = toggle("Macro problems", "Says why a macro stopped", true);
 	private final Setting.Toggle wins = toggle("Every macro use", "A card each time a macro has done its job", false);
-	private final Setting.Toggle sounds = toggle("Sounds", "Every sound Veyra makes, menus included", true);
+	private final Setting.Toggle sounds = toggle("Sounds", "Every sound Glasune makes, menus included", true);
 	private final Setting.Toggle moduleSounds = when(toggle("Module sounds", "Modules switching on and off", true), () -> sounds.on);
 	private final Setting.Range volume = when(range("Volume", "", 60, 0, 100, 5, "%"), () -> sounds.on);
 

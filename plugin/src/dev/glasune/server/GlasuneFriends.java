@@ -1,4 +1,4 @@
-package dev.veyra.server;
+package dev.glasune.server;
 
 import java.io.IOException;
 import org.bukkit.entity.Player;
@@ -8,14 +8,28 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/** Lets Veyra players on this server see each other's icon and emotes, hear their sounds, be friends and write; and everybody else see the emotes. */
-public final class VeyraFriends extends JavaPlugin implements Listener {
+/** Lets Glasune players on this server see each other's icon and emotes, hear their sounds, be friends and write; and everybody else see the emotes. */
+public final class GlasuneFriends extends JavaPlugin implements Listener {
+	/** Its first name, so that older clients still understand it. */
 	private static final String CHANNEL = "veyra:link";
 	private Hub hub;
 	private Stage stage;
 
 	@Override
 	public void onEnable() {
+		if (getServer().getPluginManager().getPlugin("VeyraFriends") != null) {
+			getLogger().severe("VeyraFriends is the old name of this plugin. Delete its jar from the plugins folder and restart; friends and messages come along.");
+			getServer().getPluginManager().disablePlugin(this);
+			return;
+		}
+		java.nio.file.Path now = getDataFolder().toPath(), before = now.resolveSibling("VeyraFriends");
+		try {
+			if (java.nio.file.Files.isDirectory(before) && !java.nio.file.Files.exists(now)) java.nio.file.Files.move(before, now);
+		} catch (IOException e) {
+			getLogger().log(java.util.logging.Level.SEVERE, "Could not bring the folder of VeyraFriends along; nothing was changed", e);
+			getServer().getPluginManager().disablePlugin(this);
+			return;
+		}
 		try {
 			hub = new Hub(getDataFolder().toPath());
 		} catch (IOException | RuntimeException e) {
@@ -31,7 +45,7 @@ public final class VeyraFriends extends JavaPlugin implements Listener {
 		getServer().getPluginManager().registerEvents(this, this);
 		saveDefaultConfig();
 		if (getConfig().getBoolean("emotes-for-everyone", true)) {
-			stage = new Stage(this, hub::veyra);
+			stage = new Stage(this, hub::glasune);
 			hub.emotes = stage::emote;
 			if (getConfig().getBoolean("models-for-everyone", true)) hub.models = stage::model;
 			getServer().getPluginManager().registerEvents(stage, this);
@@ -60,9 +74,9 @@ public final class VeyraFriends extends JavaPlugin implements Listener {
 		Player p = event.getPlayer();
 		stage.look(p);
 		String pack = getConfig().getString("sound-pack", "").trim();
-		// By then a Veyra client has said so; it brings the sounds itself.
+		// By then a Glasune client has said so; it brings the sounds itself.
 		if (!pack.isEmpty()) getServer().getScheduler().runTaskLater(this, () -> {
-			if (p.isOnline() && !hub.veyra(p.getUniqueId())) p.addResourcePack(Stage.PACK, pack, null, "Sounds for the emotes on this server", false);
+			if (p.isOnline() && !hub.glasune(p.getUniqueId())) p.addResourcePack(Stage.PACK, pack, null, "Sounds for the emotes on this server", false);
 		}, 160);
 	}
 

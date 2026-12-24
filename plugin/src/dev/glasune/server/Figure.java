@@ -1,4 +1,4 @@
-package dev.veyra.server;
+package dev.glasune.server;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -10,8 +10,8 @@ import javax.imageio.ImageIO;
 import javax.imageio.stream.ImageInputStream;
 
 /**
- * Reads the model a Veyra player shares and finds blocks in its colours. Only colours are taken from it: whoever has no
- * Veyra sees a figure of blocks, never the face. "VMD1", length, packed model, picture.
+ * Reads the model a Glasune player shares and finds blocks in its colours. Only colours are taken from it: whoever has no
+ * Glasune sees a figure of blocks, never the face. "VMD1", length, packed model, picture.
  */
 final class Figure {
 	private static final int BONES = 11, MOST = 16 << 20, SHADES = 216;

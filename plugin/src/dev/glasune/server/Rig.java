@@ -1,4 +1,4 @@
-package dev.veyra.server;
+package dev.glasune.server;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;

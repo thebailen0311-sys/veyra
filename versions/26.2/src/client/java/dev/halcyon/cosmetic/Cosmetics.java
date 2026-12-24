@@ -30,7 +30,7 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
-/** Things you wear, sculpted from curves and lit by their own shader. You see them, and others with Veyra where a server links you. */
+/** Things you wear, sculpted from curves and lit by their own shader. You see them, and others with Glasune where a server links you. */
 public final class Cosmetics {
 	private static final Minecraft mc = Minecraft.getInstance();
 

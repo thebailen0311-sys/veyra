@@ -1,4 +1,4 @@
-package dev.veyra.server;
+package dev.glasune.server;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
@@ -27,7 +27,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * Friends, messages, emotes and emote sounds between the Veyra players of one server. Knows nothing of the server itself,
+ * Friends, messages, emotes and emote sounds between the Glasune players of one server. Knows nothing of the server itself,
  * and is only ever used from its main thread. Says the same things as relay/src/core.js; the server vouches for who is who.
  *
  * A packet starts with its kind: 0 text that goes on, 1 the last of a text, 2 a piece of a sound (name 20 bytes, size, offset, data).
@@ -125,8 +125,8 @@ public final class Hub {
 	/** Told which file holds the model somebody shares, or null when they share none any more. */
 	public java.util.function.BiConsumer<UUID, Path> models = (who, file) -> { };
 
-	/** Whether this player's client is Veyra. */
-	public boolean veyra(UUID id) {
+	/** Whether this player's client is Glasune. */
+	public boolean glasune(UUID id) {
 		Here h = here.get(id);
 		return h != null && h.known;
 	}
@@ -517,7 +517,7 @@ public final class Hub {
 		// Whoever used the name last has it.
 		for (var e : book.names.entrySet()) if (e.getValue().toLowerCase(Locale.ROOT).equals(name.toLowerCase(Locale.ROOT)) && (to == null || book.seen.getOrDefault(e.getKey(), 0L) > book.seen.getOrDefault(to, 0L))) to = e.getKey();
 		if (to == null) {
-			error(h, "Nobody with Veyra is called that");
+			error(h, "Nobody with Glasune is called that");
 			return;
 		}
 		Ties a = ties(h.id), b = ties(to);

@@ -65,7 +65,7 @@ public final class World3D {
 	}
 
 	private static final Layer[] LAYERS = Layer.values();
-	private static final StagedVertexBuffer STAGED = new StagedVertexBuffer(() -> "Veyra effects", 1 << 18);
+	private static final StagedVertexBuffer STAGED = new StagedVertexBuffer(() -> "Glasune effects", 1 << 18);
 
 	private static double ex, ey, ez;
 	private static double rx, ry, rz, ux, uy, uz, fx, fy, fz;
@@ -232,7 +232,7 @@ public final class World3D {
 			ready[i] = l.type.prepare();
 			info[i] = STAGED.getExecuteInfo(draws[i]);
 		}
-		try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Veyra effects", color, Optional.empty(), depth, OptionalDouble.empty())) {
+		try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Glasune effects", color, Optional.empty(), depth, OptionalDouble.empty())) {
 			for (int i = 0; i < ready.length; i++) {
 				if (info[i] == null) continue;
 				pass.setPipeline(ready[i].pipeline());
