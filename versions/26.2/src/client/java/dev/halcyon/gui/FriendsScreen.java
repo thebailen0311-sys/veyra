@@ -63,7 +63,7 @@ public final class FriendsScreen extends UiScreen {
 		HudElement.card(d, x + side + 8, y, w - side - 8, h, 11);
 		if (link == null || link.state != Link.State.ON) {
 			String title = !Social.on() ? "Friends are switched off" : !Social.possible() ? Social.home() ? "Friends are not here yet" : "Friends work on Tide MC" : link != null && link.state == Link.State.REFUSED ? "Could not sign in" : "Connecting…";
-			String more = !Social.on() ? "Switch the Friends module on" : !Social.possible() ? Social.home() ? "This server has no VeyraFriends plugin" : "Join it to see and write to them" : link != null && link.state == Link.State.REFUSED ? link.why : "One moment";
+			String more = !Social.on() ? "Switch the Friends module on" : !Social.possible() ? Social.home() ? "This server has no GlasuneFriends plugin" : "Join it to see and write to them" : link != null && link.state == Link.State.REFUSED ? link.why : "One moment";
 			d.textCenter(Type.STRONG, title, x + side + 8 + (w - side - 8) / 2, y + h / 2 - 12, Palette.TEXT);
 			d.textCenter(Type.SMALL, more, x + side + 8 + (w - side - 8) / 2, y + h / 2 + 4, Palette.SOFT);
 			d.text(Type.STRONG, "Friends", x + 12, y + 14, Palette.TEXT);
@@ -137,7 +137,7 @@ public final class FriendsScreen extends UiScreen {
 		}
 		var here = link.others.entrySet().stream().filter(e -> !link.friends.containsKey(e.getKey())).sorted(Comparator.comparing(e -> e.getValue().name.toLowerCase(java.util.Locale.ROOT))).toList();
 		if (!here.isEmpty()) {
-			cy = head(d, "On Veyra here  " + here.size(), x, cy);
+			cy = head(d, "On Glasune here  " + here.size(), x, cy);
 			for (var e : here) {
 				Link.Other o = e.getValue();
 				String doing = emote(o);
@@ -171,7 +171,7 @@ public final class FriendsScreen extends UiScreen {
 		Link.Friend f = chosen == null ? null : link.friends.get(chosen);
 		if (f == null) {
 			d.textCenter(Type.STRONG, link.friends.isEmpty() ? "Add a friend by their Minecraft name" : "Pick a friend", x + w / 2, y + h / 2 - 10, Palette.TEXT);
-			d.textCenter(Type.SMALL, link.friends.isEmpty() ? "They need Veyra too" : "to write to them or join them", x + w / 2, y + h / 2 + 5, Palette.SOFT);
+			d.textCenter(Type.SMALL, link.friends.isEmpty() ? "They need Glasune too" : "to write to them or join them", x + w / 2, y + h / 2 + 5, Palette.SOFT);
 			return;
 		}
 		link.unread.remove(f.id());

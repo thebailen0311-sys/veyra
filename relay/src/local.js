@@ -11,14 +11,14 @@ export function serve(port = 8787, ask = joined) {
   const turn = job => { const p = line.then(job); line = p.catch(e => console.error(e)); return p; };
   const core = new Core({ get: async k => structuredClone(store.get(k)), put: async (k, v) => { store.set(k, structuredClone(v)); }, del: async k => { store.delete(k); }, sockets: () => [...all], joined: ask });
   const http = createServer(async (q, r) => {
-    const auth = q.headers["x-veyra"], name = q.url.slice(7);
+    const auth = q.headers["x-glasune"], name = q.url.slice(7);
     if (q.url.startsWith("/sound/") && q.method === "PUT") {
       const parts = []; let n = 0;
       for await (const c of q) { n += c.length; if (n > MOST_SOUND) { r.writeHead(413).end(); return q.destroy(); } parts.push(c); }
       return r.writeHead(await turn(() => core.bring(auth, name, new Uint8Array(Buffer.concat(parts))))).end();
     }
     if (q.url.startsWith("/sound/")) { const got = await core.take(auth, name); return got ? r.writeHead(200).end(got) : r.writeHead(404).end(); }
-    r.end("Veyra relay");
+    r.end("Glasune relay");
   });
   http.on("upgrade", (q, sock) => {
     sock.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + createHash("sha1").update(q.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64") + "\r\n\r\n");
@@ -51,5 +51,5 @@ export function serve(port = 8787, ask = joined) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = +(process.argv[2] ?? 8787);
-  await serve(port); console.log("Veyra relay on ws://127.0.0.1:" + port);
+  await serve(port); console.log("Glasune relay on ws://127.0.0.1:" + port);
 }

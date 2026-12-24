@@ -98,7 +98,7 @@ final class Where {
 		Thread t = new Thread(() -> {
 			Place p = address(at.getAddress().getCanonicalHostName().toLowerCase(Locale.ROOT));
 			if (p != null && asked.equals(host)) found = p;
-		}, "Veyra region");
+		}, "Glasune region");
 		t.setDaemon(true);
 		t.start();
 	}

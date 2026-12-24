@@ -33,7 +33,7 @@ export class Relay extends DurableObject {
       this.core.open(this.wrap(b));
       return new Response(null, { status: 101, webSocket: a });
     }
-    const auth = q.headers.get("X-Veyra"), name = path.slice(7);
+    const auth = q.headers.get("X-Glasune"), name = path.slice(7);
     if (path.startsWith("/sound/") && q.method === "PUT") {
       if (+(q.headers.get("Content-Length") ?? Infinity) > MOST_SOUND) return new Response(null, { status: 413 });
       const body = new Uint8Array(await q.arrayBuffer());
@@ -43,7 +43,7 @@ export class Relay extends DurableObject {
       const got = await this.core.take(auth, name);
       return new Response(got, { status: got ? 200 : 404 });
     }
-    return new Response("Veyra relay");
+    return new Response("Glasune relay");
   }
 
   async webSocketMessage(ws, text) { await this.core.before(this.wrap(ws), text); return this.turn(() => this.core.message(this.wrap(ws), text)); }

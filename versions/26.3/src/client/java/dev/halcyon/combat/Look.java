@@ -141,7 +141,7 @@ public final class Look {
 
 	/** Whole mouse counts to add to this frame when the camera itself is being turned. */
 	static double[] frame(double seconds) {
-		if (!visible || mc.screen != null) {
+		if (!visible || mc.gui.screen() != null) {
 			restX = restY = 0;
 			return null;
 		}

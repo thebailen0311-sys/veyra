@@ -15,7 +15,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
-/** The effects of others with Veyra, in their own colours. Rings, trails and steps come from how they move; hits are told. */
+/** The effects of others with Glasune, in their own colours. Rings, trails and steps come from how they move; hits are told. */
 public final class Shared {
 	private static final Minecraft mc = Minecraft.getInstance();
 	private static final Gson GSON = new Gson();
@@ -47,7 +47,7 @@ public final class Shared {
 				finisher = Cosmetics.hear(all, "finisher", VisualModules.Finisher::new);
 				shots = Cosmetics.hear(all, "shots", VisualModules.ProjectileTrails::new);
 			} catch (RuntimeException e) {
-				// From a newer Veyra; what was read so far is shown.
+				// From a newer Glasune; what was read so far is shown.
 			}
 		}
 	}

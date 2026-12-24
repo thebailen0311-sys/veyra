@@ -78,7 +78,7 @@ public final class ArmorShader extends Module {
 	private static void paint(int a, int b) {
 		if (colours != null && a == first && b == second) return;
 		if (colours == null) {
-			colours = new DynamicTexture(() -> "Veyra armour colours", new NativeImage(2, 1, false));
+			colours = new DynamicTexture(() -> "Glasune armour colours", new NativeImage(2, 1, false));
 			mc.getTextureManager().register(COLOURS, colours);
 		}
 		first = a;

@@ -33,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
 
-/** The line to the relay: friends, messages, who else has Veyra, emotes and their sounds. Knows nothing of the game. */
+/** The line to the relay: friends, messages, who else has Glasune, emotes and their sounds. Knows nothing of the game. */
 public final class Link {
 	public enum State {
 		OFF, TRYING, ON, REFUSED
@@ -556,7 +556,7 @@ public final class Link {
 
 	private HttpRequest.Builder sound(String name) {
 		URI at = URI.create(address.toString().replaceFirst("^ws", "http").replaceFirst("/+$", "") + "/sound/" + name);
-		return HttpRequest.newBuilder(at).timeout(Duration.ofSeconds(40)).header("X-Veyra", id + ":" + key);
+		return HttpRequest.newBuilder(at).timeout(Duration.ofSeconds(40)).header("X-Glasune", id + ":" + key);
 	}
 
 	private static final int PIECE = 30000;

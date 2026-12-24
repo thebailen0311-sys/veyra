@@ -93,14 +93,14 @@ public final class Extras {
 		private final Setting.Toggle health = toggle("Health", "", true);
 		private final Setting.Toggle distance = toggle("Distance", "", false);
 		private final Setting.Toggle ping = toggle("Ping", "", false);
-		private final Setting.Toggle own = toggle("Your own", "With the Veyra mark, in third person", true);
+		private final Setting.Toggle own = toggle("Your own", "With the Glasune mark, in third person", true);
 		private final Setting.Range range = range("Range", "", 48, 8, 64, 4, " m");
 		/** Players whose vanilla tag is replaced, and those you can see. */
 		private final Set<Integer> owned = new HashSet<>(), clear = new HashSet<>();
 		private int checked = -1;
 
 		NameTags() {
-			super("Name Tags", "Clean tags with health, and the Veyra mark for others who use it", Category.VISUALS, false);
+			super("Name Tags", "Clean tags with health, and the Glasune mark for others who use it", Category.VISUALS, false);
 		}
 
 		@Override

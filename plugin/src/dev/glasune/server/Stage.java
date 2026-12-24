@@ -1,4 +1,4 @@
-package dev.veyra.server;
+package dev.glasune.server;
 
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import java.awt.image.BufferedImage;
@@ -46,8 +46,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * Emotes for players without Veyra: while somebody dances they see a copy made of display entities instead of the
- * player. Veyra players never get these. Whoever hits the copy hits the player.
+ * Emotes for players without Glasune: while somebody dances they see a copy made of display entities instead of the
+ * player. Glasune players never get these. Whoever hits the copy hits the player.
  */
 final class Stage implements Listener {
 	static final UUID PACK = UUID.nameUUIDFromBytes("veyra-emote-sounds".getBytes());
@@ -56,7 +56,7 @@ final class Stage implements Listener {
 	private static final String[] MUCK = {"brown_terracotta", "brown_concrete", "brown_concrete_powder", "packed_mud"};
 
 	private final Plugin plugin;
-	private final Predicate<UUID> veyra;
+	private final Predicate<UUID> glasune;
 	private final Map<UUID, Show> shows = new HashMap<>();
 	private final Map<UUID, Rig.Look> looks = new HashMap<>(), models = new HashMap<>();
 	private final Doubles doubles;
@@ -110,9 +110,9 @@ final class Stage implements Listener {
 		BlockDisplay shown;
 	}
 
-	Stage(Plugin plugin, Predicate<UUID> veyra) {
+	Stage(Plugin plugin, Predicate<UUID> glasune) {
 		this.plugin = plugin;
-		this.veyra = veyra;
+		this.glasune = glasune;
 		doubles = new Doubles(plugin, this);
 	}
 
@@ -200,7 +200,7 @@ final class Stage implements Listener {
 	}
 
 	boolean wants(Player v, Location at) {
-		return !veyra.test(v.getUniqueId()) && v.getTicksLived() > 60 && v.getWorld() == at.getWorld() && v.getLocation().distanceSquared(at) < FAR * FAR;
+		return !glasune.test(v.getUniqueId()) && v.getTicksLived() > 60 && v.getWorld() == at.getWorld() && v.getLocation().distanceSquared(at) < FAR * FAR;
 	}
 
 	static <T extends Entity> T hidden(Location at, Class<T> type, java.util.function.Consumer<T> how) {
@@ -425,7 +425,7 @@ final class Stage implements Listener {
 			if (!s.at.isWorldLoaded() || !s.at.isChunkLoaded()) continue;
 			if (s.shown == null || !s.shown.isValid()) place(s);
 			else for (Player v : s.at.getWorld().getPlayers()) {
-				boolean sees = v.canSee(s.shown), may = !veyra.test(v.getUniqueId());
+				boolean sees = v.canSee(s.shown), may = !glasune.test(v.getUniqueId());
 				if (may && !sees && wants(v, s.at)) v.showEntity(plugin, s.shown);
 				else if (!may && sees) v.hideEntity(plugin, s.shown);
 			}

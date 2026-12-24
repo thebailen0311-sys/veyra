@@ -20,7 +20,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.phys.Vec3;
 
-/** Halo, aura and cape. You see them, and others with Veyra where a server links you. */
+/** Halo, aura and cape. You see them, and others with Glasune where a server links you. */
 public final class Glows {
 	private static final Minecraft mc = Minecraft.getInstance();
 
@@ -176,8 +176,8 @@ public final class Glows {
 	// ---- cape ----
 
 	static final class Cape extends Module {
-		private static final String[] FILES = {"veyra", "marble", "midnight", "ember"};
-		private final Setting.Choice style = choice("Picture", "Your own comes from veyra-cape.png in the config folder", 0, "Veyra", "Marble", "Midnight", "Ember", "Your own");
+		private static final String[] FILES = {"glasune", "marble", "midnight", "ember"};
+		private final Setting.Choice style = choice("Picture", "Your own comes from glasune-cape.png in the config folder", 0, "Glasune", "Marble", "Midnight", "Ember", "Your own");
 		private PlayerSkin from, made;
 		private int madeFor = -1;
 		private boolean loaded, there;
@@ -188,7 +188,7 @@ public final class Glows {
 				loaded = false;
 				made = null;
 			}), () -> style.index == 4);
-			when(action("Config folder", "Put a picture named veyra-cape.png here", () -> "Open", () -> com.mojang.blaze3d.Blaze3D.openPath(FabricLoader.getInstance().getConfigDir())), () -> style.index == 4);
+			when(action("Config folder", "Put a picture named glasune-cape.png here", () -> "Open", () -> com.mojang.blaze3d.Blaze3D.openPath(FabricLoader.getInstance().getConfigDir())), () -> style.index == 4);
 		}
 
 		/** The picture is a file of your own. */
@@ -209,17 +209,17 @@ public final class Glows {
 			if (!loaded) {
 				loaded = true;
 				there = false;
-				Path file = FabricLoader.getInstance().getConfigDir().resolve("veyra-cape.png");
-				if (!Files.exists(file)) Toasts.fail(name, "no veyra-cape.png in the config folder");
+				Path file = FabricLoader.getInstance().getConfigDir().resolve("glasune-cape.png");
+				if (!Files.exists(file)) Toasts.fail(name, "no glasune-cape.png in the config folder");
 				else try (var in = Files.newInputStream(file); NativeImage picture = NativeImage.read(in)) {
-					mc.getTextureManager().register(id, new DynamicTexture(() -> "Veyra cape", sheet(picture)));
+					mc.getTextureManager().register(id, new DynamicTexture(() -> "Glasune cape", sheet(picture)));
 					there = true;
 				} catch (Exception e) {
 					Halcyon.LOG.warn("Could not read {}", file, e);
 					Toasts.fail(name, "that picture could not be read");
 				}
 			}
-			return there ? id : Identifier.fromNamespaceAndPath("halcyon", "textures/cape/veyra.png");
+			return there ? id : Identifier.fromNamespaceAndPath("halcyon", "textures/cape/glasune.png");
 		}
 
 		/** A picture twice as wide as high is a finished cape file; any other is cropped onto the back. */

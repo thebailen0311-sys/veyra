@@ -50,7 +50,7 @@ final class EmoteMusic extends AbstractTickableSoundInstance {
 	}
 
 	static Path folder() {
-		return FabricLoader.getInstance().getConfigDir().resolve("veyra-emotes");
+		return FabricLoader.getInstance().getConfigDir().resolve("glasune-emotes");
 	}
 
 	/** A file of the user's with the name of the emote, from the second on with its number; or null. */

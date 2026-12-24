@@ -4,7 +4,7 @@ plugins {
 
 version = project.mod_version
 group = 'dev.halcyon'
-base { archivesName = 'veyra-client' }
+base { archivesName = 'glasune-client' }
 
 loom {
 	splitEnvironmentSourceSets()
@@ -29,7 +29,7 @@ fabricApi {
 // The heart of the server plugin, so the tests can stand it behind a world.
 sourceSets.gametest.java {
 	srcDir 'plugin/src'
-	exclude 'dev/veyra/server/VeyraFriends.java', 'dev/veyra/server/Stage.java', 'dev/veyra/server/Doubles.java'
+	exclude 'dev/glasune/server/GlasuneFriends.java', 'dev/glasune/server/Stage.java', 'dev/glasune/server/Doubles.java'
 }
 sourceSets.gametest.resources.srcDir 'plugin/res'
 tasks.named('processGametestResources') {

@@ -1,4 +1,4 @@
-// What the Veyra relay does, whatever it runs on: who is who, friends, messages, who is where, emotes and their sounds.
+// What the Glasune relay does, whatever it runs on: who is who, friends, messages, who is where, emotes and their sounds.
 // A host gives it: get(key), put(key, value), del(key), sockets() -> [{data, save(), send(text), close()}], joined(name, nonce).
 import { createHash, randomBytes } from "node:crypto";
 
@@ -206,7 +206,7 @@ export class Core {
 
   async add(s, m) {
     const id = s.data.id, to = NAME.test(m.name) && await this.host.get("n:" + m.name.toLowerCase());
-    if (!to) return this.tell(s, { t: "error", why: "Nobody with Veyra is called that" });
+    if (!to) return this.tell(s, { t: "error", why: "Nobody with Glasune is called that" });
     if (to === id) return this.tell(s, { t: "error", why: "That is you" });
     const a = await this.ties(id), b = await this.ties(to);
     if (a.friends.includes(to)) return this.tell(s, { t: "error", why: "You are friends already" });

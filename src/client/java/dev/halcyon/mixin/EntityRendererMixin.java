@@ -20,7 +20,7 @@ abstract class EntityRendererMixin {
 		if (Esp.marks(entity)) state.outlineColor = 0xFFFFFFFF;
 	}
 
-	/** The Veyra icon over the heads of others who have it. */
+	/** The Glasune icon over the heads of others who have it. */
 	@Inject(method = "getNameTag", at = @At("RETURN"), cancellable = true)
 	private void halcyon$name(Entity entity, CallbackInfoReturnable<Component> cir) {
 		if (!(entity instanceof Player)) return;

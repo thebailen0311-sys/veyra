@@ -21,14 +21,14 @@ using System.Windows.Threading;
 using Shape = System.Windows.Shapes.Path;
 using IOPath = System.IO.Path;
 
-[assembly: AssemblyTitle("Veyra Launcher")]
+[assembly: AssemblyTitle("Glasune Launcher")]
 [assembly: AssemblyVersion("1.5.0.0")]
 
 /// Look and movement shared by everything on screen.
 static class Ui {
 	public static readonly FontFamily Font = new FontFamily("Segoe UI Variable Display, Segoe UI");
 	public static FontFamily Display = Font;
-	public const string Logo = "M1.2 4 L7.6 4 L12.9 16.6 L11.6 22.2 Z M22.8 4 L17.4 4 L13.9 12.4 L15.3 15.8 Z M12.5 1.6 C12.8 4.7 13.7 5.6 16.4 6 C13.7 6.4 12.8 7.3 12.5 10.4 C12.2 7.3 11.3 6.4 8.6 6 C11.3 5.6 12.2 4.7 12.5 1.6 Z";
+	public const string Logo = "M21.79 12.58 C21.67 15.93 19.91 19 17.08 20.8 C14.26 22.6 10.73 22.9 7.64 21.6 C4.55 20.3 2.3 17.56 1.62 14.28 C0.93 11 1.9 7.6 4.21 5.17 C6.52 2.74 9.87 1.6 13.18 2.12 C10.69 2.75 8.68 4.61 7.88 7.05 C7.07 9.49 7.57 12.18 9.21 14.17 C10.85 16.15 13.39 17.16 15.94 16.84 C18.49 16.52 20.7 14.91 21.79 12.58 Z M16 3.1 C16.55 5 18.53 6.65 19.15 8.35 C19.52 9.38 19.37 10.53 18.74 11.42 C18.12 12.32 17.09 12.85 16 12.85 C14.91 12.85 13.88 12.32 13.26 11.42 C12.63 10.53 12.48 9.38 12.85 8.35 C13.47 6.65 15.45 5 16 3.1 Z";
 
 	static readonly Dictionary<string, BitmapImage> Pictures = new Dictionary<string, BitmapImage>();
 	static readonly Dictionary<string, List<Border>> Waiting = new Dictionary<string, List<Border>>();
@@ -96,16 +96,23 @@ static class Ui {
 		var scale = new ScaleTransform(1, 1);
 		b.RenderTransformOrigin = new Point(0.5, 0.5);
 		b.RenderTransform = scale;
-		b.Background = Paint(idle);
+		if (b.CornerRadius.TopLeft == 0) b.CornerRadius = new CornerRadius(double.IsNaN(b.Height) ? 18 : b.Height <= 44 ? b.Height / 2 : 20);
+		bool glass = idle == "glass";
+		if (glass) Frost.Glass(b, b.CornerRadius.TopLeft);
+		else b.Background = Paint(idle);
 		b.Cursor = Cursors.Hand;
 		// Wide things move less, or they would grow by a hand's width.
 		Func<double> much = () => Math.Min(1, 90 / Math.Max(40, b.ActualWidth));
-		var size = new Spring(1, 420, 17, v => scale.ScaleX = scale.ScaleY = v);
+		// Like a drop: what it loses in height it gains in width, and it takes a moment to calm down.
+		double big = 1, bulge = 0;
+		Action shape = delegate { scale.ScaleX = big * (1 + bulge); scale.ScaleY = big * (1 - bulge); };
+		var size = new Spring(1, 420, 17, v => { big = v; shape(); });
+		var jelly = new Spring(0, 330, 9, v => { bulge = v; shape(); });
 		Action<double> to = k => size.To(1 + (k - 1) * (0.35 + 1.9 * much()));
-		b.MouseEnter += delegate { Tint(b, hot); to(1.03); Sound.Play("hover"); };
-		b.MouseLeave += delegate { Tint(b, idle); to(1); };
-		b.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { to(0.94); Motion.Ripple(b, e); e.Handled = true; };
-		b.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e) { to(1.03); size.Kick(1.4 * much()); Sound.Play("click"); Fx.Click(e); e.Handled = true; act(); };
+		b.MouseEnter += delegate { if (glass) Frost.Hot(b, true); else Tint(b, hot); to(1.03); jelly.Kick(0.9 * much()); Sound.Play("hover"); };
+		b.MouseLeave += delegate { if (glass) Frost.Hot(b, false); else Tint(b, idle); to(1); };
+		b.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { to(0.94); jelly.Kick(2.2 * much()); Motion.Ripple(b, e); e.Handled = true; };
+		b.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e) { to(1.03); size.Kick(1.4 * much()); jelly.Kick(-2.6 * much()); Sound.Play("click"); Fx.Click(e); e.Handled = true; act(); };
 		return b;
 	}
 
@@ -155,23 +162,23 @@ static class Ui {
 		var t = Text(label, height > 40 ? 14 : 12.5, strong ? "#0C0C0D" : "#D6D6DC", true);
 		t.HorizontalAlignment = HorizontalAlignment.Center;
 		t.VerticalAlignment = VerticalAlignment.Center;
-		var b = new Border { Height = height, Padding = new Thickness(16, 0, 16, 0), Child = t, BorderBrush = Paint(strong ? "#38000000" : "#30000000"), BorderThickness = new Thickness(0, 0, 0, 3) };
-		return Press(b, strong ? "#F4F4F6" : "#1C1C1F", strong ? "#FFFFFFFF" : "#2A2A2E", act);
+		var b = new Border { Height = height, Padding = new Thickness(16, 0, 16, 0), Child = t, BorderBrush = Paint(strong ? "#80FFFFFF" : "#26FFFFFF"), BorderThickness = new Thickness(1) };
+		return Press(b, strong ? "#F4F4F6" : "#1CFFFFFF", strong ? "#FFFFFFFF" : "#36FFFFFF", act);
 	}
 
 	public static Border Switch(bool on, Action<bool> changed) {
-		var knob = new Border { Width = 14, Height = 14, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(3, 0, 0, 0), Background = Paint(on ? "#0C0C0D" : "#77777F") };
+		var knob = new Border { CornerRadius = new CornerRadius(7), Width = 14, Height = 14, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(3, 0, 0, 0), Background = Paint(on ? "#0C0C0D" : "#77777F") };
 		var move = new TranslateTransform(on ? 16 : 0, 0);
 		knob.RenderTransform = move;
 		var slide = new Spring(on ? 16 : 0, 380, 24, v => move.X = Math.Max(-1.5, Math.Min(17.5, v)));
-		var b = new Border { Width = 36, Height = 20, Child = knob, Background = Paint(on ? "#F4F4F6" : "#2A2A2F"), Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center };
+		var b = new Border { CornerRadius = new CornerRadius(10), Width = 36, Height = 20, Child = knob, Background = Paint(on ? "#F4F4F6" : "#30FFFFFF"), Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center };
 		b.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; };
 		b.MouseLeftButtonUp += delegate {
 			on = !on;
 			Sound.Play("click");
 			slide.To(on ? 16 : 0);
 			if (!Calm) knob.BeginAnimation(FrameworkElement.WidthProperty, new DoubleAnimation(14, 19, TimeSpan.FromMilliseconds(90)) { AutoReverse = true, FillBehavior = FillBehavior.Stop });
-			Tint(b, on ? "#F4F4F6" : "#2A2A2F");
+			Tint(b, on ? "#F4F4F6" : "#30FFFFFF");
 			knob.Background = Paint(on ? "#0C0C0D" : "#77777F");
 			changed(on);
 		};
@@ -188,9 +195,9 @@ static class Ui {
 		var g = new Grid();
 		g.Children.Add(box);
 		g.Children.Add(tip);
-		var f = new Border { Height = 36, Background = Paint("#1D1D23"), BorderBrush = Paint("#1F1F23"), BorderThickness = new Thickness(1), Padding = new Thickness(11, 0, 11, 0), Child = g };
+		var f = new Border { CornerRadius = new CornerRadius(18), Height = 36, Background = Paint("#40000000"), BorderBrush = Paint("#24FFFFFF"), BorderThickness = new Thickness(1), Padding = new Thickness(11, 0, 11, 0), Child = g };
 		box.GotFocus += delegate { f.BorderBrush = Paint("#5A5A62"); };
-		box.LostFocus += delegate { f.BorderBrush = Paint("#1F1F23"); };
+		box.LostFocus += delegate { f.BorderBrush = Paint("#24FFFFFF"); };
 		f.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { box.Focus(); e.Handled = true; };
 		frame = f;
 		return box;
@@ -198,17 +205,17 @@ static class Ui {
 
 	/// A picture from the web (PNG or WebP), or the first letter until (or unless) it arrives.
 	public static Border Picture(string url, string title, double size) {
-		var b = new Border { Width = size, Height = size, Background = Paint("#222226") };
+		var b = new Border { CornerRadius = new CornerRadius(size * 0.26), Width = size, Height = size, Background = Paint("#20FFFFFF") };
 		SetPicture(b, url, title, size);
 		return b;
 	}
 
 	public static void SetPicture(Border b, string url, string title, double size) {
-		var letter = Text(title.Length > 0 ? title.Substring(0, 1).ToUpperInvariant() : "?", size * 0.42, "#8C8C95", true);
+		var letter = Text(title.Length > 0 ? title.Substring(0, 1).ToUpperInvariant() : "?", size * 0.42, "#B9B9C4", true);
 		letter.HorizontalAlignment = HorizontalAlignment.Center;
 		letter.VerticalAlignment = VerticalAlignment.Center;
 		b.Child = letter;
-		b.Background = Paint("#222226");
+		b.Background = Paint("#20FFFFFF");
 		if (string.IsNullOrEmpty(url) || !url.StartsWith("https://")) return;
 		BitmapImage img;
 		lock (Pictures) {
@@ -226,7 +233,7 @@ static class Ui {
 			try {
 				byte[] data;
 				using (var w = new WebClient()) {
-					w.Headers[HttpRequestHeader.UserAgent] = "veyra-launcher/1.3";
+					w.Headers[HttpRequestHeader.UserAgent] = "glasune-launcher/1.3";
 					data = w.DownloadData(url);
 				}
 				got = new BitmapImage();
@@ -281,7 +288,7 @@ static class Ui {
 static class Fx {
 	public static Canvas Layer;
 	/// The three pieces of the mark.
-	static readonly string[] Pieces = { "M1.2 4 L7.6 4 L12.9 16.6 L11.6 22.2 Z", "M22.8 4 L17.4 4 L13.9 12.4 L15.3 15.8 Z", "M12.5 1.6 C12.8 4.7 13.7 5.6 16.4 6 C13.7 6.4 12.8 7.3 12.5 10.4 C12.2 7.3 11.3 6.4 8.6 6 C11.3 5.6 12.2 4.7 12.5 1.6 Z" };
+	static readonly string[] Pieces = { "M21.79 12.58 C21.67 15.93 19.91 19 17.08 20.8 C14.26 22.6 10.73 22.9 7.64 21.6 L9.21 14.17 C10.85 16.15 13.39 17.16 15.94 16.84 C18.49 16.52 20.7 14.91 21.79 12.58 Z", "M7.64 21.6 C4.55 20.3 2.3 17.56 1.62 14.28 C0.93 11 1.9 7.6 4.21 5.17 C6.52 2.74 9.87 1.6 13.18 2.12 C10.69 2.75 8.68 4.61 7.88 7.05 C7.07 9.49 7.57 12.18 9.21 14.17 Z", "M16 3.1 C16.55 5 18.53 6.65 19.15 8.35 C19.52 9.38 19.37 10.53 18.74 11.42 C18.12 12.32 17.09 12.85 16 12.85 C14.91 12.85 13.88 12.32 13.26 11.42 C12.63 10.53 12.48 9.38 12.85 8.35 C13.47 6.65 15.45 5 16 3.1 Z" };
 	static readonly Random Dice = new Random();
 
 	static DoubleAnimation Move(double from, double to, int ms, int wait, IEasingFunction ease) {
@@ -307,7 +314,7 @@ static class Fx {
 		Gone(ring, Move(0.9, 0, ms, wait, new CubicEase { EasingMode = EasingMode.EaseIn }), UIElement.OpacityProperty);
 	}
 
-	/// Slivers shaped like the strokes of the mark, flying outward.
+	/// Slivers of glass, flying outward.
 	public static void Splinters(Point at, int n, double far, int ms, int wait = 0) {
 		if (Layer == null || Ui.Calm) return;
 		for (int i = 0; i < n; i++) {
@@ -341,7 +348,7 @@ static class Fx {
 		double[][] away = { new[] { -2.6, -0.9, -75.0 }, new[] { 2.8, -1.1, 85.0 }, new[] { 0.1, 2.9, 200.0 } };
 		for (int i = 0; i < 3; i++) {
 			// Every piece keeps the whole 24 by 24 field, so they line up without any measuring.
-			var piece = new System.Windows.Shapes.Path { Data = Geometry.Parse("M0 0 M24 24 " + Pieces[i]), Fill = new SolidColorBrush(i == 2 ? Look.Now.Accent : Color.FromRgb(244, 244, 246)), Width = 24, Height = 24, RenderTransformOrigin = new Point(0.5, 0.5), Opacity = 0 };
+			var piece = new System.Windows.Shapes.Path { Data = Geometry.Parse("M0 0 M24 24 " + Pieces[i]), StrokeThickness = i == 2 ? 0 : 0.14, Stroke = new SolidColorBrush(Color.FromRgb(244, 244, 246)), Fill = new SolidColorBrush(i == 2 ? Look.Now.Accent : Color.FromRgb(244, 244, 246)), Width = 24, Height = 24, RenderTransformOrigin = new Point(0.5, 0.5), Opacity = 0 };
 			var spin = new RotateTransform(away[i][2]);
 			var move = new TranslateTransform(away[i][0] * 60, away[i][1] * 60);
 			piece.RenderTransform = new TransformGroup { Children = { spin, move } };
@@ -395,14 +402,14 @@ class Launcher : Window {
 	readonly Grid page = new Grid();
 	readonly Grid rail = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 22), Height = 84 };
 	/// What pages other than the first are written on. It comes up from below.
-	readonly Border sheet = new Border { Background = Ui.Paint("#EC0D0D12"), BorderBrush = Ui.Paint("#FF2C2C36"), BorderThickness = new Thickness(3), Margin = new Thickness(62, 66, 62, 124), Visibility = Visibility.Collapsed };
+	readonly Border sheet = new Border { Margin = new Thickness(62, 66, 62, 124), Visibility = Visibility.Collapsed };
 	readonly TranslateTransform sheetAt = new TranslateTransform(0, 800);
 	Spring sheetUp;
 	bool sheeted;
 	Isles isles;
 	Grid hud;
 	readonly Grid shell = new Grid();
-	readonly TextBlock note = Ui.Text("", 12.5, "#8C8C95");
+	readonly TextBlock note = Ui.Text("", 12.5, "#B9B9C4");
 	readonly Border toast, card;
 	readonly Sky world;
 	/// Dark behind the words of the first page, darker behind pages full of text.
@@ -425,7 +432,7 @@ class Launcher : Window {
 	bool loginBusy;
 
 	Launcher() {
-		Title = "Veyra Launcher";
+		Title = "Glasune Launcher";
 		Width = 1224;
 		Height = Math.Min(730, SystemParameters.WorkArea.Height);
 		WindowStyle = WindowStyle.None;
@@ -443,7 +450,7 @@ class Launcher : Window {
 		Sound.Enabled = Prefs.Sound;
 		LoadFont();
 		try {
-			using (Stream ico = Store.Resource("veyra.ico")) {
+			using (Stream ico = Store.Resource("glasune.ico")) {
 				if (ico != null) Icon = BitmapDecoder.Create(ico, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
 			}
 		} catch (Exception) {
@@ -454,6 +461,7 @@ class Launcher : Window {
 
 		shell.Children.Add(rail);
 		page.ClipToBounds = false;
+		Frost.Glass(sheet, 32);
 		sheet.RenderTransform = sheetAt;
 		sheetUp = new Spring(800, 120, 19, v => {
 			sheetAt.Y = v;
@@ -479,17 +487,18 @@ class Launcher : Window {
 		shell.Children.Add(bar);
 
 		note.TextWrapping = TextWrapping.Wrap;
-		toast = new Border { Background = Ui.Paint("#1C1C1F"), Padding = new Thickness(18, 11, 18, 11), Child = note, MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 84, 0, 0), Opacity = 0, IsHitTestVisible = false, RenderTransform = new TranslateTransform(0, -16) };
+		toast = new Border { Padding = new Thickness(18, 11, 18, 11), Child = note, MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 100, 0, 0), Opacity = 0, IsHitTestVisible = false, RenderTransform = new TranslateTransform(0, -16) };
 		Grid.SetColumnSpan(toast, 2);
 		Panel.SetZIndex(toast, 5);
 		shell.Children.Add(toast);
+		Frost.Glass(toast, 20);
 		hush.Tick += delegate {
 			hush.Stop();
 			toast.BeginAnimation(OpacityProperty, Ui.Ease(0, 250));
 		};
 
 		card = new Border { Background = Ui.Paint("#0C0C10"), ClipToBounds = true, Child = shell };
-		dim.Background = Ui.Paint("#70060608");
+		dim.Background = Ui.Paint("#26060608");
 		shell.Children.Insert(0, dim);
 		shell.Children.Insert(0, shade);
 		shade.Background = Brushes.Transparent;
@@ -539,6 +548,7 @@ class Launcher : Window {
 			Egg(hit);
 		};
 
+		SourceInitialized += delegate { Frost.Corners(this); };
 		AllowDrop = true;
 		DragOver += delegate(object s, DragEventArgs e) { if (e.Data.GetDataPresent(DataFormats.FileDrop)) Offer(true); };
 		Drop += delegate(object s, DragEventArgs e) {
@@ -557,6 +567,10 @@ class Launcher : Window {
 				world.Show.Auto = NewYear.On && where == "home" && !sheeted && greeted && upgrade == null && tour == null && running == null;
 				world.Step();
 				Midnight();
+				Frost.Watch.Start();
+				Frost.Step(world, where == "home" && !sheeted ? isles : null, world.Eye);
+				Frost.Watch.Stop();
+				Frost.Times++;
 				if (isles != null) isles.Shine(world.Show.Tone, NewYear.On ? world.Show.Glow : 0);
 				snow.Step();
 			}
@@ -567,7 +581,7 @@ class Launcher : Window {
 	}
 
 	static void LoadFont() {
-		string dir = IOPath.Combine(IOPath.GetTempPath(), "veyra-launcher-inter");
+		string dir = IOPath.Combine(IOPath.GetTempPath(), "glasune-launcher-inter");
 		try {
 			Directory.CreateDirectory(dir);
 			string file = IOPath.Combine(dir, "inter-bold.ttf");
@@ -579,7 +593,7 @@ class Launcher : Window {
 	}
 
 	static Border Round(string icon, Action act) {
-		return Ui.Press(new Border { Width = 36, Height = 36, Margin = new Thickness(4, 0, 0, 0), Child = Ui.Line(icon, 17, "#FFFFFE") }, "#C80E0E12", "#FF2A2A32", act);
+		return Ui.Press(new Border { Width = 36, Height = 36, Margin = new Thickness(4, 0, 0, 0), Child = Ui.Line(icon, 17, "#FFFFFE") }, "glass", "glass", act);
 	}
 
 	// ---- hidden things: type a word anywhere outside a text field ----
@@ -779,7 +793,7 @@ class Launcher : Window {
 			// The first start of a new version opens with what it brings.
 			News.Mark();
 			Go("news");
-			Say("You are on Veyra " + Update.Version);
+			Say("You are on Glasune " + Update.Version);
 		}
 		if (testing) return;
 		await Task.Run(delegate {
@@ -802,7 +816,7 @@ class Launcher : Window {
 		line.Children.Add(Fx.Assemble(122, Impact));
 		var name = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 0) };
 		int at = 0;
-		foreach (char ch in "Veyra") {
+		foreach (char ch in "Glasune") {
 			var letter = new TextBlock { Text = ch.ToString(), FontFamily = Ui.Display, FontWeight = FontWeights.Bold, FontSize = 86, Foreground = Brushes.White, Opacity = 0 };
 			var slide = new TranslateTransform(-46 - at * 16, 0);
 			letter.RenderTransform = slide;
@@ -880,7 +894,7 @@ class Launcher : Window {
 		big.Foreground = Ui.Blaze();
 		big.TextTrimming = TextTrimming.None;
 		col.Children.Add(Ui.Rise(big, 240, 60));
-		var title = Ui.Text(news.Title == "" ? "A new Veyra is here" : news.Title, 22, "#FFFFFF", true);
+		var title = Ui.Text(news.Title == "" ? "A new Glasune is here" : news.Title, 22, "#FFFFFF", true);
 		title.TextWrapping = TextWrapping.Wrap;
 		title.Margin = new Thickness(4, 0, 0, 14);
 		col.Children.Add(Ui.Rise(title, 320));
@@ -888,8 +902,8 @@ class Launcher : Window {
 		foreach (string change in news.Changes.Take(4)) col.Children.Add(Ui.Rise(Change(change, 14, 2), 400 + 90 * n++, 26));
 
 		const double Wide = 520;
-		var bar = new Border { Height = 10, Background = Ui.Blaze(), HorizontalAlignment = HorizontalAlignment.Left, Width = 10, Effect = new DropShadowEffect { BlurRadius = 22, ShadowDepth = 0, Opacity = 0.9, Color = Look.Now.Accent } };
-		col.Children.Add(new Grid { Width = Wide, Height = 10, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(4, 24, 0, 10), Children = { new Border { Background = Ui.Paint("#30FFFFFF") }, bar } });
+		var bar = new Border { CornerRadius = new CornerRadius(5), Height = 10, Background = Ui.Blaze(), HorizontalAlignment = HorizontalAlignment.Left, Width = 10, Effect = new DropShadowEffect { BlurRadius = 22, ShadowDepth = 0, Opacity = 0.9, Color = Look.Now.Accent } };
+		col.Children.Add(new Grid { Width = Wide, Height = 10, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(4, 24, 0, 10), Children = { new Border { CornerRadius = new CornerRadius(5), Background = Ui.Paint("#30FFFFFF") }, bar } });
 		var stage = Ui.Text("Connecting", 14, "#FFFFFF", true);
 		var count = Ui.Text("", 14, "#C8C8D0");
 		count.HorizontalAlignment = HorizontalAlignment.Right;
@@ -997,7 +1011,7 @@ class Launcher : Window {
 			bool on = x == it;
 			var c = new StackPanel();
 			var line = new DockPanel();
-			var day = Ui.Text(x.When, 12, on ? "#0C0C0D" : "#9A9AA2");
+			var day = Ui.Text(x.When, 12, on ? "#0C0C0D" : "#C2C2CC");
 			day.VerticalAlignment = VerticalAlignment.Center;
 			DockPanel.SetDock(day, Dock.Right);
 			line.Children.Add(day);
@@ -1006,7 +1020,7 @@ class Launcher : Window {
 			var what = Ui.Text(x.Title, 12.5, on ? "#0C0C0D" : "#C8C8D0");
 			what.Margin = new Thickness(0, 3, 0, 0);
 			c.Children.Add(what);
-			var tile = Ui.Press(new Border { Padding = new Thickness(15, 11, 15, 12), Child = c }, on ? "#F4F4F6" : "#1D1D23", on ? "#F4F4F6" : "#2A2A2E", delegate {
+			var tile = Ui.Press(new Border { Padding = new Thickness(15, 11, 15, 12), Child = c }, on ? "#F4F4F6" : "#14FFFFFF", on ? "#F4F4F6" : "#2CFFFFFF", delegate {
 				reading = to.Version;
 				Go("news");
 			});
@@ -1017,7 +1031,7 @@ class Launcher : Window {
 		g.Children.Add(past);
 
 		var col = new StackPanel { Margin = new Thickness(26, 0, 10, 20) };
-		var head = Pixel(it.Version, 12, 600);
+		var head = Head(it.Version, 92, 640);
 		head.Margin = new Thickness(0, 0, 0, 12);
 		col.Children.Add(Ui.Rise(head, 40, 50));
 		var name = Ui.Title(it.Title, 30);
@@ -1076,11 +1090,11 @@ class Launcher : Window {
 
 	void Tour(int step) {
 		string[][] cards = {
-			new[] { "", "Welcome to Veyra", "This launcher sets up Minecraft with Veyra for you. Here is how it works, in under a minute." },
-			new[] { PlusIcon, "Make an instance", "An instance is its own copy of Minecraft with its own version, mods, settings and worlds. Press Create instance, pick a version marked Veyra and give it a name." },
+			new[] { "", "Welcome to Glasune", "This launcher sets up Minecraft with Glasune for you. Here is how it works, in under a minute." },
+			new[] { PlusIcon, "Make an instance", "An instance is its own copy of Minecraft with its own version, mods, settings and worlds. Press Create instance, pick a version marked Glasune and give it a name." },
 			new[] { BrowseIcon, "Add mods and packs", "Discover finds mods, texture packs and shaders for your version. My mods lists everything: switch items off, or press Add files to drop in a mod or pack from your PC." },
-			new[] { PlayIcon, "Pick an account and play", "Add an offline name or sign in with Microsoft in the last slot of the bar. Then press Play: Minecraft starts right from here with Veyra." },
-			new[] { "key", "In the game", "Press Right Shift to open the Veyra menu. Click a module to switch it on, or its gear for settings. Keybinds and the HUD editor are at the top of that menu." }
+			new[] { PlayIcon, "Pick an account and play", "Add an offline name or sign in with Microsoft in the last slot of the bar. Then press Play: Minecraft starts right from here with Glasune." },
+			new[] { "key", "In the game", "Press Right Shift to open the Glasune menu. Click a module to switch it on, or its gear for settings. Keybinds and the HUD editor are at the top of that menu." }
 		};
 		if (tour == null) {
 			tour = new Grid { Opacity = 0 };
@@ -1100,7 +1114,7 @@ class Launcher : Window {
 		sign.VerticalAlignment = VerticalAlignment.Center;
 		bool key = c[0] == "key";
 		if (c[0] == "") col.Children.Add(Ui.Rise(new Grid { Height = 230, Children = { sign } }, 0, 22));
-		else col.Children.Add(Ui.Rise(new Border { Width = key ? 132 : 82, Height = key ? 54 : 82, Margin = new Thickness(0, key ? 14 : 0, 0, key ? 14 : 0), Background = Ui.Paint("#1A1A1D"), BorderBrush = Ui.Paint("#2A2A2F"), BorderThickness = new Thickness(key ? 1 : 0, key ? 1 : 0, key ? 1 : 0, key ? 4 : 0), Child = sign, HorizontalAlignment = HorizontalAlignment.Center }, 0, 22));
+		else col.Children.Add(Ui.Rise(new Border { Width = key ? 132 : 82, Height = key ? 54 : 82, Margin = new Thickness(0, key ? 14 : 0, 0, key ? 14 : 0), CornerRadius = new CornerRadius(22), Background = Ui.Paint("#1CFFFFFF"), BorderBrush = Ui.Paint("#34FFFFFF"), BorderThickness = new Thickness(key ? 1 : 0, key ? 1 : 0, key ? 1 : 0, key ? 4 : 0), Child = sign, HorizontalAlignment = HorizontalAlignment.Center }, 0, 22));
 		var head = Ui.Title(c[1], 38);
 		head.HorizontalAlignment = HorizontalAlignment.Center;
 		head.Margin = new Thickness(0, 18, 0, 8);
@@ -1112,7 +1126,7 @@ class Launcher : Window {
 		text.Height = 84;
 		col.Children.Add(Ui.Rise(text, 100));
 		var dots = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 12, 0, 18) };
-		for (int i = 0; i < cards.Length; i++) dots.Children.Add(new Border { Width = i == step ? 18 : 6, Height = 6, Margin = new Thickness(3, 0, 3, 0), Background = Ui.Paint(i == step ? "#F4F4F6" : "#34343A") });
+		for (int i = 0; i < cards.Length; i++) dots.Children.Add(new Border { CornerRadius = new CornerRadius(3), Width = i == step ? 18 : 6, Height = 6, Margin = new Thickness(3, 0, 3, 0), Background = Ui.Paint(i == step ? "#F4F4F6" : "#34343A") });
 		col.Children.Add(dots);
 		col.Children.Add(Ui.Rise(Ui.Button(last ? now == null ? "Make my first instance" : "Done" : "Next", true, delegate {
 			if (!last) {
@@ -1144,7 +1158,9 @@ class Launcher : Window {
 	void Melt() {
 		if (drop == null) return;
 		mark.X = Math.Min(head.At, tail.At - 20);
-		drop.Width = Math.Max(20, tail.At - head.At);
+		drop.Width = Math.Max(20, tail.At - head.At - 12);
+		// Stretched it gets thinner, as a drop does.
+		drop.Height = 72 - Math.Max(0, Math.Min(26, (drop.Width - Tab + 12) * 0.22));
 	}
 
 	/// Where a tab is, above everything.
@@ -1175,7 +1191,8 @@ class Launcher : Window {
 			icon.HorizontalAlignment = HorizontalAlignment.Center;
 			col.Children.Add(icon);
 			var t = Ui.Text(to == "accounts" ? acc == null ? "Account" : acc.Name : Pages[i][2], 12, on ? "#FFFFFE" : "#C4C4CC", true);
-			t.MaxWidth = Tab - 10;
+			t.MaxWidth = Tab - 26;
+			if (to == "accounts") t.FontSize = 11;
 			t.HorizontalAlignment = HorizontalAlignment.Center;
 			t.Margin = new Thickness(0, 6, 0, 0);
 			col.Children.Add(t);
@@ -1207,11 +1224,12 @@ class Launcher : Window {
 		};
 		var lines = new Canvas { IsHitTestVisible = false };
 		for (int i = 1; i < many; i++) {
-			var line = new Border { Width = 2, Height = 84, Background = Ui.Paint("#18FFFFFF") };
-			Canvas.SetLeft(line, i * Tab - 1);
+			var line = new Border { Width = 1, Height = 36, Background = Ui.Paint("#1CFFFFFF") };
+			Canvas.SetTop(line, 24);
+			Canvas.SetLeft(line, i * Tab);
 			lines.Children.Add(line);
 		}
-		drop = new Border { Height = 92, BorderBrush = Brushes.White, BorderThickness = new Thickness(4), Background = Ui.Paint("#22FFFFFF"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, -4, 0, -4), RenderTransform = mark, Opacity = at >= 0 ? 1 : 0, IsHitTestVisible = false };
+		drop = new Border { CornerRadius = new CornerRadius(24), Height = 72, Background = Ui.Paint("#3CFFFFFF"), Child = Frost.Edge(24, 1.8), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(6, 0, 0, 0), RenderTransform = mark, Opacity = at >= 0 ? 1 : 0, IsHitTestVisible = false };
 		Melt();
 		if (at >= 0) {
 			bool down = at * Tab > head.Goal;
@@ -1220,17 +1238,17 @@ class Launcher : Window {
 			head.To(at * Tab);
 			tail.To(at * Tab + Tab);
 		}
-		rail.Children.Add(new Border { Background = Ui.Paint("#F20E0E12") });
+		rail.Children.Add(Frost.Glass(new Border(), 30));
 		rail.Children.Add(lines);
-		rail.Children.Add(slots);
 		rail.Children.Add(drop);
+		rail.Children.Add(slots);
 	}
 
 	Border Face(Account acc, double size) {
 		var steve = Tex.Get(Tex.Steve);
 		if (acc.Offline && steve != null) {
 			var brush = new ImageBrush(new CroppedBitmap(steve, new Int32Rect(8, 8, 8, 8)));
-			var b = new Border { Width = size, Height = size, Background = brush };
+			var b = new Border { CornerRadius = new CornerRadius(size * 0.26), Width = size, Height = size, Background = brush };
 			RenderOptions.SetBitmapScalingMode(b, BitmapScalingMode.NearestNeighbor);
 			return b;
 		}
@@ -1332,14 +1350,14 @@ class Launcher : Window {
 		var letter = Ui.Text(name.Length > 0 ? name.Substring(0, 1).ToUpperInvariant() : "?", size * 0.42, "#C8C8D0", true);
 		letter.HorizontalAlignment = HorizontalAlignment.Center;
 		letter.VerticalAlignment = VerticalAlignment.Center;
-		return new Border { Width = size, Height = size, Background = Ui.Paint("#222226"), Child = letter };
+		return new Border { CornerRadius = new CornerRadius(size * 0.26), Width = size, Height = size, Background = Ui.Paint("#20FFFFFF"), Child = letter };
 	}
 
 	Border LogoPic(double size) {
 		var mark = Ui.Mark(size * 0.55, "#F4F4F6");
 		mark.HorizontalAlignment = HorizontalAlignment.Center;
 		mark.VerticalAlignment = VerticalAlignment.Center;
-		return new Border { Width = size, Height = size, Background = Ui.Paint("#222226"), Child = mark };
+		return new Border { CornerRadius = new CornerRadius(size * 0.26), Width = size, Height = size, Background = Ui.Paint("#20FFFFFF"), Child = mark };
 	}
 
 	// ---- quick search ----
@@ -1403,7 +1421,7 @@ class Launcher : Window {
 		seeker = new Grid { Opacity = 0 };
 		Grid.SetColumnSpan(seeker, 2);
 		Panel.SetZIndex(seeker, 14);
-		var veil = new Border { Background = Ui.Paint("#A8060308") };
+		var veil = new Border { Background = Ui.Paint("#60060308") };
 		veil.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; EndSeek(); };
 		seeker.Children.Add(veil);
 		Border frame;
@@ -1411,7 +1429,8 @@ class Launcher : Window {
 		box.FontSize = 18;
 		((TextBlock) ((Grid) frame.Child).Children[1]).FontSize = 18;
 		frame.Height = 54;
-		var bar = new Border { Height = Line - 4, Background = Ui.Blaze(), VerticalAlignment = VerticalAlignment.Top };
+		frame.CornerRadius = new CornerRadius(24);
+		var bar = new Border { CornerRadius = new CornerRadius(20), Height = Line - 4, Background = Ui.Blaze(), VerticalAlignment = VerticalAlignment.Top };
 		var move = new TranslateTransform();
 		bar.RenderTransform = move;
 		var slide = new Spring(0, 420, 30, v => move.Y = v);
@@ -1420,14 +1439,15 @@ class Launcher : Window {
 		var tall = new Spring(0, 260, 26, v => room.Height = Math.Max(0, v));
 		var col = new StackPanel { Children = { frame, room } };
 		var size = new ScaleTransform(0.94, 0.94);
-		var box2 = new Border { Width = 560, Padding = new Thickness(12), Background = Ui.Paint("#F4121216"), BorderBrush = Ui.Paint("#30FFFFFF"), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 120, 0, 0), Child = col, RenderTransformOrigin = new Point(0.5, 0), RenderTransform = size };
+		var box2 = new Border { Width = 560, Padding = new Thickness(12), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 120, 0, 0), Child = col, RenderTransformOrigin = new Point(0.5, 0), RenderTransform = size };
+		Frost.Glass(box2, 32);
 		box2.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; };
 		seeker.Children.Add(box2);
 		Action paint = delegate {
 			for (int i = 0; i < rows.Children.Count; i++) {
 				var d = (DockPanel) ((Border) rows.Children[i]).Child;
 				((Shape) d.Children[0]).Stroke = Ui.Paint(i == at ? "#0C0C0D" : "#D6D6DC");
-				((TextBlock) d.Children[1]).Foreground = Ui.Paint(i == at ? "#330C0C0D" : "#8C8C95");
+				((TextBlock) d.Children[1]).Foreground = Ui.Paint(i == at ? "#330C0C0D" : "#B9B9C4");
 				if (i == at) ((TextBlock) d.Children[1]).Foreground = Ui.Paint("#B00C0C0D");
 				((TextBlock) d.Children[2]).Foreground = Ui.Paint(i == at ? "#0C0C0D" : "#FFFFFE");
 			}
@@ -1451,7 +1471,7 @@ class Launcher : Window {
 				var icon = Ui.Line(hits[i].Icon, 19, "#D6D6DC");
 				icon.VerticalAlignment = VerticalAlignment.Center;
 				icon.Margin = new Thickness(0, 0, 14, 0);
-				var about = Ui.Text(hits[i].About, 12.5, "#8C8C95");
+				var about = Ui.Text(hits[i].About, 12.5, "#B9B9C4");
 				about.VerticalAlignment = VerticalAlignment.Center;
 				DockPanel.SetDock(about, Dock.Right);
 				var name = Ui.Text(hits[i].Name, 15, "#FFFFFE", true);
@@ -1518,7 +1538,7 @@ class Launcher : Window {
 		unheld.Stop();
 		if (on) unheld.Start();
 		if (on && offer == null) {
-			var line = new System.Windows.Shapes.Rectangle { Stroke = new SolidColorBrush(Look.Now.Accent), StrokeThickness = 3, StrokeDashArray = new DoubleCollection { 5, 4 }, Margin = new Thickness(26) };
+			var line = new System.Windows.Shapes.Rectangle { RadiusX = 30, RadiusY = 30, Stroke = new SolidColorBrush(Look.Now.Accent), StrokeThickness = 3, StrokeDashArray = new DoubleCollection { 5, 4 }, Margin = new Thickness(26) };
 			if (!Ui.Calm) line.BeginAnimation(Shape.StrokeDashOffsetProperty, new DoubleAnimation(0, -9, TimeSpan.FromSeconds(0.7)) { RepeatBehavior = RepeatBehavior.Forever });
 			var fall = new TranslateTransform();
 			var arrow = Centred(Ui.Line("M12 4 L12 17 M6 11.5 L12 17.5 L18 11.5 M5 21 L19 21", 84, "#FFFFFE"));
@@ -1550,6 +1570,14 @@ class Launcher : Window {
 	}
 
 	/// Headlines in the letters of the game; plain ones where the game has no letters for them.
+	static TextBlock Head(string text, double size, double most) {
+		var t = Ui.Title(text, size);
+		t.MaxWidth = most;
+		t.HorizontalAlignment = HorizontalAlignment.Left;
+		System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular);
+		return t;
+	}
+
 	static FrameworkElement Pixel(string text, double unit, double most, bool dark = false) {
 		if (text.All(c => c >= ' ' && c < 127)) {
 			var img = Tex.Words(text, 1, dark ? Color.FromRgb(20, 20, 24) : Colors.White, true);
@@ -1570,18 +1598,19 @@ class Launcher : Window {
 	const double PlayWide = 300;
 
 	Border PlayButton(TextBlock label) {
-		const double High = 58;
+		const double High = 62;
 		var inner = Centred(new StackPanel { Orientation = Orientation.Horizontal });
 		if (now != null) inner.Children.Add(new Shape { Data = Geometry.Parse(PlayIcon), Fill = Ui.Paint("#0C0C0D"), Width = 17, Height = 20, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center });
 		inner.Children.Add(label);
-		var face = new Grid { Width = PlayWide, Height = High, ClipToBounds = true };
-		face.Children.Add(new Border { Background = Brushes.White });
-		fill = new Border { Background = Ui.Blaze(), HorizontalAlignment = HorizontalAlignment.Left, Width = 0, IsHitTestVisible = false };
+		var face = new Grid { Width = PlayWide, Height = High, Clip = new RectangleGeometry(new Rect(0, 0, PlayWide, High), 28, 28) };
+		face.Children.Add(new Border { Background = Ui.Blaze() });
+		fill = new Border { Background = Ui.Paint("#8CFFFFFF"), HorizontalAlignment = HorizontalAlignment.Left, Width = 0, IsHitTestVisible = false };
 		face.Children.Add(fill);
-		face.Children.Add(new Border { Height = 5, VerticalAlignment = VerticalAlignment.Bottom, Background = Ui.Paint("#38000000"), IsHitTestVisible = false });
+		face.Children.Add(new Border { CornerRadius = new CornerRadius(24), Height = High * 0.46, Margin = new Thickness(5, 4, 5, 0), VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, Background = new LinearGradientBrush(Color.FromArgb(150, 255, 255, 255), Color.FromArgb(12, 255, 255, 255), 90) });
+		face.Children.Add(Frost.Edge(28, 2));
 		face.Children.Add(inner);
 		// The action belongs inside the button: a handler added afterwards never hears a click the button has dealt with.
-		var play = Ui.Press(new Border { Width = PlayWide, Height = High, Child = face }, "#00F4F4F5", "#00F4F4F5", delegate {
+		var play = Ui.Press(new Border { CornerRadius = new CornerRadius(28), Width = PlayWide, Height = High, Child = face }, "#00F4F4F5", "#00F4F4F5", delegate {
 			if (now == null) New();
 			else Play(label);
 		});
@@ -1682,22 +1711,23 @@ class Launcher : Window {
 		if (Prefs.Festive && now != null && Tex.Get(Tex.Chest) != null) {
 			gem.Rattle = Gift.Waiting;
 			giftNote = Ui.Text(Gift.Waiting ? "Open today's present" : "Next present in " + Gift.Until, 13, "#FFFFFF", true);
-			corner.Children.Add(Ui.Press(new Border { Height = 32, Padding = new Thickness(14, 0, 14, 1), Child = Centred(giftNote), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0) }, Gift.Waiting ? "#FFC2121F" : "#C80E0E12", Gift.Waiting ? "#E2303A" : "#2A2A2E", delegate { Touch(gem, new Point(gem.Width * 0.25, gem.Height * 0.8)); }));
+			corner.Children.Add(Ui.Press(new Border { Height = 32, Padding = new Thickness(14, 0, 14, 1), Child = Centred(giftNote), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0) }, Gift.Waiting ? "#E0D41C36" : "glass", Gift.Waiting ? "#F0344C" : "glass", delegate { Touch(gem, new Point(gem.Width * 0.25, gem.Height * 0.8)); }));
 		}
 		g.Children.Add(Motion.Depth(Ui.Rise(corner, 200, 60), 16));
 
 		// Name, news and updates in the upper corner.
 		var top = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(26, 20, 0, 0) };
 		var brand = new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Mark(30, "#FFFFFE") } };
-		var called = Pixel("Veyra", 3, 200);
-		called.Margin = new Thickness(12, 3, 0, 0);
+		var called = Head("Glasune", 24, 200);
+		called.VerticalAlignment = VerticalAlignment.Center;
+		called.Margin = new Thickness(11, 0, 0, 0);
 		brand.Children.Add(called);
 		top.Children.Add(brand);
 		News it = News.Of(Update.Version) ?? News.All.FirstOrDefault();
 		if (it != null) {
 			var line = new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Text(it.Version, 13, "#FFFFFE", true), Ui.Text("  " + it.Title, 13, "#D6D6DC") } };
 			line.VerticalAlignment = VerticalAlignment.Center;
-			top.Children.Add(Ui.Rise(new Grid { Margin = new Thickness(0, 16, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Children = { Ui.Press(new Border { Height = 34, Padding = new Thickness(12, 0, 14, 1), Child = line }, "#C80E0E12", "#2A2A32", delegate { reading = ""; Go("news"); }) } }, 300, 20));
+			top.Children.Add(Ui.Rise(new Grid { Margin = new Thickness(0, 16, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Children = { Ui.Press(new Border { Height = 34, Padding = new Thickness(12, 0, 14, 1), Child = line }, "glass", "glass", delegate { reading = ""; Go("news"); }) } }, 300, 20));
 		}
 		if (fresh && now != null) {
 			Border get = Ui.Button("Update to " + Update.Tag, true, delegate { Upgrade(); }, 38);
@@ -1709,7 +1739,7 @@ class Launcher : Window {
 
 		if (all.Count > 1) for (int side = -1; side < 2; side += 2) {
 			int by = side;
-			var arrow = Ui.Press(new Border { Width = 46, Height = 72, HorizontalAlignment = side < 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(26, 60, 26, 0), Child = Centred(Ui.Line(side < 0 ? "M15 5 L8 12 L15 19" : "M9 5 L16 12 L9 19", 28, "#FFFFFE")) }, "#C80E0E12", "#2A2A32", delegate { Choose((all.IndexOf(now) + by + all.Count) % all.Count); });
+			var arrow = Ui.Press(new Border { Width = 52, Height = 52, CornerRadius = new CornerRadius(26), HorizontalAlignment = side < 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(26, 60, 26, 0), Child = Centred(Ui.Line(side < 0 ? "M15 5 L8 12 L15 19" : "M9 5 L16 12 L9 19", 28, "#FFFFFE")) }, "glass", "glass", delegate { Choose((all.IndexOf(now) + by + all.Count) % all.Count); });
 			g.Children.Add(arrow);
 		}
 		if (NewYear.On) {
@@ -1718,7 +1748,7 @@ class Launcher : Window {
 			var until = Ui.Text(NewYear.Here ? "It is 2027" : "until 2027", 12.5, "#D6D6DC", true);
 			until.HorizontalAlignment = HorizontalAlignment.Center;
 			until.Margin = new Thickness(0, 5, 0, 0);
-			var plate = Ui.Press(new Border { MinWidth = 250, Padding = new Thickness(18, 10, 18, 9), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 18, 0, 0), ToolTip = "Try the show", Child = new StackPanel { Children = { clockRow, until } } }, "#C80E0E12", "#2A2A32", Party);
+			var plate = Ui.Press(new Border { CornerRadius = new CornerRadius(26), MinWidth = 250, Padding = new Thickness(22, 10, 22, 11), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 18, 0, 0), ToolTip = "Try the show", Child = new StackPanel { Children = { clockRow, until } } }, "glass", "glass", Party);
 			g.Children.Add(plate);
 			Midnight();
 		}
@@ -1749,7 +1779,7 @@ class Launcher : Window {
 		if (clockRow == null || now == clockWas) return;
 		clockWas = now;
 		clockRow.Children.Clear();
-		var t = Pixel(now, 3, 420);
+		var t = Head(now, 25, 420);
 		t.HorizontalAlignment = HorizontalAlignment.Center;
 		clockRow.Children.Add(t);
 	}
@@ -1861,7 +1891,7 @@ class Launcher : Window {
 		}
 		if (Ui.Calm) number.Children.Clear();
 		if (!NewYear.On) {
-		var big = Pixel(now == null ? "Veyra" : now.Game, 34, 800);
+		var big = Pixel(now == null ? "Glasune" : now.Game, 34, 800);
 		big.HorizontalAlignment = HorizontalAlignment.Center;
 		big.MaxHeight = 330;
 		var come = new TranslateTransform(way * 620, way == 0 ? 160 : 0);
@@ -1876,24 +1906,25 @@ class Launcher : Window {
 		hud.Children.Clear();
 		// On the left what it is, on the right what to do with it.
 		var c = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-		c.Children.Add(Pixel(now == null ? "Ready to play?" : now.Name, 3.5, 292));
+		c.Children.Add(Head(now == null ? "Ready to play?" : now.Name, 25, 290));
 		int n = now == null ? 0 : now.Mods.Count(m => m.On);
-		var facts = Ui.Text(now == null ? "Make your first instance to start playing." : now.Game + "  /  " + (now.Veyra ? now.Legit ? "Veyra Legit" : "Veyra PvP" : "Fabric") + "  /  " + n + (n == 1 ? " mod" : " mods") + "  /  " + Math.Round(now.Memory / 1024.0, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + " GB", 12.5, "#D6D6DC", true);
-		facts.Margin = new Thickness(1, 9, 0, 0);
+		var facts = Ui.Text(now == null ? "Make your first instance to start playing." : now.Game + "  /  " + (now.Glasune ? now.Legit ? "Glasune Legit" : "Glasune PvP" : "Fabric") + "  /  " + n + (n == 1 ? " mod" : " mods") + "  /  " + Math.Round(now.Memory / 1024.0, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + " GB", 12.5, "#D6D6DC", true);
+		facts.Margin = new Thickness(1, 3, 0, 0);
 		c.Children.Add(facts);
-		var left = new Border { Width = 328, Height = 84, Background = Ui.Paint("#F20E0E12"), Padding = new Thickness(18, 0, 12, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(26, 0, 0, 22), Child = c };
+		var left = new Border { Width = 328, Height = 84, Padding = new Thickness(22, 0, 12, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(26, 0, 0, 22), Child = c };
+		Frost.Glass(left, 28);
 		hud.Children.Add(way == 0 ? Ui.Rise(left, 80, 50) : left);
 		if (way != 0) Ui.Rise(c, 0, 14);
 
 		TextBlock label = Ui.Text(now == null ? "Create instance" : "Play", 20, "#0C0C0D", true);
 		label.VerticalAlignment = VerticalAlignment.Center;
-		label.Margin = new Thickness(0, 0, 0, 5);
+		label.Margin = new Thickness(0, 0, 0, 2);
 		var right = new StackPanel { Width = PlayWide, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 26, 22) };
 		if (now != null) {
 			var two = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = new Thickness(0, 0, 0, 6) };
 			foreach (bool first in new[] { true, false }) {
 				bool make = first;
-				two.Children.Add(Ui.Press(new Border { Height = 40, Margin = new Thickness(make ? 0 : 3, 0, make ? 3 : 0, 0), Child = Centred(Ui.Text(make ? "New instance" : "Settings", 13.5, "#FFFFFE", true)) }, "#F20E0E12", "#2A2A32", delegate { if (make) New(); else Go("instance"); }));
+				two.Children.Add(Ui.Press(new Border { Height = 40, Margin = new Thickness(make ? 0 : 3, 0, make ? 3 : 0, 0), Child = Centred(Ui.Text(make ? "New instance" : "Settings", 13.5, "#FFFFFE", true)) }, "glass", "glass", delegate { if (make) New(); else Go("instance"); }));
 			}
 			right.Children.Add(two);
 		}
@@ -1912,10 +1943,10 @@ class Launcher : Window {
 			g.Children.Clear();
 			for (int i = 0; i < names.Length; i++) {
 				int n = i;
-				var t = Ui.Text(names[i], 13, n == at ? "#0C0C0D" : "#B4B4BC", n == at);
+				var t = Ui.Text(names[i], 13, n == at ? "#0C0C0D" : "#CECED8", n == at);
 				t.HorizontalAlignment = HorizontalAlignment.Center;
 				t.VerticalAlignment = VerticalAlignment.Center;
-				g.Children.Add(Ui.Press(new Border { Height = 32, Child = t }, n == at ? "#F4F4F6" : "#00222226", n == at ? "#FFFFFF" : "#26262A", delegate {
+				g.Children.Add(Ui.Press(new Border { Height = 32, Child = t }, n == at ? "#F4F4F6" : "#00222226", n == at ? "#FFFFFF" : "#2CFFFFFF", delegate {
 					at = n;
 					fill();
 					set(n);
@@ -1923,17 +1954,17 @@ class Launcher : Window {
 			}
 		};
 		fill();
-		return new Border { Background = Ui.Paint("#101014"), Padding = new Thickness(4), Child = g };
+		return new Border { CornerRadius = new CornerRadius(20), Background = Ui.Paint("#38000000"), Padding = new Thickness(4), Child = g };
 	}
 
 	static Border Titled(string title, string about, FrameworkElement below) {
 		var c = new StackPanel();
 		c.Children.Add(Ui.Text(title, 15.5, "#FFFFFF", true));
-		var t = Ui.Text(about, 13, "#A9A9B2");
+		var t = Ui.Text(about, 13, "#C8C8D2");
 		t.Margin = new Thickness(0, 2, 0, 10);
 		c.Children.Add(t);
 		c.Children.Add(below);
-		return new Border { Background = Ui.Paint("#1D1D23"), Padding = new Thickness(20, 14, 20, 17), Margin = new Thickness(0, 0, 0, 9), Child = c };
+		return new Border { CornerRadius = new CornerRadius(20), BorderBrush = Ui.Paint("#1EFFFFFF"), BorderThickness = new Thickness(1), Background = Ui.Paint("#14FFFFFF"), Padding = new Thickness(20, 14, 20, 17), Margin = new Thickness(0, 0, 0, 9), Child = c };
 	}
 
 	void InstancePage() {
@@ -1942,7 +1973,7 @@ class Launcher : Window {
 		Instance i = now;
 		var g = Listing(i.Name, "Minecraft " + i.Game, null, out list, out scroll);
 		var parts = new List<FrameworkElement>();
-		if (i.Veyra) parts.Add(Titled("Client", "PvP has everything. Legit leaves out combat help, ESP and sparring", Pick(new[] { "PvP client", "Legit client" }, i.Legit ? 1 : 0, n => { i.Legit = n == 1; i.Save(); })));
+		if (i.Glasune) parts.Add(Titled("Client", "PvP has everything. Legit leaves out combat help, ESP and sparring", Pick(new[] { "PvP client", "Legit client" }, i.Legit ? 1 : 0, n => { i.Legit = n == 1; i.Save(); })));
 		int[] sizes = new[] { 2048, 3072, 4096, 6144, 8192 }.Where(m => m <= 2048 || m <= Hardware.Total() * 0.7).ToArray();
 		int near = Enumerable.Range(0, sizes.Length).OrderBy(n => Math.Abs(sizes[n] - i.Memory)).First();
 		parts.Add(Titled("Memory", "4 GB is plenty; this computer has " + Math.Round(Hardware.Total() / 1024.0) + " GB", Pick(sizes.Select(m => m / 1024 + " GB").ToArray(), near, n => { i.Memory = sizes[n]; i.Save(); })));
@@ -1982,13 +2013,13 @@ class Launcher : Window {
 	/// A bar to drag, 0 to 100.
 	static Grid Slide(int value, Action<int> set, Action done) {
 		const double Wide = 170;
-		var full = new Border { Height = 4, Background = Ui.Paint("#2E2E33"), VerticalAlignment = VerticalAlignment.Center };
-		var part = new Border { Height = 4, Background = Ui.Paint("#F4F4F6"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Width = Wide * value / 100 };
-		var knob = new Border { Width = 14, Height = 14, Background = Brushes.White, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(Wide * value / 100 - 7, 0, 0, 0) };
+		var full = new Border { CornerRadius = new CornerRadius(2), Height = 4, Background = Ui.Paint("#38FFFFFF"), VerticalAlignment = VerticalAlignment.Center };
+		var part = new Border { CornerRadius = new CornerRadius(2), Height = 4, Background = Ui.Paint("#F4F4F6"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Width = Wide * value / 100 };
+		var knob = new Border { CornerRadius = new CornerRadius(7), Width = 14, Height = 14, Background = Brushes.White, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(Wide * value / 100 - 7, 0, 0, 0) };
 		var g = new Grid { Width = Wide, Height = 30, Background = Brushes.Transparent, Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0), Children = { full, part, knob } };
 		var tell = Centred(Ui.Text("", 12, "#0C0C0D", true));
 		var pop = new ScaleTransform(0, 0);
-		var bubble = new Border { Width = 44, Height = 24, Background = Brushes.White, Child = tell, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, RenderTransformOrigin = new Point(0.5, 1), RenderTransform = pop };
+		var bubble = new Border { CornerRadius = new CornerRadius(12), Width = 44, Height = 24, Background = Brushes.White, Child = tell, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, RenderTransformOrigin = new Point(0.5, 1), RenderTransform = pop };
 		g.Children.Add(bubble);
 		var grow = new Spring(0, 420, 20, v => pop.ScaleX = pop.ScaleY = Math.Max(0, v));
 		Action<MouseEventArgs> pull = delegate(MouseEventArgs e) {
@@ -2025,9 +2056,9 @@ class Launcher : Window {
 		d.Children.Add(right);
 		var t = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
 		t.Children.Add(Ui.Text(title, 15.5, "#FFFFFF", true));
-		t.Children.Add(Ui.Text(about, 13, "#A9A9B2"));
+		t.Children.Add(Ui.Text(about, 13, "#C8C8D2"));
 		d.Children.Add(t);
-		return new Border { Background = Ui.Paint("#1D1D23"), Padding = new Thickness(20, 14, 18, 15), Margin = new Thickness(0, 0, 0, 9), Child = d };
+		return new Border { CornerRadius = new CornerRadius(20), BorderBrush = Ui.Paint("#1EFFFFFF"), BorderThickness = new Thickness(1), Background = Ui.Paint("#14FFFFFF"), Padding = new Thickness(20, 14, 18, 15), Margin = new Thickness(0, 0, 0, 9), Child = d };
 	}
 
 	void LookPage() {
@@ -2039,18 +2070,17 @@ class Launcher : Window {
 		foreach (Look l in Look.All.Where(x => x.Open)) {
 			Look it = l;
 			bool on = l == Look.Now;
-			var swatch = new Border { Height = 84, Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(l.VaporA, 0), new GradientStop(l.VaporB, 0.55), new GradientStop(l.Accent, 1) }, new Point(0, 1), new Point(1, 0)) };
+			var swatch = new Border { CornerRadius = new CornerRadius(14), Height = 84, Background = new LinearGradientBrush(new GradientStopCollection { new GradientStop(l.VaporA, 0), new GradientStop(l.VaporB, 0.55), new GradientStop(l.Accent, 1) }, new Point(0, 1), new Point(1, 0)) };
 			var name = Ui.Text(l.Name, 13, on ? "#0C0C0D" : "#D6D6DC", on);
 			name.HorizontalAlignment = HorizontalAlignment.Center;
 			name.Margin = new Thickness(0, 7, 0, 1);
 			var c = new StackPanel();
 			c.Children.Add(swatch);
 			c.Children.Add(name);
-			var tile = Ui.Press(new Border { Padding = new Thickness(6), Child = c }, on ? "#F4F4F6" : "#1D1D23", on ? "#F4F4F6" : "#222226", delegate {
+			var tile = Ui.Press(new Border { CornerRadius = new CornerRadius(20), Padding = new Thickness(6), Child = c }, on ? "#F4F4F6" : "#14FFFFFF", on ? "#F4F4F6" : "#2CFFFFFF", delegate {
 				Look.Now = it;
 				Prefs.Theme = it.Name;
 				Prefs.Save();
-				toast.Background = Ui.Paint("#1C1C1F");
 				Motion.Wave(IsMouseOver ? Mouse.GetPosition(Fx.Layer) : new Point(ActualWidth / 2, ActualHeight / 2), it.VaporA, it.Accent);
 				Go("look");
 			});
@@ -2225,7 +2255,7 @@ class Launcher : Window {
 			Dispatcher.BeginInvoke(new Action(delegate {
 				if (running == p) running = null;
 				if (code != 0 && Untangle(i, lines)) return;
-				if (code != 0) Say(text != "" ? text : "Minecraft closed with an error. See launch.log in the Veyra folder.", true);
+				if (code != 0) Say(text != "" ? text : "Minecraft closed with an error. See launch.log in the Glasune folder.", true);
 				else Say(i.Name + " closed.");
 			}));
 		});
@@ -2235,7 +2265,7 @@ class Launcher : Window {
 		page.Children.Clear();
 		Sheet(true);
 		var col = new StackPanel { Width = 460, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-		col.Children.Add(Ui.Rise(Pixel("New instance", 5, 460), 0));
+		col.Children.Add(Ui.Rise(Head("New instance", 40, 460), 0));
 		Border frame;
 		TextBox name = Ui.Input("Name", out frame);
 		frame.Margin = new Thickness(0, 18, 0, 10);
@@ -2248,16 +2278,16 @@ class Launcher : Window {
 			foreach (string g in games) {
 				string game = g;
 				var row = new DockPanel { LastChildFill = false };
-				var t = Ui.Text("Minecraft " + game, 13, game == chosen ? "#FFFFFF" : "#B4B4BC", game == chosen);
+				var t = Ui.Text("Minecraft " + game, 13, game == chosen ? "#FFFFFF" : "#CECED8", game == chosen);
 				t.VerticalAlignment = VerticalAlignment.Center;
 				row.Children.Add(t);
 				if (Store.Builds.Contains(game)) {
-					var v = Ui.Text(game == "26.3" || game == "26.2" ? "Veyra, Vulkan" : "Veyra", 12, "#8C8C95");
+					var v = Ui.Text(game == "26.3" || game == "26.2" ? "Glasune, Vulkan" : "Glasune", 12, "#B9B9C4");
 					v.VerticalAlignment = VerticalAlignment.Center;
 					DockPanel.SetDock(v, Dock.Right);
 					row.Children.Add(v);
 				}
-				list.Children.Add(Ui.Press(new Border { Height = 34, Padding = new Thickness(11, 0, 11, 0), Margin = new Thickness(0, 0, 0, 3), Child = row }, game == chosen ? "#26262A" : "#00222226", "#26262A", delegate {
+				list.Children.Add(Ui.Press(new Border { Height = 34, Padding = new Thickness(11, 0, 11, 0), Margin = new Thickness(0, 0, 0, 3), Child = row }, game == chosen ? "#2CFFFFFF" : "#00222226", "#2CFFFFFF", delegate {
 					chosen = game;
 					fill();
 				}));
@@ -2266,7 +2296,7 @@ class Launcher : Window {
 		fill();
 		var pickScroll = new ScrollViewer { MaxHeight = 152, Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
 		Ui.Glide(pickScroll);
-		col.Children.Add(Ui.Rise(new Border { Background = Ui.Paint("#1D1D23"), Child = pickScroll }, 110));
+		col.Children.Add(Ui.Rise(new Border { CornerRadius = new CornerRadius(20), BorderBrush = Ui.Paint("#1EFFFFFF"), BorderThickness = new Thickness(1), Background = Ui.Paint("#14FFFFFF"), Child = pickScroll }, 110));
 		bool legit = false, boost = true;
 		col.Children.Add(Ui.Rise(new Border { Margin = new Thickness(0, 10, 0, 0), Child = Pick(new[] { "PvP client", "Legit client" }, 0, n => legit = n == 1) }, 135));
 		var speed = Choice("Speed mods", "Sodium, Lithium, ImmediatelyFast, FerriteCore", true, on => boost = on);
@@ -2297,7 +2327,7 @@ class Launcher : Window {
 		Swell();
 		List<string> found = null;
 		if (games.Count <= Store.Builds.Length && await Work(delegate { found = Store.Games(); })) {
-			// Versions Veyra runs on come first, then everything else Fabric supports.
+			// Versions Glasune runs on come first, then everything else Fabric supports.
 			games = Store.Builds.Concat(found.Where(g => !Store.Builds.Contains(g))).ToList();
 			fill();
 		}
@@ -2311,7 +2341,7 @@ class Launcher : Window {
 		g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 		g.RowDefinitions.Add(new RowDefinition());
 		var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 0, 0, 18) };
-		head.Children.Add(Pixel(title, 5, 640));
+		head.Children.Add(Head(title, 42, 640));
 		var t = Ui.Text(about, 15, "#D6D6DC");
 		t.VerticalAlignment = VerticalAlignment.Bottom;
 		t.Margin = new Thickness(16, 0, 0, 9);
@@ -2338,15 +2368,15 @@ class Launcher : Window {
 		d.Children.Add(right);
 		var t = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
 		t.Children.Add(Ui.Text(title, 15.5, "#FFFFFF", true));
-		var a = Ui.Text(about, 13, "#A9A9B2");
+		var a = Ui.Text(about, 13, "#C8C8D2");
 		a.Margin = new Thickness(0, 2, 0, 0);
 		t.Children.Add(a);
 		d.Children.Add(t);
 		var slide = new TranslateTransform(0, 0);
 		d.RenderTransform = slide;
-		var b = new Border { Background = Ui.Paint("#1D1D23"), Padding = new Thickness(14, 13, 16, 13), Margin = new Thickness(0, 0, 0, 9), Child = d };
-		b.MouseEnter += delegate { Ui.Tint(b, "#2B2B33"); slide.BeginAnimation(TranslateTransform.XProperty, Ui.Ease(3, 160)); };
-		b.MouseLeave += delegate { Ui.Tint(b, "#1D1D23"); slide.BeginAnimation(TranslateTransform.XProperty, Ui.Ease(0, 160)); };
+		var b = new Border { CornerRadius = new CornerRadius(20), BorderBrush = Ui.Paint("#1EFFFFFF"), BorderThickness = new Thickness(1), Background = Ui.Paint("#14FFFFFF"), Padding = new Thickness(14, 13, 16, 13), Margin = new Thickness(0, 0, 0, 9), Child = d };
+		b.MouseEnter += delegate { Ui.Tint(b, "#28FFFFFF"); slide.BeginAnimation(TranslateTransform.XProperty, Ui.Ease(3, 160)); };
+		b.MouseLeave += delegate { Ui.Tint(b, "#14FFFFFF"); slide.BeginAnimation(TranslateTransform.XProperty, Ui.Ease(0, 160)); };
 		return b;
 	}
 
@@ -2437,16 +2467,16 @@ class Launcher : Window {
 		var name = Ui.Text(title, 13, "#FFFFFE", true);
 		name.HorizontalAlignment = HorizontalAlignment.Center;
 		name.Margin = new Thickness(0, 20, 0, 0);
-		var state = Ui.Text("", 11.5, "#A9A9B2", true);
+		var state = Ui.Text("", 11.5, "#C8C8D2", true);
 		state.HorizontalAlignment = HorizontalAlignment.Center;
-		var lamp = new Border { Height = 3, VerticalAlignment = VerticalAlignment.Bottom };
-		var col = new StackPanel { Margin = new Thickness(10, 22, 10, 0), Children = { pic, name, state } };
-		var face = new Border { Height = 142, Cursor = Cursors.Hand, ToolTip = file, BorderThickness = new Thickness(3), Child = new Grid { Children = { col, lamp } } };
+		var lamp = new Border { CornerRadius = new CornerRadius(2), Width = 34, Height = 4, Margin = new Thickness(0, 0, 0, 9), VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center };
+		var col = new StackPanel { Margin = new Thickness(10, 18, 10, 0), Children = { pic, name, state } };
+		var face = new Border { CornerRadius = new CornerRadius(24), Height = 142, Cursor = Cursors.Hand, ToolTip = file, BorderThickness = new Thickness(1.5), Child = new Grid { Children = { col, lamp } } };
 		Action paint = delegate {
 			bool yes = on();
-			face.Background = Ui.Paint(yes ? "#26262E" : "#17171B");
-			face.BorderBrush = Ui.Paint(yes ? "#3A3A44" : "#212126");
-			lamp.Background = yes ? Ui.Blaze() : Ui.Paint("#2A2A30");
+			face.Background = Ui.Paint(yes ? "#22FFFFFF" : "#0AFFFFFF");
+			face.BorderBrush = Ui.Paint(yes ? "#46FFFFFF" : "#16FFFFFF");
+			lamp.Background = yes ? Ui.Blaze() : Ui.Paint("#24FFFFFF");
 			state.Text = yes ? "On" : "Off";
 			pic.Opacity = yes ? 1 : 0.32;
 			name.Opacity = yes ? 1 : 0.55;
@@ -2484,16 +2514,16 @@ class Launcher : Window {
 			string id = k[0];
 			int count = now.Mods.Count(m => m.Kind == id);
 			bool on = shelf == id;
-			var t = Ui.Text(k[1] + "  " + count, 12.5, on ? "#0C0C0D" : "#B4B4BC", on);
+			var t = Ui.Text(k[1] + "  " + count, 12.5, on ? "#0C0C0D" : "#CECED8", on);
 			t.VerticalAlignment = VerticalAlignment.Center;
-			tabs.Children.Add(Ui.Press(new Border { Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 6, 0), Child = t }, on ? "#F4F4F6" : "#1D1D23", on ? "#FFFFFFFF" : "#26262A", delegate { shelf = id; Go("mods"); }));
+			tabs.Children.Add(Ui.Press(new Border { Height = 30, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 6, 0), Child = t }, on ? "#F4F4F6" : "#14FFFFFF", on ? "#FFFFFFFF" : "#2CFFFFFF", delegate { shelf = id; Go("mods"); }));
 		}
 		var g = Listing("My mods", now.Name + ", Minecraft " + now.Game, bar, out list, out scroll);
 		int n = 0;
-		bool veyraRow = shelf == Kinds.Mod && Store.Builds.Contains(now.Game);
-		if (veyraRow) {
-			list.Children.Add(Ui.Rise(Row(LogoPic(44), "Veyra", "The client itself, kept up to date by the launcher", Ui.Switch(now.Veyra, on => {
-				now.Veyra = on;
+		bool glasuneRow = shelf == Kinds.Mod && Store.Builds.Contains(now.Game);
+		if (glasuneRow) {
+			list.Children.Add(Ui.Rise(Row(LogoPic(44), "Glasune", "The client itself, kept up to date by the launcher", Ui.Switch(now.Glasune, on => {
+				now.Glasune = on;
 				now.Save();
 			})), 40 * n++));
 		}
@@ -2523,7 +2553,7 @@ class Launcher : Window {
 			chest.Children.Add(Ui.Rise(whole, 30 * Math.Min(n++, 14)));
 		}
 		list.Children.Add(chest);
-		if (n == 0 && !veyraRow) {
+		if (n == 0 && !glasuneRow) {
 			string empty = shelf == Kinds.Mod ? "Nothing here yet. Find mods under Discover, or add a file." : "Nothing here yet. Browse " + (shelf == Kinds.Shader ? "shaders" : "texture packs") + ", or add a file.";
 			list.Children.Add(Ui.Rise(Ui.Text(empty, 15, "#C8C8D0"), 120));
 		}
@@ -2589,7 +2619,7 @@ class Launcher : Window {
 				bool on = browseType == id;
 				var label = Ui.Text(t[1], 13, on ? "#0C0C0D" : "#D6D6DC", on);
 				label.VerticalAlignment = VerticalAlignment.Center;
-				types.Children.Add(Ui.Press(new Border { Height = 32, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 6, 0), Child = label }, on ? "#F4F4F6" : "#1D1D23", on ? "#FFFFFFFF" : "#26262A", async delegate {
+				types.Children.Add(Ui.Press(new Border { Height = 32, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 6, 0), Child = label }, on ? "#F4F4F6" : "#14FFFFFF", on ? "#FFFFFFFF" : "#2CFFFFFF", async delegate {
 					if (browseType == id) return;
 					browseType = id;
 					kind = "";
@@ -2604,9 +2634,9 @@ class Launcher : Window {
 			foreach (string[] c in Categories) {
 				string id = c[1];
 				bool on = kind == id;
-				var t = Ui.Text(c[0], 12.5, on ? "#0C0C0D" : "#B4B4BC", on);
+				var t = Ui.Text(c[0], 12.5, on ? "#0C0C0D" : "#CECED8", on);
 				t.VerticalAlignment = VerticalAlignment.Center;
-				chips.Children.Add(Ui.Press(new Border { Height = 28, Padding = new Thickness(13, 0, 13, 0), Margin = new Thickness(0, 0, 6, 0), Child = t }, on ? "#F4F4F6" : "#1D1D23", on ? "#FFFFFFFF" : "#26262A", async delegate {
+				chips.Children.Add(Ui.Press(new Border { Height = 28, Padding = new Thickness(13, 0, 13, 0), Margin = new Thickness(0, 0, 6, 0), Child = t }, on ? "#F4F4F6" : "#14FFFFFF", on ? "#FFFFFFFF" : "#2CFFFFFF", async delegate {
 					kind = id;
 					paint();
 					await load(true);
@@ -2632,8 +2662,8 @@ class Launcher : Window {
 	}
 
 	static Border Hover(Border b) {
-		b.MouseEnter += delegate { Ui.Tint(b, "#2B2B33"); };
-		b.MouseLeave += delegate { Ui.Tint(b, "#1D1D23"); };
+		b.MouseEnter += delegate { Ui.Tint(b, "#28FFFFFF"); };
+		b.MouseLeave += delegate { Ui.Tint(b, "#14FFFFFF"); };
 		return b;
 	}
 
@@ -2679,7 +2709,7 @@ class Launcher : Window {
 		words.Children.Add(foot);
 		var about = new StackPanel();
 		about.Children.Add(Ui.Text(h.Title, 16.5, "#FFFFFF", true));
-		about.Children.Add(Ui.Text("by " + h.Author, 12.5, "#A9A9B2"));
+		about.Children.Add(Ui.Text("by " + h.Author, 12.5, "#C8C8D2"));
 		var text = Ui.Text(h.About, 13, "#C8C8D0");
 		text.TextWrapping = TextWrapping.Wrap;
 		text.LineHeight = 18;
@@ -2688,7 +2718,7 @@ class Launcher : Window {
 		about.Children.Add(text);
 		words.Children.Add(about);
 		d.Children.Add(words);
-		return Ui.Follow(Hover(new Border { Height = 158, Background = Ui.Paint("#1D1D23"), Padding = new Thickness(16, 15, 16, 14), Child = d }), 5);
+		return Ui.Follow(Hover(new Border { CornerRadius = new CornerRadius(24), BorderBrush = Ui.Paint("#1EFFFFFF"), BorderThickness = new Thickness(1), Height = 158, Background = Ui.Paint("#14FFFFFF"), Padding = new Thickness(16, 15, 16, 14), Child = d }), 5);
 	}
 
 	// ---- accounts ----
@@ -2697,7 +2727,7 @@ class Launcher : Window {
 		page.Children.Clear();
 		var col = new StackPanel { Width = 640, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 8, 0, 0) };
 		var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 0, 0, 16) };
-		head.Children.Add(Pixel("Accounts", 5, 640));
+		head.Children.Add(Head("Accounts", 42, 640));
 		var sub = Ui.Text("Who is playing?", 15, "#D6D6DC");
 		sub.VerticalAlignment = VerticalAlignment.Bottom;
 		sub.Margin = new Thickness(16, 0, 0, 9);
@@ -2709,7 +2739,7 @@ class Launcher : Window {
 			Account acc = a;
 			var right = new StackPanel { Orientation = Orientation.Horizontal };
 			if (acc == Accounts.Current) {
-				var on = Ui.Text("Active", 12, "#8C8C95", true);
+				var on = Ui.Text("Active", 12, "#B9B9C4", true);
 				on.VerticalAlignment = VerticalAlignment.Center;
 				on.Margin = new Thickness(0, 0, 10, 0);
 				right.Children.Add(on);
@@ -2728,20 +2758,20 @@ class Launcher : Window {
 		// Microsoft: sign in with a code, no Azure setup.
 		var msCol = new StackPanel();
 		msCol.Children.Add(Ui.Text("Microsoft account", 15.5, "#FFFFFF", true));
-		var msAbout = Ui.Text("Sign in with a short code in your browser.", 12.5, "#8C8C95");
+		var msAbout = Ui.Text("Sign in with a short code in your browser.", 12.5, "#B9B9C4");
 		msAbout.Margin = new Thickness(0, 3, 0, 12);
 		msCol.Children.Add(msAbout);
 		var msHolder = new StackPanel();
 		msCol.Children.Add(msHolder);
 		if (loginBusy) {
 			if (device != null) ShowDevice(msHolder, device);
-			else msHolder.Children.Add(Ui.Text("Starting sign-in...", 13, "#B4B4BC"));
+			else msHolder.Children.Add(Ui.Text("Starting sign-in...", 13, "#CECED8"));
 		} else {
 			var signIn = Ui.Button("Sign in with Microsoft", true, delegate { SignInMicrosoft(msHolder); }, 36);
 			signIn.HorizontalAlignment = HorizontalAlignment.Left;
 			msHolder.Children.Add(signIn);
 		}
-		col.Children.Add(Ui.Rise(new Border { Background = Ui.Paint("#1D1D23"), Padding = new Thickness(20, 17, 20, 20), Margin = new Thickness(0, 10, 0, 0), Child = msCol }, 150));
+		col.Children.Add(Ui.Rise(new Border { CornerRadius = new CornerRadius(20), BorderBrush = Ui.Paint("#1EFFFFFF"), BorderThickness = new Thickness(1), Background = Ui.Paint("#14FFFFFF"), Padding = new Thickness(20, 17, 20, 20), Margin = new Thickness(0, 10, 0, 0), Child = msCol }, 150));
 
 		// Offline: just a name.
 		Border offFrame;
@@ -2764,11 +2794,11 @@ class Launcher : Window {
 		offRow.Children.Add(addOff);
 		var offCol = new StackPanel();
 		offCol.Children.Add(Ui.Text("Offline account", 15.5, "#FFFFFF", true));
-		var offAbout = Ui.Text("No sign-in needed. Works for single player and offline servers.", 12.5, "#8C8C95");
+		var offAbout = Ui.Text("No sign-in needed. Works for single player and offline servers.", 12.5, "#B9B9C4");
 		offAbout.Margin = new Thickness(0, 3, 0, 0);
 		offCol.Children.Add(offAbout);
 		offCol.Children.Add(offRow);
-		col.Children.Add(Ui.Rise(new Border { Background = Ui.Paint("#1D1D23"), Padding = new Thickness(20, 17, 20, 20), Margin = new Thickness(0, 16, 0, 0), Child = offCol }, 120));
+		col.Children.Add(Ui.Rise(new Border { CornerRadius = new CornerRadius(20), BorderBrush = Ui.Paint("#1EFFFFFF"), BorderThickness = new Thickness(1), Background = Ui.Paint("#14FFFFFF"), Padding = new Thickness(20, 17, 20, 20), Margin = new Thickness(0, 16, 0, 0), Child = offCol }, 120));
 
 		var scroll = new ScrollViewer { Content = col, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Padding = new Thickness(0, 0, 6, 0) };
 		Ui.Glide(scroll);
@@ -2781,9 +2811,9 @@ class Launcher : Window {
 
 	void ShowDevice(StackPanel holder, DeviceLogin d) {
 		holder.Children.Clear();
-		holder.Children.Add(Ui.Text("Open this page and enter the code:", 13, "#B4B4BC"));
+		holder.Children.Add(Ui.Text("Open this page and enter the code:", 13, "#CECED8"));
 		var code = new TextBlock { Text = d.UserCode, FontFamily = Ui.Font, FontSize = 28, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 9) };
-		var codeBox = new Border { Background = Ui.Paint("#1A1A1D"), BorderBrush = Ui.Paint("#2A2A2F"), BorderThickness = new Thickness(1), Padding = new Thickness(18, 8, 18, 10), Child = code, HorizontalAlignment = HorizontalAlignment.Left };
+		var codeBox = new Border { CornerRadius = new CornerRadius(22), Background = Ui.Paint("#1CFFFFFF"), BorderBrush = Ui.Paint("#34FFFFFF"), BorderThickness = new Thickness(1), Padding = new Thickness(18, 8, 18, 10), Child = code, HorizontalAlignment = HorizontalAlignment.Left };
 		holder.Children.Add(codeBox);
 		var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
 		var open = Ui.Button("Open browser", true, delegate { OpenUrl(d.Url); }, 34);
@@ -2797,7 +2827,7 @@ class Launcher : Window {
 		row.Children.Add(copy);
 		row.Children.Add(stop);
 		holder.Children.Add(row);
-		holder.Children.Add(Ui.Text("Waiting for you to sign in...", 12.5, "#8C8C95"));
+		holder.Children.Add(Ui.Text("Waiting for you to sign in...", 12.5, "#B9B9C4"));
 	}
 
 	void OpenUrl(string url) {
@@ -2809,7 +2839,7 @@ class Launcher : Window {
 		loginBusy = true;
 		cancelLogin = false;
 		holder.Children.Clear();
-		holder.Children.Add(Ui.Text("Starting sign-in...", 13, "#B4B4BC"));
+		holder.Children.Add(Ui.Text("Starting sign-in...", 13, "#CECED8"));
 		DeviceLogin d = null;
 		string err = null;
 		await Task.Run(delegate {
@@ -2875,7 +2905,7 @@ class Launcher : Window {
 	}
 
 	static void Shoot(Launcher w, string file) {
-		if (Environment.GetEnvironmentVariable("VEYRA_NOSHOT") != null) return;
+		if (Environment.GetEnvironmentVariable("GLASUNE_NOSHOT") != null) return;
 		w.UpdateLayout();
 		var bmp = new RenderTargetBitmap((int) (w.ActualWidth * 2), (int) (w.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
 		bmp.Render(w);
@@ -2886,7 +2916,7 @@ class Launcher : Window {
 
 	[STAThread]
 	static int Main(string[] args) {
-		if (Environment.GetEnvironmentVariable("VEYRA_SLOW") == null) {
+		if (Environment.GetEnvironmentVariable("GLASUNE_SLOW") == null) {
 			// Icons load many at a time; with the two connections and few threads .NET starts with, a search would wait behind them.
 			ServicePointManager.DefaultConnectionLimit = 16;
 			ThreadPool.SetMinThreads(32, 16);
@@ -2901,7 +2931,7 @@ class Launcher : Window {
 			Instance inst = Store.Create("Smoke " + game, game, false, true);
 			string copy = args.FirstOrDefault(x => x.StartsWith("mods="));
 			if (copy != null) {
-				foreach (string f in Directory.GetFiles(copy.Substring(5), "*.jar")) if (!IOPath.GetFileName(f).StartsWith("veyra-client")) File.Copy(f, IOPath.Combine(inst.ModFolder, IOPath.GetFileName(f)));
+				foreach (string f in Directory.GetFiles(copy.Substring(5), "*.jar")) if (!IOPath.GetFileName(f).Contains("-client-")) File.Copy(f, IOPath.Combine(inst.ModFolder, IOPath.GetFileName(f)));
 				inst = Store.All().First(x => x.Id == inst.Id);
 				inst.Boost = false;
 			}
@@ -2957,6 +2987,16 @@ class Launcher : Window {
 			var log = new StringWriter();
 			var a = new Application();
 			try {
+				// From the time the launcher had another name: everything comes along, and nothing is lost while a file is open.
+				string was = IOPath.Combine(dir, "adopt", "VeyraLauncher"), now = IOPath.Combine(dir, "adopt", "GlasuneLauncher"), deep = IOPath.Combine("instances", "one", "instance.json");
+				Directory.CreateDirectory(IOPath.Combine(was, "instances", "one"));
+				File.WriteAllText(IOPath.Combine(was, deep), "kept");
+				string busy;
+				using (File.Open(IOPath.Combine(was, deep), FileMode.Open, FileAccess.Read, FileShare.Read)) busy = Store.Adopt(was, now);
+				log.WriteLine((busy == was && File.Exists(IOPath.Combine(was, deep)) && !Directory.Exists(now) ? "OK" : "FAIL") + " a folder in use stays whole under its old name");
+				log.WriteLine((Store.Adopt(was, now) == now && File.ReadAllText(IOPath.Combine(now, deep)) == "kept" && !Directory.Exists(was) ? "OK" : "FAIL") + " the old folder comes along under the new name");
+				Directory.CreateDirectory(was);
+				log.WriteLine((Store.Adopt(was, now) == now && File.Exists(IOPath.Combine(now, deep)) && Directory.Exists(was) ? "OK" : "FAIL") + " what is there already is left alone");
 				// Accounts from the old place have to move over, both kinds.
 				File.WriteAllText(IOPath.Combine(Store.Root, "accounts.json"), "{\"current\":\"b\",\"accounts\":[{\"id\":\"a\",\"kind\":\"offline\",\"name\":\"OldOffline\",\"uuid\":\"1\",\"access\":\"0\",\"refresh\":\"\",\"expires\":\"1\"},{\"id\":\"b\",\"kind\":\"microsoft\",\"name\":\"OldMicrosoft\",\"uuid\":\"2\",\"access\":\"x\",\"refresh\":\"y\",\"expires\":\"1\"}]}");
 				Accounts.Load();
@@ -2969,10 +3009,11 @@ class Launcher : Window {
 				log.WriteLine("OK offline account: " + off.Name + " " + off.Uuid);
 				foreach (string game in Store.Builds) {
 					Instance i = Store.Create("Test " + game, game);
+					File.WriteAllText(IOPath.Combine(i.ModFolder, "veyra-client-" + game + ".jar"), "old");
 					Modrinth.Install(i, "AANobbMI", "Sodium", "", new HashSet<string>());
 					string id = Store.Prepare(i, (t, p) => { });
 					Store.Toggle(i, i.Mods[0]);
-					log.WriteLine("OK " + game + " " + id + ": " + string.Join(", ", Directory.GetFiles(i.ModFolder).Select(IOPath.GetFileName)));
+					log.WriteLine((Directory.GetFiles(i.ModFolder, "veyra-*").Length == 0 && File.Exists(IOPath.Combine(i.ModFolder, "glasune-client-" + game + ".jar")) ? "OK " : "FAIL ") + game + " " + id + ": " + string.Join(", ", Directory.GetFiles(i.ModFolder).Select(IOPath.GetFileName)));
 				}
 				log.WriteLine("OK search mods: " + string.Join(", ", Modrinth.Search("shader", "", "26.3", Kinds.Mod, 0).Take(3).Select(h => h.Title + " " + h.Icon.Substring(0, Math.Min(28, h.Icon.Length)))));
 				var packs = Modrinth.Search("", "", "26.3", Kinds.Pack, 0);
@@ -3053,6 +3094,15 @@ class Launcher : Window {
 				await Task.Delay(1000);
 				Shoot(w, IOPath.Combine(dir, "home.png"));
 				heavy("on the first page");
+				Action<string> cost = where => {
+					double ms = Frost.Watch.Elapsed.TotalMilliseconds, n = Math.Max(1, Frost.Times);
+					check("glass " + where + ": " + (ms / n).ToString("0.00") + " ms a frame, a refresh " + ((Frost.SkyTime.Elapsed.TotalMilliseconds + Frost.BlurTime.Elapsed.TotalMilliseconds) / n * 6).ToString("0.0") + " ms (blur " + (Frost.BlurTime.Elapsed.TotalMilliseconds / n * 6).ToString("0.0") + "), islands " + (Frost.IsleTime.Elapsed.TotalMilliseconds / Math.Max(1, Frost.IsleTimes)).ToString("0") + " ms x " + Frost.IsleTimes, ms / n < 3);
+				};
+				if (Environment.GetEnvironmentVariable("GLASUNE_GLASS") != null) {
+					cost("so far");
+					w.Close();
+					return;
+				}
 				check("the year stands in the sky", NewYear.On && Look.Now.Name == "2027");
 				w.Party();
 				await Task.Delay(1500);
@@ -3125,7 +3175,7 @@ class Launcher : Window {
 				check("memory can be chosen", Click(w, "2 GB") && Store.All().First(x => x.Id == w.now.Id).Memory == 2048);
 				await Task.Delay(300);
 				Shoot(w, IOPath.Combine(dir, "settings.png"));
-				check("checksum list is read", Update.Expected("ab\n" + new string('a', 64) + "  VeyraLauncher.exe\n", "VeyraLauncher.exe") == new string('a', 64) && Update.Expected("x", "VeyraLauncher.exe") == "");
+				check("checksum list is read", Update.Expected("ab\n" + new string('a', 64) + "  GlasuneLauncher.exe\n", "GlasuneLauncher.exe") == new string('a', 64) && Update.Expected("x", "GlasuneLauncher.exe") == "");
 				w.Go("look");
 				await Task.Delay(700);
 				Prefs.Calm = true;
@@ -3297,6 +3347,7 @@ class Launcher : Window {
 				}
 				long late = used();
 				heavy("at the end");
+				cost("over everything");
 				check("memory " + early + " MB, after 80 more pages " + late + " MB", late - early < 80);
 				var show = w.Launch("Test");
 				foreach (int ms in new[] { 700, 330, 260, 700 }) {
@@ -3315,6 +3366,7 @@ class Launcher : Window {
 			var l = app.MainWindow as Launcher;
 			if (l != null) l.Say(e.Exception.Message, true);
 		};
+		Store.Adopt();
 		var win = new Launcher();
 		win.ContentRendered += async delegate { await win.Intro(); };
 		return app.Run(win);
