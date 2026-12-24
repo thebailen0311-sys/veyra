@@ -80,6 +80,11 @@ public final class Toasts extends HudElement {
 		add(Kind.INFO, title, text);
 	}
 
+	/** Something from outside the fight, like a message. */
+	public static void tell(String title, String text) {
+		if (self != null) add(Kind.INFO, title, text);
+	}
+
 	public static void fail(String title, String why) {
 		if (self == null || !self.macros.on) return;
 		add(Kind.OFF, title, Character.toUpperCase(why.charAt(0)) + why.substring(1));

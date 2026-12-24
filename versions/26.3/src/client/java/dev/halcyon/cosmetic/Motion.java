@@ -77,9 +77,9 @@ public final class Motion {
 	/** After the game has posed a player model, or the armour on it. */
 	public static void pose(HumanoidModel<?> m, AvatarRenderState s) {
 		Dance.straighten(m);
+		BadDog.hide(m, s.id);
 		Emotes.Playing playing = Emotes.of(s.id);
-		boolean own = mc.player != null && s.id == mc.player.getId();
-		int style = own ? Cosmetics.walkStyle() : -1;
+		int style = Cosmetics.walkStyle(s.id);
 		Body b = BODIES.get(s.id);
 		if (playing == null && style < 0 && b == null) return;
 		if (b == null) BODIES.put(s.id, b = new Body());
@@ -292,6 +292,7 @@ public final class Motion {
 
 	/** People who left keep no body. */
 	static void tidy() {
+		Outfit.tidy();
 		if (mc.level == null) BODIES.clear();
 		else BODIES.keySet().removeIf(id -> mc.level.getEntity(id) == null);
 	}

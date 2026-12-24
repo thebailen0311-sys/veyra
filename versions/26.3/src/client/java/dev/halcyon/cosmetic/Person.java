@@ -31,7 +31,7 @@ import org.joml.Vector3f;
 
 /**
  * A model of a real person in place of the block figure. It is read from config/veyra-person and stays on this
- * computer. Eleven bones follow the game's six parts; the skin is bent with dual quaternions, which keep their
+ * computer unless you choose to share it. Eleven bones follow the game's six parts; the skin is bent with dual quaternions, which keep their
  * length, so no joint pinches or stretches. The model counts in centimetres: x to its left, y up, z forward.
  */
 public final class Person extends Module {
@@ -43,15 +43,26 @@ public final class Person extends Module {
 	private static final float UNIT = 1 / 93.75F;
 
 	private static Person self;
-	private static Mesh mesh;
+	/** The one that is being worked with, and your own. */
+	private static Mesh mesh, own;
 	private static boolean tried;
 
-	private final Setting.Range tall = range("Height", "170 cm is the real one", 170, 150, 190, 1, " cm");
+	/** Made up, by tools/characters.py; files and how large they are beside a person of 170 cm. */
+	public static final int TUNG = 0, TITAN = 1, CHEF = 2;
+	private static final String[] CAST = {"tung", "titan", "chef"};
+	private static final float[] SIZE = {1.04F, 1.13F, 1.03F};
+	private static final Mesh[] cast = new Mesh[3];
+	private static final boolean[] called = new boolean[3];
+	private final Setting.Choice who = choice("Character", "Yourself needs your own files; the others come with Veyra", 0, "Yourself", "Tung Tung Tung Sahur", "Big Guy", "Fat Guy");
+
+	private final Setting.Range tall = range("Height", "170 cm is the usual one", 170, 150, 190, 1, " cm");
 	private final Setting.Toggle hand = toggle("Arm in first person", "Your own arm instead of the block one", true);
 
+	private final Setting.Toggle shared = toggle("Others see it", "For Yourself: sends your model, face included, to everyone with Veyra on Tide MC, and they could keep a copy. Everyone else there sees a figure of blocks in its colours. The characters are always seen", false);
+
 	private Person() {
-		super("My Model", "Turns you into your own 3D model", Category.COSMETICS, false);
-		action("Files", "person.bin and person.png in veyra-person. They never leave this computer", () -> "Folder", () -> {
+		super("My Model", "Turns you into a 3D model: your own, or one of the characters", Category.COSMETICS, false);
+		action("Files", "person.bin and person.png in veyra-person. They stay on this computer unless you turn on Others see it", () -> "Folder", () -> {
 			try {
 				Files.createDirectories(folder());
 				com.mojang.blaze3d.Blaze3D.openPath(folder());
@@ -71,33 +82,210 @@ public final class Person extends Module {
 
 	@Override
 	protected void onEnable() {
-		if (mesh == null) tried = false;
+		if (own == null) tried = false;
 	}
 
 	/** Switched on, and the model could be read. */
 	public static boolean on() {
 		if (self == null || !self.enabled()) return false;
+		if (self.who.index > 0) return cast(self.who.index - 1) != null;
 		if (!tried) {
 			tried = true;
 			try {
-				mesh = Mesh.read(folder());
+				own = Mesh.read(folder());
+				own.ready("");
 			} catch (Exception e) {
 				Halcyon.LOG.warn("The model in {} could not be read", folder(), e);
 				Toasts.fail(self.name, "no model in config/veyra-person");
 			}
 		}
-		return mesh != null;
+		return own != null;
+	}
+
+	/** What you are drawn as; only after on(). */
+	private static Mesh mine() {
+		return self.who.index > 0 ? cast[self.who.index - 1] : own;
+	}
+
+	private static float height() {
+		return self.tall.f() * (self.who.index > 0 ? SIZE[self.who.index - 1] : 1);
+	}
+
+	/** One of the characters, or null while it is still being read. */
+	static Mesh cast(int which) {
+		if (cast[which] != null || called[which]) return cast[which];
+		called[which] = true;
+		java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+			try (var picture = Person.class.getResourceAsStream("/assets/halcyon/person/" + CAST[which] + ".png")) {
+				return Mesh.of(bytes(which, ".bin"), picture, 60000);
+			} catch (IOException | RuntimeException e) {
+				Halcyon.LOG.warn("The character {} could not be read", CAST[which], e);
+				return null;
+			}
+		}).thenAcceptAsync(m -> {
+			if (m == null) return;
+			m.coarse = 2;
+			m.paint();
+			m.ready(CAST[which] + "_");
+			cast[which] = m;
+		}, Minecraft.getInstance());
+		return null;
+	}
+
+	public static boolean prepare(int which) {
+		return cast(which) != null;
+	}
+
+	private static byte[] bytes(int which, String end) throws IOException {
+		try (var in = Person.class.getResourceAsStream("/assets/halcyon/person/" + CAST[which] + end)) {
+			if (in == null) throw new IOException("missing");
+			return in.readAllBytes();
+		}
 	}
 
 	public static boolean replaces(int entity) {
 		Minecraft mc = Minecraft.getInstance();
-		return mc.player != null && entity == mc.player.getId() && on();
+		return mc.player != null && which(entity) != null;
+	}
+
+	/** The model this player is drawn as, or null. */
+	private static Mesh which(int entity) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null || mc.level == null) return null;
+		if (entity == mc.player.getId()) {
+			if (!on()) return null;
+			Mesh m = mine();
+			m.tall = height();
+			return m;
+		}
+		if (!(mc.level.getEntity(entity) instanceof net.minecraft.world.entity.player.Player p)) return null;
+		Path file = dev.halcyon.misc.Social.model(p.getUUID());
+		if (file == null) return null;
+		// These two are not for a real person, here as with your own.
+		if (Emotes.of(entity) != null && (Emotes.of(entity).emote() == Emotes.Emote.TWERK || Emotes.of(entity).emote() == Emotes.Emote.BAD_DOG)) return null;
+		Mesh m = other(file);
+		if (m != null) m.tall = dev.halcyon.misc.Social.tall(p.getUUID());
+		return m;
+	}
+
+	private static boolean use(AvatarRenderState s) {
+		Mesh m = which(s.id);
+		if (m != null) mesh = m;
+		return m != null;
+	}
+
+	// ---- shared ones ----
+
+	private static final int SHARED = 0x564D4431, AT_ONCE = 6;
+	/** By their file, the one not seen for longest first. */
+	private static final java.util.LinkedHashMap<Path, Mesh> OTHERS = new java.util.LinkedHashMap<>(8, 0.75F, true);
+	private static final java.util.Set<Path> LOADING = new java.util.HashSet<>(), BROKEN = new java.util.HashSet<>();
+
+	private static Mesh other(Path file) {
+		Mesh have = OTHERS.get(file);
+		if (have != null || BROKEN.contains(file) || LOADING.size() > 1 || !LOADING.add(file)) return have;
+		java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+			try {
+				return Mesh.unpack(Files.readAllBytes(file));
+			} catch (IOException | RuntimeException e) {
+				Halcyon.LOG.warn("A shared model could not be read: {}", e.toString());
+				return null;
+			}
+		}).thenAcceptAsync(m -> {
+			LOADING.remove(file);
+			if (m == null) {
+				BROKEN.add(file);
+				return;
+			}
+			m.ready(file.getFileName().toString().substring(0, 16) + "_");
+			OTHERS.put(file, m);
+			// Not while the game may still draw it: only what nobody has asked for in a while goes.
+			for (var i = OTHERS.values().iterator(); OTHERS.size() > AT_ONCE && i.hasNext(); ) {
+				Mesh old = i.next();
+				if (System.nanoTime() - old.asked < 5_000_000_000L) break;
+				i.remove();
+				old.release();
+			}
+		}, Minecraft.getInstance());
+		return null;
+	}
+
+	private static String packed = "", packedName = "";
+	private static Path packedFile;
+	private static volatile boolean packing;
+
+	/** Tells the others about your model, or that there is none (any more). */
+	public static void share(dev.halcyon.misc.Link link) {
+		if (self == null || packing) return;
+		int who = self.who.index;
+		if (!self.enabled() || who == 0 && !self.shared.on || !on()) {
+			link.model("", null, 170);
+			return;
+		}
+		packing = true;
+		float tall = height();
+		java.util.concurrent.CompletableFuture.runAsync(() -> {
+			try {
+				Path bin = folder().resolve("person.bin"), png = folder().resolve("person.png");
+				String now = who > 0 ? CAST[who - 1] : Files.getLastModifiedTime(bin) + " " + Files.size(bin) + " " + Files.getLastModifiedTime(png) + " " + Files.size(png);
+				if (!now.equals(packed)) {
+					byte[] all = who > 0 ? pack(bytes(who - 1, ".bin"), bytes(who - 1, ".png")) : pack(Files.readAllBytes(bin), Files.readAllBytes(png));
+					if (all.length > dev.halcyon.misc.Link.MOST_MODEL) throw new IOException("too large to share");
+					Path to = Path.of(System.getProperty("user.home"), ".veyra", "own.model");
+					Files.createDirectories(to.getParent());
+					Files.write(to, all);
+					packedFile = to;
+					packedName = dev.halcyon.misc.Link.sha(all).substring(0, 40);
+					packed = now;
+				}
+				Minecraft.getInstance().execute(() -> {
+					if (self.enabled() && self.who.index == who && (who > 0 || self.shared.on)) link.model(packedName, packedFile, tall);
+				});
+			} catch (IOException | RuntimeException e) {
+				Halcyon.LOG.warn("Your model could not be shared: {}", e.toString());
+			} finally {
+				packing = false;
+			}
+		});
+	}
+
+	/** The model as it is, the picture at half its size: enough for everybody who does not look out of its eyes. */
+	private static byte[] pack(byte[] bin, byte[] png) throws IOException {
+		var model = new java.io.ByteArrayOutputStream();
+		try (var zip = new java.util.zip.GZIPOutputStream(model)) {
+			zip.write(bin);
+		}
+		Path half = Files.createTempFile("veyra", ".png");
+		try (var in = new java.io.ByteArrayInputStream(png); NativeImage whole = NativeImage.read(in)) {
+			if (whole.getWidth() > 1024) try (NativeImage small = Mesh.half(whole)) {
+				small.writeToFile(half);
+			}
+			else whole.writeToFile(half);
+			byte[] picture = Files.readAllBytes(half);
+			return ByteBuffer.allocate(8 + model.size() + picture.length).putInt(SHARED).putInt(model.size()).put(model.toByteArray()).put(picture).array();
+		} finally {
+			Files.deleteIfExists(half);
+		}
 	}
 
 	// ---- the model ----
 
 	private static final class Mesh {
 		int count, quads;
+		float tall = 170;
+		/** 1 when its largest picture is half the size of your own. */
+		int coarse;
+		/** How far its back is behind the middle, in centimetres. */
+		float deep;
+		/** Everything but what it carries in its right hand; null when it carries nothing. */
+		int[] bare;
+		/** Its colours with the picture worked in, for where it is drawn without one. */
+		int[] painted;
+		long asked;
+		final NativeImage[] image = new NativeImage[LEVELS];
+		/** Several, because the game draws later than it asks, and the inventory shows you a second time. */
+		final float[][] bent = new float[4][];
+		int turn;
 		float[] at, normal, weight, uv;
 		int[] color, corner, limb;
 		byte[] bone, part;
@@ -109,12 +297,37 @@ public final class Person extends Module {
 		final int[][] arm = new int[2][];
 
 		static Mesh read(Path folder) throws IOException {
-			ByteBuffer in = ByteBuffer.wrap(Files.readAllBytes(folder.resolve("person.bin"))).order(ByteOrder.LITTLE_ENDIAN);
+			try (var file = Files.newInputStream(folder.resolve("person.png"))) {
+				return of(Files.readAllBytes(folder.resolve("person.bin")), file, 200000);
+			}
+		}
+
+		/** Somebody else's: nothing in it is believed. */
+		static Mesh unpack(byte[] all) throws IOException {
+			ByteBuffer in = ByteBuffer.wrap(all);
+			if (all.length < 64 || in.getInt() != SHARED) throw new IOException("not a shared model");
+			int size = in.getInt(), from = 8 + size;
+			if (size < 16 || size > all.length - 48) throw new IOException("the model is damaged");
+			byte[] raw;
+			try (var zip = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(all, 8, size))) {
+				raw = zip.readNBytes(16 << 20);
+			}
+			in.order(ByteOrder.BIG_ENDIAN);
+			int wide = in.getInt(from + 16), high = in.getInt(from + 20);
+			if (in.getLong(from) != 0x89504E470D0A1A0AL || wide < 64 || high < 64 || wide > 2048 || high > 2048) throw new IOException("not a picture for a model");
+			Mesh m = of(raw, new java.io.ByteArrayInputStream(all, from, all.length - from), 60000);
+			m.coarse = wide <= 512 ? 2 : wide <= 1024 ? 1 : 0;
+			return m;
+		}
+
+		private static Mesh of(byte[] raw, java.io.InputStream picture, int most) throws IOException {
+			if (raw.length < 12) throw new IOException("not a model file");
+			ByteBuffer in = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
 			if (in.getInt() != 0x314D5056) throw new IOException("not a model file");
 			Mesh m = new Mesh();
 			m.count = in.getInt();
 			m.quads = in.getInt();
-			if (m.count < 1 || m.count > 200000 || m.quads < 1 || m.quads > 200000 || in.remaining() != (BONES + 1) * 12 + m.count * 49 + m.quads * 48) throw new IOException("the model file is damaged");
+			if (m.count < 1 || m.count > most || m.quads < 1 || m.quads > most || in.remaining() != (BONES + 1) * 12 + m.count * 49 + m.quads * 48) throw new IOException("the model file is damaged");
 			for (int i = 0; i < BONES; i++) m.joint[i] = new Vector3f(in.getFloat(), in.getFloat(), in.getFloat());
 			m.palm.set(in.getFloat(), in.getFloat(), in.getFloat());
 			m.at = floats(in, m.count * 3);
@@ -125,6 +338,18 @@ public final class Person extends Module {
 			in.get(m.part = new byte[m.count]);
 			m.corner = ints(in, m.quads * 4);
 			m.uv = floats(in, m.quads * 8);
+			// A spot nowhere would be a hole in the whole picture.
+			for (float[] some : new float[][] {m.at, m.normal, m.weight, m.uv}) for (float f : some) if (!(Math.abs(f) < 1000)) throw new IOException("the model is damaged");
+			for (Vector3f j : m.joint) if (!(j.length() < 1000)) throw new IOException("the model is damaged");
+			if (!(m.palm.length() < 1000)) throw new IOException("the model is damaged");
+			for (int v = 0; v < m.count; v++) {
+				float w = 0;
+				for (int k = 0; k < 4; k++) {
+					if (m.weight[v * 4 + k] < 0) throw new IOException("the model is damaged");
+					w += m.weight[v * 4 + k];
+				}
+				if (w < 0.5F || w > 1.5F) throw new IOException("the model is damaged");
+			}
 			for (byte b : m.bone) if (b < 0 || b >= BONES) throw new IOException("unknown bone");
 			for (int c : m.corner) if (c < 0 || c >= m.count) throw new IOException("unknown vertex");
 			for (int side = 0; side < 2; side++) {
@@ -134,18 +359,41 @@ public final class Person extends Module {
 					return true;
 				}).toArray();
 			}
-			try (var file = Files.newInputStream(folder.resolve("person.png"))) {
-				NativeImage picture = NativeImage.read(file);
-				for (int i = 0; i < LEVELS; i++) {
-					NativeImage next = i + 1 < LEVELS ? half(picture) : null, now = picture;
-					Identifier id = Identifier.fromNamespaceAndPath("halcyon", "person_" + i);
-					Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "Veyra person", now));
-					m.picture[i] = id;
-					m.type[i] = Cosmetics.person(id);
-					picture = next;
-				}
-			}
+			int[] bare = IntStream.range(0, m.quads).filter(q -> {
+				int v = m.corner[q * 4];
+				return m.part[v] != 2 || Math.abs(m.at[v * 3 + 2]) < 10;
+			}).toArray();
+			// A little is only a sleeve that stands out.
+			if (m.quads - bare.length > 200) m.bare = bare;
+			for (int v = 0; v < m.count; v++) if (m.part[v] == 3 && m.at[v * 3 + 1] > 110 && m.at[v * 3 + 1] < 140 && Math.abs(m.at[v * 3]) < 8) m.deep = Math.max(m.deep, -m.at[v * 3 + 2]);
+			m.image[0] = NativeImage.read(picture);
+			for (int i = 1; i < LEVELS; i++) m.image[i] = half(m.image[i - 1]);
 			return m;
+		}
+
+		void paint() {
+			painted = color.clone();
+			NativeImage p = image[1];
+			for (int i = 0; i < corner.length; i++) {
+				int v = corner[i], t = p.getPixel(Mth.floor(uv[i * 2] * p.getWidth()) & p.getWidth() - 1, Mth.floor(uv[i * 2 + 1] * p.getHeight()) & p.getHeight() - 1) & 255, c = color[v];
+				painted[v] = 0xFF000000 | (c >> 16 & 255) * t / 255 << 16 | (c >> 8 & 255) * t / 255 << 8 | (c & 255) * t / 255;
+			}
+		}
+
+		/** Gives the pictures to the game, on its own thread. */
+		void ready(String name) {
+			for (int i = 0; i < LEVELS; i++) {
+				NativeImage now = image[i];
+				Identifier id = Identifier.fromNamespaceAndPath("halcyon", "person_" + name + i);
+				Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "Veyra person", now));
+				picture[i] = id;
+				type[i] = Cosmetics.person(id);
+				image[i] = null;
+			}
+		}
+
+		void release() {
+			for (Identifier id : picture) Minecraft.getInstance().getTextureManager().release(id);
 		}
 
 		private boolean belongs(int v, int want, int upper) {
@@ -309,15 +557,16 @@ public final class Person extends Module {
 
 	// ---- the skin ----
 
-	/** Several, because the game draws later than it asks, and the inventory shows you a second time. */
-	private static final float[][] BENT = new float[4][];
-	private static int turn;
-
 	private static float[] skin() {
 		Mesh m = mesh;
-		turn = (turn + 1) % BENT.length;
-		if (BENT[turn] == null || BENT[turn].length != m.count * 6) BENT[turn] = new float[m.count * 6];
-		float[] out = BENT[turn], real = new float[BONES * 4], dual = new float[BONES * 4];
+		m.turn = (m.turn + 1) % m.bent.length;
+		m.asked = System.nanoTime();
+		if (m.bent[m.turn] == null) m.bent[m.turn] = new float[m.count * 6];
+		return skin(m, m.bent[m.turn]);
+	}
+
+	private static float[] skin(Mesh m, float[] out) {
+		float[] real = new float[BONES * 4], dual = new float[BONES * 4];
 		for (int b = 0; b < BONES; b++) {
 			Quaternionf q = TURN[b];
 			Vector3f t = q.transform(new Vector3f(m.joint[b])).negate().add(PLACE[b]);
@@ -380,11 +629,10 @@ public final class Person extends Module {
 	}
 
 	private static float unit() {
-		return UNIT * self.tall.f() / 170;
+		return UNIT * mesh.tall / 170;
 	}
 
-	private static void draw(float[] at, int[] quads, float unit, float up, PoseStack.Pose pose, VertexConsumer out, int light, boolean hurt) {
-		Mesh m = mesh;
+	private static void draw(Mesh m, float[] at, int[] quads, float unit, float up, PoseStack.Pose pose, VertexConsumer out, int light, boolean hurt) {
 		Vector3f p = new Vector3f(), n = new Vector3f();
 		int total = quads == null ? m.quads : quads.length;
 		for (int i = 0; i < total; i++) {
@@ -400,14 +648,17 @@ public final class Person extends Module {
 	}
 
 	static void submit(HumanoidModel<?> model, PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState s) {
+		if (!use(s)) return;
+		Mesh m = mesh;
 		bones(model, s);
 		float[] at = skin();
 		float unit = unit(), far = (float) Math.sqrt(s.distanceToCameraSq);
-		int level = Mth.clamp((int) (Math.log(Math.max(1, far * 2.3F)) / Math.log(2)), 0, LEVELS - 1);
+		int level = Mth.clamp((int) (Math.log(Math.max(1, far * 2.3F)) / Math.log(2)) - m.coarse, 0, LEVELS - 1);
 		boolean hurt = s.hasRedOverlay;
+		int[] quads = s.rightHandItemState.isEmpty() ? null : m.bare;
 		pose.pushPose();
 		model.root().translateAndRotate(pose);
-		out.submitCustomGeometry(pose, mesh.type[level], (where, vertices) -> draw(at, null, unit, 1.5F, where, vertices, light, hurt));
+		out.submitCustomGeometry(pose, m.type[level], (where, vertices) -> draw(m, at, quads, unit, 1.5F, where, vertices, light, hurt));
 		pose.popPose();
 	}
 
@@ -420,6 +671,7 @@ public final class Person extends Module {
 
 	/** Where the game puts a held item; it expects the hand ten pixels below the shoulder. */
 	public static void hand(HumanoidModel<?> model, AvatarRenderState s, boolean left, PoseStack pose) {
+		if (!use(s)) return;
 		bones(model, s);
 		model.root().translateAndRotate(pose);
 		frame(pose, left ? ARM_L + 1 : ARM_R + 1, new Quaternionf().rotationZ(left ? OUT : -OUT), left ? mesh.palm.x : -mesh.palm.x, mesh.palm.y, mesh.palm.z);
@@ -428,20 +680,91 @@ public final class Person extends Module {
 
 	/** For headwear, which sits half a block above the neck of the block figure. */
 	static void head(HumanoidModel<?> model, AvatarRenderState s, PoseStack pose) {
+		if (!use(s)) return;
 		bones(model, s);
 		frame(pose, HEAD, new Quaternionf(), 0, 171, -1);
 		pose.translate(0, 0.5F, 0);
 	}
 
 	static void back(HumanoidModel<?> model, AvatarRenderState s, PoseStack pose) {
+		if (!use(s)) return;
 		bones(model, s);
-		frame(pose, CHEST, new Quaternionf(), 0, 146, -1);
+		frame(pose, CHEST, new Quaternionf(), 0, 146, -1 - Math.max(0, mesh.deep - 14));
+	}
+
+	// ---- on a stage of its own, for the finishers ----
+
+	/** Angles of a pose: up in cm (from its feet, or of the hips when LOOSE), then in radians; arms count forward, out and up at the elbow. */
+	public static final int UP = 0, LEAN = 1, CHEST_LEAN = 2, TWIST = 3, NOD = 4, RIGHT = 5, LEFT = 9, THIGH_R = 13, KNEE_R = 14, THIGH_L = 15, KNEE_L = 16, LOOSE = 17, POSE = 18;
+	private static float[] stage = new float[0];
+	private static double[] set = new double[0];
+	private static int[] lit = new int[0];
+
+	/** Draws a character on the ground at a place. Flat squeezes it, 1 is as it is. False while it is still being read. */
+	public static boolean stage(int which, float[] pose, double x, double y, double z, double yaw, double scale, double flat) {
+		Mesh m = cast(which);
+		if (m == null) return false;
+		mesh = m;
+		TURN[HIPS].rotationX(pose[LEAN]);
+		TURN[CHEST].set(TURN[HIPS]).rotateY(pose[TWIST]).rotateX(pose[CHEST_LEAN]);
+		TURN[HEAD].set(TURN[CHEST]).rotateY(-pose[TWIST] * 0.7F).rotateX(pose[NOD]);
+		for (int i = 0; i < 2; i++) {
+			float side = i == 0 ? 1 : -1;
+			int a = i == 0 ? RIGHT : LEFT, l = i == 0 ? THIGH_R : THIGH_L;
+			Quaternionf rest = new Quaternionf().rotationZ(side * OUT), arm = new Quaternionf(TURN[CHEST]).rotateX(-pose[a]).rotateZ(-side * pose[a + 1]);
+			TURN[ARM_R + i * 2].set(arm).mul(rest);
+			TURN[ARM_R + i * 2 + 1].set(arm).rotateX(-pose[a + 2]).rotateZ(-side * pose[a + 3]).mul(rest);
+			TURN[LEG_R + i * 2].set(TURN[HIPS]).rotateX(-pose[l]);
+			TURN[LEG_R + i * 2 + 1].set(TURN[LEG_R + i * 2]).rotateX(pose[l + 1]);
+		}
+		PLACE[HIPS].set(m.joint[HIPS]);
+		if (pose[LOOSE] > 0) PLACE[HIPS].y = 0;
+		place();
+		PLACE[HIPS].y += pose[UP] + (pose[LOOSE] > 0 ? 0 : 8.5F - Math.min(foot(LEG_R + 1), foot(LEG_L + 1)));
+		place();
+		if (stage.length < m.count * 6) stage = new float[m.count * 6];
+		float[] at = skin(m, stage);
+		double tall = scale * SIZE[which] * 0.01 * flat, wide = scale * SIZE[which] * 0.01 / Math.sqrt(flat), sin = Math.sin(yaw), cos = Math.cos(yaw);
+		var level = Minecraft.getInstance().level;
+		double day = 0.35 + 0.65 * level.getMaxLocalRawBrightness(net.minecraft.core.BlockPos.containing(x, y + 1, z)) / 15.0;
+		if (set.length < m.count * 6) {
+			set = new double[m.count * 6];
+			lit = new int[m.count];
+		}
+		double[] put = set;
+		int[] color = lit;
+		int pieces = 8;
+		IntStream.range(0, pieces).parallel().forEach(piece -> {
+			for (int v = (int) ((long) m.count * piece / pieces), end = (int) ((long) m.count * (piece + 1) / pieces); v < end; v++) {
+				int o = v * 6, c = m.painted[v];
+				double nx = at[o + 3] * cos + at[o + 5] * sin, nz = -at[o + 3] * sin + at[o + 5] * cos;
+				put[o] = x + (at[o] * cos + at[o + 2] * sin) * wide;
+				put[o + 1] = y + at[o + 1] * tall;
+				put[o + 2] = z + (-at[o] * sin + at[o + 2] * cos) * wide;
+				put[o + 3] = nx;
+				put[o + 4] = at[o + 4];
+				put[o + 5] = nz;
+				double shade = day * Mth.clamp(0.68 + 0.30 * at[o + 4] + 0.10 * nx + 0.06 * nz, 0.34, 1);
+				color[v] = 0xFF000000 | (int) ((c >> 16 & 255) * shade) << 16 | (int) ((c >> 8 & 255) * shade) << 8 | (int) ((c & 255) * shade);
+			}
+		});
+		for (int q = 0; q < m.quads; q++) {
+			int o = m.corner[q * 4] * 6;
+			// Moved back a little: another corner can still be seen when the first just cannot.
+			if (!dev.halcyon.render.World3D.faces(put[o] - put[o + 3] * 1.4, put[o + 1] - put[o + 4] * 1.4, put[o + 2] - put[o + 5] * 1.4, put[o + 3], put[o + 4], put[o + 5])) continue;
+			for (int k = 0; k < 4; k++) {
+				int v = m.corner[q * 4 + k];
+				o = v * 6;
+				dev.halcyon.render.World3D.solid(put[o], put[o + 1], put[o + 2], color[v]);
+			}
+		}
+		return true;
 	}
 
 	/** Your arm in first person. False leaves it to the game. */
 	public static boolean arm(PoseStack pose, SubmitNodeCollector out, int light, boolean left) {
 		if (!on() || !self.hand.on) return false;
-		Mesh m = mesh;
+		Mesh m = mesh = mine();
 		int upper = left ? ARM_L : ARM_R;
 		for (int b = 0; b < BONES; b++) {
 			TURN[b].rotationZ((left ? -1 : 1) * OUT);
@@ -453,7 +776,7 @@ public final class Person extends Module {
 		pose.pushPose();
 		pose.translate((left ? 5.5F : -5.5F) / 16, 2 / 16F + 0.60F - down, 0);
 		pose.rotate(new Quaternionf().rotationZ(left ? -0.1F : 0.1F));
-		out.submitCustomGeometry(pose, m.type[1], (where, vertices) -> draw(at, m.arm[left ? 0 : 1], unit, 0, where, vertices, light, false));
+		out.submitCustomGeometry(pose, m.type[1], (where, vertices) -> draw(m, at, m.arm[left ? 0 : 1], unit, 0, where, vertices, light, false));
 		pose.popPose();
 		return true;
 	}

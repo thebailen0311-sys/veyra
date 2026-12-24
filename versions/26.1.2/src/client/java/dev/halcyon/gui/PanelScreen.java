@@ -51,6 +51,7 @@ public final class PanelScreen extends GlassScreen {
 		}
 		all.add(new Page("Configs", "g/configs", null, null));
 		all.add(new Page("Hud", "g/hud", null, null));
+		all.add(new Page("Friends", "friends", null, null));
 		if (!Edition.LEGIT) all.add(new Page("Preview", "g/visuals", null, null));
 		return all;
 	}
@@ -143,6 +144,7 @@ public final class PanelScreen extends GlassScreen {
 		Sounds.play("click");
 		if (p.title.equals("Hud")) leave(new LayoutScreen());
 		else if (p.title.equals("Preview")) leave(new PreviewScreen());
+		else if (p.title.equals("Friends")) leave(new FriendsScreen());
 		else turn(i);
 	}
 

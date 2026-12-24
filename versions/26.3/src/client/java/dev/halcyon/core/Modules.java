@@ -85,6 +85,7 @@ public final class Modules {
 		dev.halcyon.cosmetic.Cosmetics.register();
 		HudModules.register();
 		dev.halcyon.misc.Speed.register();
+		dev.halcyon.misc.Social.register();
 		spar = add(new SparModule());
 	}
 

@@ -150,6 +150,11 @@ void main() {
     cover = 0.85;
 #endif
 
+#ifdef SOLID
+    a = 1.0;
+    cover = 1.0;
+#endif
+
 #ifdef FLAME
     // One tongue of fire. The whole part of uv.x is its own seed, so no two burn alike.
     float seed = floor(uv.x / 4.0 + 0.5), x = uv.x - seed * 4.0, y = uv.y;

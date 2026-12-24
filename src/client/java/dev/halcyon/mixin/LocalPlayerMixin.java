@@ -17,6 +17,21 @@ abstract class LocalPlayerMixin {
 		if (Modules.trigger.releasingSprint()) cir.setReturnValue(false);
 	}
 
+	/** Override yaw + keys BEFORE aiStep so sprint-jump boost and moveRelative use MoveFix yaw. */
+	@Inject(method = "tick", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/player/AbstractClientPlayer;tick()V"))
+	private void halcyon$preAiStep(CallbackInfo ci) {
+		Look.preAiStep((LocalPlayer) (Object) this);
+	}
+
+	/** Restore camera yaw + real keys after aiStep; input.keyPresses already has corrected keys. */
+	@Inject(method = "tick", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/player/AbstractClientPlayer;tick()V",
+		shift = At.Shift.AFTER))
+	private void halcyon$postAiStep(CallbackInfo ci) {
+		Look.postAiStep((LocalPlayer) (Object) this);
+	}
+
 	@Inject(method = "sendPosition", at = @At("HEAD"))
 	private void halcyon$spearDirection(CallbackInfo ci) {
 		Look.push((LocalPlayer) (Object) this, true);

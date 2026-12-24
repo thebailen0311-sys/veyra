@@ -87,9 +87,23 @@ public final class VisualModules {
 	private static void engage(LivingEntity e, long millis) {
 		opponentUntil = Math.max(opponent == e ? opponentUntil : 0, System.currentTimeMillis() + millis);
 		opponent = e;
+		Kills.fight(e);
+	}
+
+	static void fell(Vec3 at, int id) {
+		if (!finisher.enabled()) return;
+		finisher.add(at);
+		Shared.tell(3, at, at, 1, id);
+	}
+
+	/** What others with Veyra may see too. */
+	static Map<String, Module> shown() {
+		return Map.of("trail", trail, "jumps", jumps, "flames", flames, "slam", slam, "burst", burst, "finisher", finisher, "shots", shots);
 	}
 
 	public static void reset() {
+		Shared.clear();
+		Kills.clear();
 		if (opponent == null && healthOf < 0 && trail.paths.isEmpty() && shots.paths.isEmpty()) return;
 		opponent = null;
 		healthOf = -1;
@@ -114,6 +128,7 @@ public final class VisualModules {
 		if (smash && slam.enabled()) slam.add(target.position(), Math.min(1.9, 0.9 + player.fallDistance / 14));
 		if (flames.enabled()) flames.hit(living, smash);
 		numbers.nextCrit = crit || smash;
+		Shared.tell(smash ? 2 : crit ? 1 : 0, at, target.position(), Math.min(1.9, 0.9 + player.fallDistance / 14), target.getId());
 	}
 
 	/** Seconds since start; small enough to keep precision in float maths. */
@@ -136,12 +151,13 @@ public final class VisualModules {
 		LivingEntity aimed = Modules.spear.target() != null ? Modules.spear.target() : Modules.aim.target();
 		if (aimed != null) engage(aimed, 1200);
 
+		Kills.tick();
 		LivingEntity foe = opponent();
 		if (foe != null) {
 			float hp = foe.getHealth() + foe.getAbsorptionAmount();
 			if (healthOf == foe.getId()) {
 				if (health - hp > 0.05F && numbers.enabled()) numbers.add(foe, health - hp);
-				if (health > 0 && foe.isDeadOrDying() && finisher.enabled()) finisher.add(foe.position());
+				if (health > 0 && foe.isDeadOrDying()) Kills.empty(foe);
 			}
 			healthOf = foe.getId();
 			health = foe.isDeadOrDying() ? 0 : hp;
@@ -150,6 +166,7 @@ public final class VisualModules {
 		jumps.tick();
 		shots.tick();
 		flames.tick();
+		Shared.tick();
 		Esp.tick();
 	}
 
@@ -165,6 +182,7 @@ public final class VisualModules {
 		shots.render(partial);
 		if (pearl.enabled()) pearl.render(partial);
 		flames.render();
+		Shared.render(partial);
 		Swing.render();
 		Guide.render(partial);
 		Ambience.render();
@@ -498,25 +516,178 @@ public final class VisualModules {
 	}
 
 	static final class Finisher extends Module {
+		private final Setting.Choice style = choice("Style", "", 0, "Lightning", "Tung Tung Tung", "Ground Pound", "Belly Flop");
 		private final Setting.Tint tint = tint("Colour", "", 2);
 		private final Setting.Range size = range("Size", "", 1, 0.4, 2, 0.1, "×");
-		private final Setting.Toggle bolts = toggle("Lightning", "", true);
-		private final Setting.Toggle souls = toggle("Rising trails", "", true);
+		private final Setting.Toggle bolts = when(toggle("Lightning", "", true), () -> style.index == 0);
+		private final Setting.Toggle souls = when(toggle("Rising trails", "", true), () -> style.index == 0);
+		private final Setting.Toggle loud = when(toggle("Sounds", "", true), () -> style.index > 0);
 		private static final double TIME = 2.2;
 		final ArrayDeque<double[]> list = new ArrayDeque<>();
 
 		Finisher() {
-			super("Finisher", "Lightning and rising souls where an opponent falls", Category.VISUALS, true);
+			super("Finisher", "Lightning, or a character that shows up where an opponent falls", Category.VISUALS, true);
 			bold();
 		}
 
 		void add(Vec3 at) {
 			if (list.size() >= 4) list.removeFirst();
-			list.add(new double[] {at.x, at.y, at.z, now()});
+			// Turned so that you see it from the side and a little from the front.
+			double yaw = mc.player == null ? 0 : Math.atan2(at.x - mc.player.getX(), at.z - mc.player.getZ()) + 1.95;
+			list.add(new double[] {at.x, at.y, at.z, now(), yaw, 0});
+		}
+
+		// up, lean, chest, twist, nod, right arm: forward, out, elbow forward, elbow up, left arm, right thigh, knee, left thigh, knee, loose
+		private static final float[] RAISED = {0, -0.10F, -0.12F, -0.35F, 0.10F, 2.75F, 0.15F, 0.55F, 0, 0.5F, 0.35F, 0.9F, 0, -0.15F, 0.10F, 0.35F, 0.25F, 0};
+		private static final float[] STRUCK = {0, 0.42F, 0.22F, 0.40F, -0.25F, 0.35F, 0.05F, 0.10F, 0, -0.4F, 0.45F, 0.6F, 0, 0.10F, 0.35F, 0.85F, 0.75F, 0};
+		private static final float[] PROUD = {0, -0.04F, -0.05F, 0.10F, 0, 0.5F, 0.35F, 1.5F, 0, 0, 0.55F, 1.2F, 0.6F, 0, 0.03F, 0.05F, 0.05F, 0};
+		private static final float[] DIVING = {0, 0.25F, 0.20F, 0, 0.15F, 2.6F, 0.35F, 0.4F, 0, 2.6F, 0.35F, 0.4F, 0, 0.9F, 1.5F, 0.6F, 1.2F, 0};
+		private static final float[] LANDED = {0, 0.75F, 0.40F, 0.15F, -0.45F, 0.85F, 0.05F, 0.10F, 0, -0.7F, 0.9F, 0.2F, 0, 1.75F, 1.75F, 0.55F, 1.75F, 0};
+		private static final float[] FLEXING = {0, -0.05F, -0.08F, 0, -0.05F, 0, 1.55F, 0, 1.95F, 0, 1.55F, 0, 1.95F, 0.05F, 0.05F, 0.05F, 0.05F, 0};
+		private static final float[] FLAT = {0, 1.57F, -0.05F, 0, -0.55F, 0.6F, 1.35F, 0.2F, 0, 0.6F, 1.35F, 0.2F, 0, -0.12F, 0.25F, -0.12F, 0.25F, 1};
+		private static final double[] HITS = {0.75, 1.2, 1.65};
+		private final float[] pose = new float[dev.halcyon.cosmetic.Person.POSE];
+
+		private void between(float[] a, float[] b, double k) {
+			float w = (float) Mth.clamp(k, 0, 1);
+			w *= w * (3 - 2 * w);
+			for (int i = 0; i < pose.length; i++) pose[i] = a[i] + (b[i] - a[i]) * w;
+		}
+
+		private void sound(double[] f, net.minecraft.sounds.SoundEvent what, double volume, double pitch) {
+			if (loud.on) mc.level.playLocalSound(f[0], f[1], f[2], what, net.minecraft.sounds.SoundSource.PLAYERS, (float) volume, (float) pitch, false);
+		}
+
+		/** A ring that runs outwards from a blow, and its light. */
+		private void blow(double[] f, double since, double power) {
+			if (since < 0 || since > 0.9) return;
+			double k = 1 - since / 0.9;
+			World3D.shock(f[0], f[1] + 0.05, f[2], 0.2 + power * easeOut(since * 1.4), glow(tint.b(), k));
+			World3D.shock(f[0], f[1] + 0.06, f[2], 0.1 + power * 0.6 * easeOut(since * 1.1), glow(tint.a(), k * 0.7));
+			World3D.flare(f[0], f[1] + 0.35, f[2], power * 0.8 * Math.max(0, 1 - since * 5), glow(tint.b(), Math.max(0, 1 - since * 5)));
+			World3D.light(f[0], f[1] + 1, f[2], 3 + power * 2, tint.b(), 5 * k * k);
+			// Bits of light that are thrown up and fall again.
+			for (int i = 0; i < 14; i++) {
+				double a = i * 2.39996 + f[3], out = power * (0.25 + 0.05 * (i % 5)) * easeOut(since * 1.3), up = since * (3.2 + i % 4 * 0.8) - since * since * 6.5;
+				if (up > 0) World3D.flare(f[0] + Math.cos(a) * out, f[1] + up, f[2] + Math.sin(a) * out, 0.16, glow(tint.at(i / 13F), k));
+			}
+		}
+
+		/** Glowing cracks in the ground. */
+		private void cracks(double[] f, double since, double length, double gone) {
+			if (since < 0 || gone <= 0) return;
+			java.util.Random r = new java.util.Random(Double.doubleToLongBits(f[3]));
+			for (int i = 0; i < 9; i++) {
+				double a = i * TAU / 9 + r.nextDouble() * 0.4, far = length * (0.6 + r.nextDouble() * 0.4) * easeOut(since * 4), x = f[0], z = f[2];
+				for (int k = 0; k <= 6; k++) {
+					World3D.point(x, f[1] + 0.04, z, 0.075 * (1 - k / 7.0) + 0.008, glow(tint.at(k / 6F), gone * (1 - k / 8.0)));
+					a += (r.nextDouble() - 0.5) * 0.9;
+					x += Math.cos(a) * far / 6;
+					z += Math.sin(a) * far / 6;
+				}
+				World3D.finish(false);
+			}
+		}
+
+		/** Once each: what is heard at this moment. */
+		private boolean first(double[] f, double t, int nth, double at) {
+			if (f[5] != nth || t < at) return false;
+			f[5]++;
+			return true;
+		}
+
+		private static double lasts(int style) {
+			return new double[] {TIME, 2.9, 3.0, 2.7}[style];
+		}
+
+		private void act(double[] f, double t) {
+			double end = lasts(style.index), s = size.get(), here = easeOut(t * 5) * Mth.clamp((end - t) * 6, 0, 1), sin = Math.sin(f[4]), cos = Math.cos(f[4]), flat = 1, back = 0, up = 0;
+			if (style.index == 1) {
+				if (t < HITS[0]) between(PROUD, RAISED, (t - 0.15) / 0.35);
+				else {
+					int n = t < HITS[1] ? 0 : t < HITS[2] ? 1 : 2;
+					double since = t - HITS[n];
+					if (n < 2) between(STRUCK, RAISED, (since - 0.08) / 0.22);
+					else between(STRUCK, PROUD, (since - 0.25) / 0.35);
+				}
+				for (int i = 0; i < 3; i++) {
+					double before = HITS[i] - t;
+					if (before > 0 && before < 0.1) between(STRUCK, RAISED, before / 0.1);
+					if (first(f, t, i, HITS[i])) {
+						sound(f, net.minecraft.sounds.SoundEvents.ZOMBIE_ATTACK_WOODEN_DOOR, 0.7, 0.75 + i * 0.12);
+						sound(f, net.minecraft.sounds.SoundEvents.WOOD_BREAK, 1, 0.6 + i * 0.1);
+					}
+					blow(f, t - HITS[i], (1.5 + i * 0.8) * s);
+				}
+				back = 0.95;
+			} else if (style.index == 2) {
+				double hit = 0.42;
+				if (t < hit) {
+					between(DIVING, LANDED, (t - hit + 0.1) / 0.1);
+					up = 9 * (1 - t / hit * t / hit);
+				} else if (t < 1.75) between(LANDED, FLEXING, (t - 1.05) / 0.5);
+				else {
+					between(FLEXING, FLEXING, 0);
+					// Two squeezes.
+					double squeeze = Math.max(0, Math.sin((t - 1.75) * 9)) * 0.22;
+					pose[8] += squeeze;
+					pose[12] += squeeze;
+					pose[2] -= squeeze * 0.4;
+				}
+				if (t >= hit) flat = 1 - 0.16 * Math.exp(-(t - hit) * 9) * Math.cos((t - hit) * 22);
+				if (first(f, t, 0, hit)) {
+					sound(f, net.minecraft.sounds.SoundEvents.MACE_SMASH_GROUND_HEAVY, 0.9, 0.8);
+					sound(f, net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE.value(), 0.35, 1.3);
+				}
+				if (first(f, t, 1, 1.75)) sound(f, net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_NETHERITE.value(), 0.8, 0.8);
+				cracks(f, t - hit, 3.4 * s, Math.min(1, (end - t) * 1.4));
+				blow(f, t - hit, 5 * s);
+				blow(f, t - hit - 0.12, 3 * s);
+				back = 0.45;
+				here = t < hit ? 1 : here;
+			} else {
+				double hit = 0.48, again = 1.0, third = 1.28;
+				between(FLAT, FLAT, 0);
+				double kick = Math.sin(t * 17) * Math.exp(-Math.max(0, t - third) * 1.6);
+				pose[13] += (float) kick * 0.28F;
+				pose[15] -= (float) kick * 0.28F;
+				pose[5] += (float) kick * 0.2F;
+				pose[9] -= (float) kick * 0.2F;
+				if (t < hit) up = 9 * (1 - t / hit * t / hit);
+				else if (t < again) up = 0.75 * arc((t - hit) / (again - hit));
+				else if (t < third) up = 0.2 * arc((t - again) / (third - again));
+				double since = t - (t < again ? hit : t < third ? again : third);
+				if (t >= hit) flat = 1 - (t < again ? 0.42 : t < third ? 0.22 : 0.12) * Math.exp(-since * 9) * Math.cos(since * 26);
+				if (first(f, t, 0, hit)) {
+					sound(f, net.minecraft.sounds.SoundEvents.SLIME_BLOCK_FALL, 1, 0.5);
+					sound(f, net.minecraft.sounds.SoundEvents.MACE_SMASH_GROUND, 0.8, 0.7);
+				}
+				if (first(f, t, 1, again)) sound(f, net.minecraft.sounds.SoundEvents.SLIME_BLOCK_FALL, 0.8, 0.7);
+				if (first(f, t, 2, third)) sound(f, net.minecraft.sounds.SoundEvents.SLIME_BLOCK_FALL, 0.5, 0.9);
+				blow(f, t - hit, 4.4 * s);
+				blow(f, t - again, 2.2 * s);
+				blow(f, t - third, 1.2 * s);
+				pose[0] = 31;
+				back = 0.25;
+				here = t < hit ? 1 : here;
+			}
+			if (here > 0.02) dev.halcyon.cosmetic.Person.stage(style.index - 1, pose, f[0] - sin * back * s, f[1] + up * s + 0.01, f[2] - cos * back * s, f[4], s * here, flat);
+			if (t < 0.3 && style.index == 1) World3D.flare(f[0] - sin * back * s, f[1] + 1, f[2] - cos * back * s, 3 * (1 - t / 0.3), glow(tint.a(), 1 - t / 0.3));
+		}
+
+		private static double arc(double k) {
+			return 4 * k * (1 - k);
 		}
 
 		void render() {
 			double t = now();
+			if (style.index > 0) {
+				// Read before the first one is needed.
+				dev.halcyon.cosmetic.Person.prepare(style.index - 1);
+				list.removeIf(f -> t - f[3] > lasts(style.index));
+				for (double[] f : list) if (World3D.visible(f[0], f[1] + 3, f[2], 9)) act(f, t - f[3]);
+				return;
+			}
 			list.removeIf(f -> t - f[3] > TIME);
 			for (double[] f : list) {
 				double x = f[0], y = f[1], z = f[2], age = (t - f[3]) / TIME, k = Math.min(1, (1 - age) * 1.7);
@@ -611,6 +782,18 @@ public final class VisualModules {
 				return;
 			}
 			LivingEntity foe = foes.on ? opponent() : null;
+			// They bring their own.
+			if (Shared.trails(foe)) foe = null;
+			trace(foe);
+		}
+
+		/** Somebody else's own trail. */
+		void follow(Player p, boolean near) {
+			paths.keySet().removeIf(id -> !near || id != p.getId());
+			if (near) add(p);
+		}
+
+		private void trace(LivingEntity foe) {
 			paths.keySet().removeIf(id -> id != mc.player.getId() && (foe == null || id != foe.getId()));
 			if (first.on || !mc.options.getCameraType().isFirstPerson()) add(mc.player);
 			else paths.remove(mc.player.getId());
@@ -711,6 +894,27 @@ public final class VisualModules {
 			grounded = p.onGround();
 		}
 
+		private int left;
+		private double fromX, fromY, fromZ;
+
+		/** For somebody else: leaving the ground is told a moment before they are seen to rise. */
+		void follow(Player p, boolean near) {
+			if (grounded && !p.onGround()) {
+				left = 4;
+				fromX = p.xo;
+				fromY = p.yo;
+				fromZ = p.zo;
+			}
+			grounded = p.onGround();
+			if (left <= 0) return;
+			left--;
+			if (p.getY() - fromY < 0.12) return;
+			left = 0;
+			if (!near) return;
+			if (rings.size() >= 4) rings.removeFirst();
+			rings.add(new double[] {fromX, fromY + 0.03, fromZ, now()});
+		}
+
 		void render() {
 			double t = now();
 			rings.removeIf(r -> t - r[3] > life.get());
@@ -752,9 +956,15 @@ public final class VisualModules {
 				paths.clear();
 				return;
 			}
+			follow(owner -> !Shared.shoots(owner));
+		}
+
+		/** @param whose the shots of whom, by their owner, who may be unknown (null) */
+		void follow(java.util.function.Predicate<Entity> whose) {
 			for (Path p : paths.values()) p.alive = false;
 			for (Entity e : mc.level.getEntities(mc.player, mc.player.getBoundingBox().inflate(64), e -> e instanceof Projectile)) {
 				if (e instanceof AbstractArrow && e.position().distanceToSqr(e.xo, e.yo, e.zo) < 1.0E-4) continue;
+				if (!whose.test(((Projectile) e).getOwner())) continue;
 				Path p = paths.get(e.getId());
 				if (p == null) {
 					if (paths.size() >= CAP) continue;
@@ -831,15 +1041,21 @@ public final class VisualModules {
 		}
 
 		void tick() {
-			LocalPlayer p = mc.player;
-			if (!enabled() || !steps.on || !p.isSprinting() || !p.onGround() || p.isInWater()) return;
+			if (enabled()) step(mc.player);
+		}
+
+		private boolean theirs;
+
+		void step(Player p) {
+			theirs = p != mc.player;
+			if (!steps.on || !p.isSprinting() || !p.onGround() || p.isInWater()) return;
 			add(p.getX() + (RANDOM.nextDouble() - 0.5) * 0.35, p.getY(), p.getZ() + (RANDOM.nextDouble() - 0.5) * 0.35, 0.45 + RANDOM.nextDouble() * 0.35, -1);
 		}
 
 		void render() {
 			if (fires.isEmpty()) return;
 			double t = now(), last = life.get();
-			fires.removeIf(f -> t - f[3] > last || !enabled());
+			fires.removeIf(f -> t - f[3] > last || !theirs && !enabled());
 			int lit = 0;
 			for (double[] f : fires) {
 				double age = (t - f[3]) / last, k = Math.min(1, age * 9) * Math.pow(1 - age, 0.7), x = f[0], y = f[1], z = f[2];

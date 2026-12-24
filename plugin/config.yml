@@ -1,0 +1,11 @@
+# Players without Veyra see emotes too: a copy of the dancer made of blocks, the toilet, its mess and the letters.
+emotes-for-everyone: true
+
+# Somebody who shares their own 3D model (My Model in Veyra) is a figure of blocks in its colours for players without
+# Veyra. Players with Veyra get the model itself either way. Needs emotes-for-everyone.
+models-for-everyone: true
+
+# Emote sounds for players without Veyra come from a small resource pack that is offered to them once when they join;
+# they may say no. Put the address of a pack here (VeyraSounds.zip from the Veyra releases, or your own with the same
+# names), or leave it empty for no pack. Without it they hear only a few of the game's own sounds.
+sound-pack: ""

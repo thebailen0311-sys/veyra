@@ -15,7 +15,8 @@ public final class Keys {
 	public static boolean held(KeyMapping key) {
 		InputConstants.Key bound = InputConstants.getKey(key.saveString());
 		if (bound.getType() == InputConstants.Type.MOUSE) {
-			return bound.getValue() == 0 ? mc.mouseHandler.isLeftPressed() : bound.getValue() == 1 && mc.mouseHandler.isRightPressed();
+			int button = dev.halcyon.core.GLFW.button(bound.getValue());
+			return button == 0 ? mc.mouseHandler.isLeftPressed() : button == 1 && mc.mouseHandler.isRightPressed();
 		}
 		return bound.getValue() > 0 && InputConstants.isKeyDown(bound.getValue());
 	}

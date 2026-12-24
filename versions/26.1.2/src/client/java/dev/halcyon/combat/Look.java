@@ -25,9 +25,12 @@ public final class Look {
 	private static int depth, age;
 	private static double restX, restY;
 
-	/** MoveFix: saved and transformed key states for input override during sendPosition. */
-	private static boolean inputOverridden;
+	/** MoveFix: saved key states for aiStep override. */
 	private static boolean savedForward, savedBack, savedLeft, savedRight;
+	/** Pre-computed MoveFix result from preAiStep. */
+	private static boolean moveFixDone;
+	private static int moveFixIdx;
+	private static float moveFixYaw;
 
 	/**
 	 * The 8 input combos that produce a non-zero movement, as (forward, strafe) pairs.
@@ -200,6 +203,91 @@ public final class Look {
 		}
 	}
 
+	// ---- MoveFix: override yaw + keys BEFORE aiStep for correct prediction ----
+
+	/** Saved camera state from before the override. */
+	private static float preCamYaw, preCamPitch;
+	private static boolean preOverridden;
+
+	/**
+	 * Called BEFORE super.tick() in LocalPlayer.tick().
+	 * Overrides self.yRot and mc.options keys so that aiStep (KeyboardInput.tick(),
+	 * moveRelative, jumpFromGround sprint-boost) all use the MoveFix yaw.
+	 * This way input.keyPresses is set correctly by KeyboardInput.tick() itself,
+	 * and the input packet naturally carries the right keys.
+	 */
+	public static void preAiStep(LocalPlayer self) {
+		moveFixDone = false;
+		preOverridden = false;
+		if (!active) return;
+		boolean w = mc.options.keyUp.isDown(), s = mc.options.keyDown.isDown();
+		boolean a = mc.options.keyLeft.isDown(), d = mc.options.keyRight.isDown();
+		int forward = (w ? 1 : 0) - (s ? 1 : 0);
+		int strafe = (a ? 1 : 0) - (d ? 1 : 0);
+
+		preCamYaw = self.getYRot();
+		preCamPitch = self.getXRot();
+
+		if (forward == 0 && strafe == 0) return;
+
+		float actualDir = preCamYaw + (float) Math.toDegrees(Math.atan2(strafe, forward));
+		float bestYaw = preCamYaw;
+		int bestIdx = 0;
+		float bestDelta = Float.MAX_VALUE;
+		for (int i = 0; i < 8; i++) {
+			float candidate = actualDir - OFFSETS[i];
+			float delta = Math.abs(Mth.wrapDegrees(candidate - yaw));
+			if (delta < bestDelta) {
+				bestDelta = delta;
+				bestYaw = candidate;
+				bestIdx = i;
+			}
+		}
+		if (self.isSprinting() && INPUTS[bestIdx][0] <= 0) {
+			bestYaw = preCamYaw;
+			bestIdx = 0;
+			bestDelta = Float.MAX_VALUE;
+			for (int i = 0; i < 8; i++) {
+				if (INPUTS[i][0] <= 0) continue;
+				float candidate = actualDir - OFFSETS[i];
+				float delta = Math.abs(Mth.wrapDegrees(candidate - yaw));
+				if (delta < bestDelta) {
+					bestDelta = delta;
+					bestYaw = candidate;
+					bestIdx = i;
+				}
+			}
+		}
+		moveFixYaw = bestYaw;
+		moveFixIdx = bestIdx;
+		moveFixDone = true;
+		int[] keys = INPUTS[bestIdx];
+
+		self.setYRot(moveFixYaw);
+		savedForward = w; savedBack = s; savedLeft = a; savedRight = d;
+		mc.options.keyUp.setDown(keys[0] > 0);
+		mc.options.keyDown.setDown(keys[0] < 0);
+		mc.options.keyLeft.setDown(keys[1] > 0);
+		mc.options.keyRight.setDown(keys[1] < 0);
+		preOverridden = true;
+	}
+
+	/**
+	 * Called AFTER super.tick() in LocalPlayer.tick().
+	 * Restores camera yaw and real mc.options keys.  input.keyPresses already has
+	 * the corrected values (set by KeyboardInput.tick() during aiStep).
+	 */
+	public static void postAiStep(LocalPlayer self) {
+		if (!preOverridden) return;
+		self.setYRot(preCamYaw);
+		self.setXRot(preCamPitch);
+		mc.options.keyUp.setDown(savedForward);
+		mc.options.keyDown.setDown(savedBack);
+		mc.options.keyLeft.setDown(savedLeft);
+		mc.options.keyRight.setDown(savedRight);
+		preOverridden = false;
+	}
+
 	// ---- wrapped around the vanilla methods that tell the server where you look ----
 
 	/** Movement packet: the silent direction moves on by one step. */
@@ -226,8 +314,13 @@ public final class Look {
 	/**
 	 * Pick the sentYaw closest to the aim that, together with transformed input keys, produces
 	 * the exact same world-space velocity as cameraYaw + original keys.  Zero simulation error.
+	 * Uses the precomputed result from preAiStep() when available; falls back to full computation.
 	 */
 	private static void moveFix(LocalPlayer self) {
+		if (moveFixDone) {
+			sentYaw = moveFixYaw;
+			return;
+		}
 		boolean w = mc.options.keyUp.isDown(), s = mc.options.keyDown.isDown();
 		boolean a = mc.options.keyLeft.isDown(), d = mc.options.keyRight.isDown();
 		int forward = (w ? 1 : 0) - (s ? 1 : 0);
@@ -236,10 +329,7 @@ public final class Look {
 			sentYaw = yaw;
 			return;
 		}
-		// Actual movement direction in world space (degrees).
-		// MC's moveRelative uses atan2(strafe, forward) as the input direction offset from yaw.
 		float actualDir = cameraYaw + (float) Math.toDegrees(Math.atan2(strafe, forward));
-		// Try each of the 8 input combos; pick the sentYaw closest to our aim.
 		float bestYaw = cameraYaw;
 		int bestIdx = 0;
 		float bestDelta = Float.MAX_VALUE;
@@ -252,9 +342,7 @@ public final class Look {
 				bestIdx = i;
 			}
 		}
-		// If the player is sprinting, the sent input must include forward (> 0).
 		if (self.isSprinting() && INPUTS[bestIdx][0] <= 0) {
-			// Fall back to the combo closest to aim that has forward.
 			bestYaw = cameraYaw;
 			bestIdx = 0;
 			bestDelta = Float.MAX_VALUE;
@@ -270,33 +358,19 @@ public final class Look {
 			}
 		}
 		sentYaw = bestYaw;
-		// Override the key states so the input packet carries the transformed keys.
-		int[] keys = INPUTS[bestIdx];
-		savedForward = w; savedBack = s; savedLeft = a; savedRight = d;
-		mc.options.keyUp.setDown(keys[0] > 0);
-		mc.options.keyDown.setDown(keys[0] < 0);
-		mc.options.keyLeft.setDown(keys[1] > 0);
-		mc.options.keyRight.setDown(keys[1] < 0);
-		inputOverridden = true;
 	}
 
 	public static void pop(LocalPlayer self) {
 		if (depth == 0 || --depth > 0) return;
 		self.setYRot(cameraYaw);
 		self.setXRot(cameraPitch);
-		if (inputOverridden) {
-			mc.options.keyUp.setDown(savedForward);
-			mc.options.keyDown.setDown(savedBack);
-			mc.options.keyLeft.setDown(savedLeft);
-			mc.options.keyRight.setDown(savedRight);
-			inputOverridden = false;
-		}
 	}
 
 	public static void reset() {
 		wanted = active = visible = false;
 		depth = held = 0;
-		inputOverridden = false;
+		moveFixDone = false;
+		preOverridden = false;
 		YAW.stop();
 		PITCH.stop();
 	}

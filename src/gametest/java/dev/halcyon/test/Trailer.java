@@ -371,7 +371,7 @@ public final class Trailer {
 			try {
 				var all = Modules.class.getDeclaredField("ALL");
 				all.setAccessible(true);
-				((List<?>) all.get(null)).removeIf(m -> m == Modules.pilot || m == Modules.spar);
+				((List<Module>) all.get(null)).removeIf(m -> m == Modules.pilot || m == Modules.spar || m.name.startsWith("Spar"));
 			} catch (ReflectiveOperationException e) {
 				throw new RuntimeException(e);
 			}
@@ -404,8 +404,9 @@ public final class Trailer {
 		ctx.runOnClient(mc -> mc.options.hideGui = false);
 
 		// The panel: cards that unfold, sliders, pages.
-		run("tp @p 0.5 -60 -14.5 12 -8");
-		theme("Violet", 0);
+		run("tp @p 0.5 -60 -14.5 12 -24");
+		theme("Violet", 1);
+		ctx.runOnClient(mc -> mc.options.hideGui = true);
 		clean();
 		PanelScreen.open(Category.COMBAT, null);
 		Menu.layout(0);
@@ -426,6 +427,8 @@ public final class Trailer {
 		shoot(t);
 		clean();
 
+		theme("Ocean", 2);
+		ctx.waitTicks(30);
 		t = new Take("search", 9);
 		t.menu(0.3);
 		t.click(1.7, 0.8, X + 677, Y + 32, 0);
@@ -438,6 +441,8 @@ public final class Trailer {
 		clean();
 
 		// One theme after the other, all of it follows.
+		theme("Violet", 0);
+		ctx.waitTicks(30);
 		PanelScreen.open(Category.COMBAT, null);
 		t = new Take("themes", 13);
 		t.menu(0.3);
@@ -462,6 +467,8 @@ public final class Trailer {
 
 		// Two dots on every delay.
 		PanelScreen.open(Category.COMBAT, Modules.hitCrystal);
+		theme("Rose", 3);
+		ctx.waitTicks(30);
 		t = new Take("delays", 9);
 		t.menu(0.3);
 		t.drag(2.2, 1367, 760, 0.8, 1448, 760);
@@ -492,12 +499,13 @@ public final class Trailer {
 		Menu.layout(0);
 
 		// Overlays on their own.
-		theme("Violet", 0);
+		ctx.runOnClient(mc -> mc.options.hideGui = false);
+		theme("Violet", 2);
 		run("effect give @p speed 95 1 true");
 		run("effect give @p strength 71 1 true");
 		ctx.waitTicks(30);
 		t = new Take("overlays", 9);
-		t.camera = s -> view(20 - s * 5, -5);
+		t.camera = s -> view(20 - s * 5, -16);
 		for (int i = 0; i < 3; i++) {
 			String n = new String[] {"W-Tap / S-Tap", "Auto Mace", "Crossbow Cart"}[i];
 			t.at(1.5 + i * 1.1, () -> on(true, n));
@@ -513,10 +521,10 @@ public final class Trailer {
 			int n = i;
 			t.at(i * 2.25, () -> {
 				choose("Hand Shader", "Fill", 3 + n);
-				Theme.select(new String[] {"Violet", "Ember", "Ocean", "Aurora"}[n]);
+				theme(new String[] {"Violet", "Ember", "Ocean", "Aurora"}[n], new int[] {1, 3, 0, 2}[n]);
 			});
 		}
-		t.camera = s -> view(-10 + s * 6, 2);
+		t.camera = s -> view(-10 + s * 6, -14);
 		shoot(t);
 		ctx.runOnClient(mc -> choose("Hand Shader", "Fill", 3));
 

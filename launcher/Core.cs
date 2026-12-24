@@ -56,12 +56,91 @@ static class Hardware {
 }
 
 /// Looks for a newer launcher on GitHub and swaps it in after checking its SHA-256.
+/// What a version brought: from the list built into the launcher, and the newer one online.
+class News {
+	public string Version = "", Title = "", Summary = "", Date = "";
+	public List<string> Changes = new List<string>();
+	static List<News> all;
+
+	static string Kept { get { return Path.Combine(Store.Root, "changelog.json"); } }
+	static string Read { get { return Path.Combine(Store.Root, "news-seen"); } }
+
+	static List<News> Parse(string json) {
+		var list = new List<News>();
+		foreach (var d in Json.Map(json).Maps("entries")) {
+			var n = new News { Version = d.Text("version"), Title = d.Text("title"), Summary = d.Text("summary"), Date = d.Text("date") };
+			foreach (object c in d.Items("changes")) n.Changes.Add(Convert.ToString(c));
+			System.Version v;
+			if (System.Version.TryParse(n.Version, out v)) list.Add(n);
+		}
+		return list;
+	}
+
+	public static List<News> All {
+		get {
+			if (all != null) return all;
+			var found = new Dictionary<string, News>();
+			try {
+				using (Stream s = Store.Resource("changelog.json")) if (s != null) using (var r = new StreamReader(s, Encoding.UTF8)) foreach (News n in Parse(r.ReadToEnd())) found[n.Version] = n;
+			} catch (Exception) { }
+			try {
+				if (System.IO.File.Exists(Kept)) foreach (News n in Parse(System.IO.File.ReadAllText(Kept))) if (!found.ContainsKey(n.Version)) found[n.Version] = n;
+			} catch (Exception) { }
+			return all = found.Values.OrderByDescending(n => System.Version.Parse(n.Version)).ToList();
+		}
+	}
+
+	public static void Refresh() {
+		string repo = Update.Repo();
+		if (!Regex.IsMatch(repo, "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")) return;
+		string json = Web.Get("https://raw.githubusercontent.com/" + repo + "/main/changelog.json");
+		if (Parse(json).Count == 0) return;
+		Store.Write(Kept, json);
+		all = null;
+	}
+
+	public static News Of(string version) {
+		return All.FirstOrDefault(n => n.Version == version);
+	}
+
+	/// From the text of a release, for a version the list does not know yet.
+	public static News From(string version, string notes) {
+		var n = new News { Version = version };
+		foreach (string line in (notes ?? "").Split('\n')) {
+			string s = Regex.Replace(line.Trim(), "^[-*#]+\\s*", "").Replace("**", "").Replace("`", "").Trim();
+			if (s != "" && Regex.IsMatch(line.Trim(), "^[-*] ")) n.Changes.Add(s);
+		}
+		return n;
+	}
+
+	public string When {
+		get {
+			DateTime d;
+			return DateTime.TryParse(Date, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out d) ? d.ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture) : "";
+		}
+	}
+
+	/// This version has not been read about on this computer.
+	public static bool Unread {
+		get {
+			try { return Of(Update.Version) != null && (!System.IO.File.Exists(Read) || System.IO.File.ReadAllText(Read).Trim() != Update.Version); } catch (Exception) { return false; }
+		}
+	}
+
+	public static void Mark() {
+		try {
+			Directory.CreateDirectory(Store.Root);
+			System.IO.File.WriteAllText(Read, Update.Version);
+		} catch (Exception) { }
+	}
+}
+
 static class Update {
-	public const string Version = "1.5.0";
-	public static string Tag = "", File = "", Sums = "";
+	public const string Version = "1.5.9";
+	public static string Tag = "", File = "", Sums = "", Notes = "";
 
 	/// "owner/name", from a file built into the launcher. Empty: no updates.
-	static string Repo() {
+	public static string Repo() {
 		using (Stream s = Store.Resource("repo.txt")) {
 			if (s == null) return "";
 			using (var r = new StreamReader(s)) return r.ReadToEnd().Trim();
@@ -89,6 +168,7 @@ static class Update {
 		File = exe;
 		Sums = sums;
 		Tag = d.Text("tag_name").TrimStart('v');
+		Notes = d.Text("body");
 		return true;
 	}
 
@@ -106,11 +186,11 @@ static class Update {
 	}
 
 	/// Returns the launcher to start next.
-	public static string Get() {
+	public static string Get(Action<long, long> tell = null) {
 		string own = Assembly.GetExecutingAssembly().Location, fresh = own + ".new", old = own + ".old";
 		string want = Expected(Web.Get(Sums), "VeyraLauncher.exe");
 		if (want == "") throw new Exception("The release has no checksum for the launcher.");
-		Web.File(File, fresh, "");
+		Web.File(File, fresh, "", tell);
 		if (Hash(fresh) != want) {
 			System.IO.File.Delete(fresh);
 			throw new Exception("The download does not match its checksum. Nothing was changed.");
@@ -258,10 +338,23 @@ static class Web {
 	}
 
 	/// Downloads next to the target and checks it, so a broken file never ends up in a mods folder.
-	public static void File(string url, string to, string sha1) {
+	/// Tells how many bytes are here and how many there will be, if somebody wants to know.
+	public static void File(string url, string to, string sha1, Action<long, long> tell = null) {
 		string tmp = to + ".part";
 		try {
-			using (var w = Client()) w.DownloadFile(url, tmp);
+			using (var w = Client()) {
+				if (tell == null) w.DownloadFile(url, tmp);
+				else using (Stream from = w.OpenRead(url)) using (Stream disk = System.IO.File.Create(tmp)) {
+					long all, got = 0;
+					long.TryParse(w.ResponseHeaders["Content-Length"], out all);
+					var piece = new byte[65536];
+					for (int n; (n = from.Read(piece, 0, piece.Length)) > 0; ) {
+						disk.Write(piece, 0, n);
+						tell(got += n, all);
+					}
+					if (all > 0 && got != all) throw new Exception("the connection broke off");
+				}
+			}
 			if (!string.IsNullOrEmpty(sha1)) {
 				using (var s = System.IO.File.OpenRead(tmp)) using (var h = SHA1.Create()) {
 					string got = BitConverter.ToString(h.ComputeHash(s)).Replace("-", "").ToLowerInvariant();
@@ -279,6 +372,8 @@ static class Web {
 
 static class Store {
 	public static string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VeyraLauncher");
+	/// Accounts stay on this computer; the roaming folder can be copied to others.
+	public static string Local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VeyraLauncher");
 	public static string Minecraft = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft");
 	/// Game versions Veyra itself is built for.
 	public static readonly string[] Builds = { "26.3", "26.2", "26.1.2", "1.21.11" };
@@ -456,34 +551,60 @@ class Account {
 static class Accounts {
 	public static List<Account> All = new List<Account>();
 	public static Account Current;
-	static string FilePath { get { return Path.Combine(Store.Root, "accounts.json"); } }
+	static string FilePath { get { return Path.Combine(Store.Local, "accounts.json"); } }
+	static string Before { get { return Path.Combine(Store.Root, "accounts.json"); } }
 
 	public static long Now() { return (long) (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds; }
 
+	/// Has to run at every start, before anything can be saved: saving writes the whole list.
 	public static void Load() {
 		All.Clear(); Current = null;
+		if (!Read(FilePath)) Read(FilePath + ".bak");
+		// Up to 1.4 they were kept next to the instances. Whatever is still there is taken over once.
+		if (!File.Exists(Before)) return;
+		var chosen = Current;
+		if (!Read(Before)) return;
+		if (chosen != null) Current = chosen;
+		if (!Save()) return;
 		try {
-			if (!File.Exists(FilePath)) return;
-			var d = Json.Map(File.ReadAllText(FilePath));
+			File.Delete(Before);
+		} catch (Exception) {
+			// It is read again next time and changes nothing.
+		}
+	}
+
+	/// Adds the accounts of one file to the list. False when there is no file or it is damaged.
+	static bool Read(string file) {
+		try {
+			if (!File.Exists(file)) return false;
+			var d = Json.Map(File.ReadAllText(file));
 			foreach (var m in d.Maps("accounts")) {
 				long exp = 0; long.TryParse(m.Text("expires"), out exp);
+				if (All.Any(a => a.Id == m.Text("id"))) continue;
 				All.Add(new Account { Id = m.Text("id"), Kind = m.Text("kind"), Name = m.Text("name"), Uuid = m.Text("uuid"), Access = m.Text("access"), Refresh = m.Text("refresh"), Expires = exp });
 			}
 			string cur = d.Text("current");
 			Current = All.FirstOrDefault(a => a.Id == cur) ?? All.FirstOrDefault();
+			return true;
 		} catch (Exception) {
-			// A damaged file starts fresh; sign-in is quick.
+			return false;
 		}
 	}
 
-	public static void Save() {
+	/// False when the disk did not take it.
+	public static bool Save() {
 		try {
-			Directory.CreateDirectory(Store.Root);
+			Directory.CreateDirectory(Store.Local);
+			// The last good list stays next to the new one.
+			if (File.Exists(FilePath)) File.Copy(FilePath, FilePath + ".bak", true);
 			Store.Write(FilePath, Json.Write(new Dictionary<string, object> {
 				{ "current", Current != null ? Current.Id : "" },
 				{ "accounts", All.Select(a => new Dictionary<string, object> { { "id", a.Id }, { "kind", a.Kind }, { "name", a.Name }, { "uuid", a.Uuid }, { "access", a.Access }, { "refresh", a.Refresh }, { "expires", a.Expires } }).ToList() }
 			}));
-		} catch (Exception) { }
+			return true;
+		} catch (Exception) {
+			return false;
+		}
 	}
 
 	public static Account AddOffline(string raw) {
@@ -536,8 +657,14 @@ static class Accounts {
 static class Prefs {
 	public static bool Sound = true, Ambience = true, Calm = false;
 	/// 0 to 100, for the clicks and the music alike.
-	public static int Volume = 100;
-	public static string Theme = "Mono";
+	public static int Volume = 100, Best = 0;
+	public static string Theme = "";
+	static bool? festive;
+	/// Snow, lights and carols: by the calendar until somebody chooses.
+	public static bool Festive {
+		get { return festive ?? global::Festive.Season; }
+		set { festive = value; }
+	}
 	static string FilePath { get { return Path.Combine(Store.Root, "settings.json"); } }
 
 	public static void Load() {
@@ -546,9 +673,21 @@ static class Prefs {
 			var d = Json.Map(File.ReadAllText(FilePath));
 			if (d.ContainsKey("sound")) Sound = d.Flag("sound");
 			if (d.ContainsKey("ambience")) Ambience = d.Flag("ambience");
-			if (d.ContainsKey("theme")) Theme = d.Text("theme");
+			// "theme" is from before the new design, where Mono was simply what everybody started with.
+			if (d.ContainsKey("look")) Theme = d.Text("look");
+			else if (d.ContainsKey("theme") && d.Text("theme") != "Mono") Theme = d.Text("theme");
+			// Everybody sees the new year once; Christmas can be picked again after that.
+			if (!d.ContainsKey("year") && Theme == "Christmas") Theme = "2027";
+			Gift.Day = d.Text("giftday");
+			Gift.Snow = d.Text("giftsnow");
+			Gift.Block = d.Text("giftblock");
+			Gift.Click = d.Text("giftclick");
+			Gift.Mine.Clear();
+			Gift.Mine.AddRange(d.Text("gifts").Split('|').Where(x => x != ""));
+			if (d.ContainsKey("festive")) festive = d.Flag("festive");
 			if (d.ContainsKey("calm")) Calm = d.Flag("calm");
 			int v;
+			int.TryParse(d.Text("best"), out Best);
 			if (int.TryParse(d.Text("volume"), out v)) Volume = Math.Max(0, Math.Min(100, v));
 		} catch (Exception) { }
 	}
@@ -556,7 +695,9 @@ static class Prefs {
 	public static void Save() {
 		try {
 			Directory.CreateDirectory(Store.Root);
-			Store.Write(FilePath, Json.Write(new Dictionary<string, object> { { "sound", Sound }, { "ambience", Ambience }, { "calm", Calm }, { "volume", Volume.ToString() }, { "theme", Theme } }));
+			var all = new Dictionary<string, object> { { "sound", Sound }, { "ambience", Ambience }, { "calm", Calm }, { "volume", Volume.ToString() }, { "look", Theme }, { "year", "2027" }, { "best", Best.ToString() }, { "giftday", Gift.Day }, { "gifts", string.Join("|", Gift.Mine) }, { "giftsnow", Gift.Snow }, { "giftblock", Gift.Block }, { "giftclick", Gift.Click } };
+			if (festive != null) all["festive"] = festive.Value;
+			Store.Write(FilePath, Json.Write(all));
 		} catch (Exception) { }
 	}
 }
@@ -566,15 +707,30 @@ class DeviceLogin {
 	public int Interval, Expires;
 }
 
-/// Microsoft sign-in by device code. It uses the public Minecraft launcher app id, so no Azure setup is needed.
+/// Microsoft sign-in by device code. The app id is not in the source: it is read from VEYRA_MS_CLIENT_ID, an embedded "clientid.txt" resource, or clientid.txt next to the exe. Use your own Azure app id there.
 static class Auth {
-	const string ClientId = "c36a9fb6-4f2a-41ff-90bd-ae7cc92031eb";
+	static readonly string ClientId = ClientIdValue();
+	static string ClientIdValue() {
+		string id = Environment.GetEnvironmentVariable("VEYRA_MS_CLIENT_ID");
+		if (!string.IsNullOrEmpty(id)) return id.Trim();
+		try {
+			using (Stream s = typeof(Auth).Assembly.GetManifestResourceStream("clientid.txt")) {
+				if (s != null) using (var r = new StreamReader(s)) { id = r.ReadToEnd().Trim(); if (id != "") return id; }
+			}
+		} catch (Exception) { }
+		try {
+			string file = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "clientid.txt");
+			if (File.Exists(file)) { id = File.ReadAllText(file).Trim(); if (id != "") return id; }
+		} catch (Exception) { }
+		return "";
+	}
 	const string Scope = "XboxLive.signin offline_access";
 	const string DeviceUrl = "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode";
 	const string TokenUrl = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
 	const string Form = "application/x-www-form-urlencoded";
 
 	public static DeviceLogin Start() {
+		if (ClientId == "") throw new Exception("Microsoft sign-in is off in this build: add your own app id in clientid.txt.");
 		string body = "client_id=" + Uri.EscapeDataString(ClientId) + "&scope=" + Uri.EscapeDataString(Scope);
 		var r = Web.Send(DeviceUrl, "POST", body, Form);
 		if (!r.Ok) throw new Exception("Microsoft sign-in could not start. " + Explain(r.Body));

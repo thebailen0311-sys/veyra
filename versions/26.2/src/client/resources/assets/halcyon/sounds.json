@@ -84,6 +84,26 @@
    "halcyon:emote/sit"
   ]
  },
+ "emote.six_seven": {
+  "sounds": [
+   "halcyon:emote/six_seven"
+  ]
+ },
+ "emote.bad_dog": {
+  "sounds": [
+   "halcyon:emote/bad_dog"
+  ]
+ },
+ "emote.toilet": {
+  "sounds": [
+   "halcyon:emote/toilet"
+  ]
+ },
+ "emote.gg_ez": {
+  "sounds": [
+   "halcyon:emote/gg_ez"
+  ]
+ },
  "emote.own": {
   "sounds": [
    {

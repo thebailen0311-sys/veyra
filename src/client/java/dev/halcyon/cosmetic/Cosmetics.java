@@ -26,22 +26,18 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
-/** Things you wear, sculpted from curves and lit by their own shader. Only you see them. */
+/** Things you wear, sculpted from curves and lit by their own shader. You see them, and others with Veyra where a server links you. */
 public final class Cosmetics {
 	private static final Minecraft mc = Minecraft.getInstance();
-	static Wings wings;
-	private static Headwear head;
-	private static Tail tail;
-	private static Walk walk;
 
 	private Cosmetics() {
 	}
 
 	public static void register() {
-		wings = Modules.add(new Wings());
-		head = Modules.add(new Headwear());
-		tail = Modules.add(new Tail());
-		walk = Modules.add(new Walk());
+		Outfit.MINE.wings = Modules.add(new Wings());
+		Outfit.MINE.head = Modules.add(new Headwear());
+		Outfit.MINE.tail = Modules.add(new Tail());
+		Outfit.MINE.walk = Modules.add(new Walk());
 		Person.register();
 		Emotes.register();
 		Glows.register();
@@ -125,11 +121,9 @@ public final class Cosmetics {
 	}
 
 	private static final RenderType DEMON = material("SKIN", "demon_skin"), LEATHER = material("SKIN", "leather_skin"), FEATHER = material("FEATHER", "feather"),
-		HORN = material("HORN", "horn"), GOLD = material("GOLD", "gold"), GEM = material("GEM", "gem");
+		HORN = material("HORN", "horn"), CHINA = material("HORN", "porcelain"), GOLD = material("GOLD", "gold"), GEM = material("GEM", "gem");
 
 	private static final class Layer extends RenderLayer<AvatarRenderState, PlayerModel> {
-		private float open = 0.5F, last, beat, power, flapAt = 60, tailBeat;
-
 		Layer(RenderLayerParent<AvatarRenderState, PlayerModel> parent) {
 			super(parent);
 		}
@@ -140,22 +134,34 @@ public final class Cosmetics {
 
 		@Override
 		public void submit(PoseStack pose, SubmitNodeCollector out, int light, AvatarRenderState s, float yaw, float pitch) {
-			if (!mine(s) || s.isInvisible) return;
-			boolean person = Person.on();
+			if (s.isInvisible || mc.level == null) return;
+			var who = mc.level.getEntity(s.id);
+			if (who == null) return;
+			SixSeven.submit(getParentModel(), pose, s, (type, shape) -> put(pose, out, type, light, shape), GOLD);
+			BadDog.submit(getParentModel(), pose, s, (type, shape) -> put(pose, out, type, light, shape), LEATHER, HORN);
+			Kawaii.submit(getParentModel(), pose, s, (type, shape) -> put(pose, out, type, light, shape), LEATHER, CHINA, !Person.replaces(s.id));
+			Toilet.submit(pose, s, (type, shape) -> put(pose, out, type, light, shape), CHINA, LEATHER);
+			if (!Person.replaces(s.id)) Splatter.submit(getParentModel(), pose, who.getUUID(), (type, shape) -> put(pose, out, type, light, shape), LEATHER);
+			boolean person = Person.replaces(s.id);
 			if (person) Person.submit(getParentModel(), pose, out, light, s);
+			Outfit o = Outfit.of(who);
+			if (o == null || !mine(s) && mc.player != null && mc.player.distanceToSqr(who) > 64 * 64) return;
+			var wings = o.wings;
+			var head = o.head;
+			var tail = o.tail;
 			float time = s.ageInTicks, move = Math.min(1, s.walkAnimationSpeed);
-			if (wings.enabled() && !s.isFallFlying) {
-				float dt = Mth.clamp(time - last, 0, 3);
-				last = time;
-				boolean air = !mc.player.onGround() && !mc.player.isInWater(), run = mc.player.isSprinting();
+			if (o.wears(wings) && !s.isFallFlying) {
+				float dt = Mth.clamp(time - o.last, 0, 3);
+				o.last = time;
+				boolean air = !who.onGround() && !who.isInWater(), run = who.isSprinting();
 				// Standing still they rest, breathe, and every few seconds stretch and beat once or twice.
-				if (time > flapAt + 34 || time < flapAt - 200) flapAt = time + 70 + (float) Math.random() * 110;
-				boolean stretch = time > flapAt;
+				if (time > o.flapAt + 34 || time < o.flapAt - 200) o.flapAt = time + 70 + (float) Math.random() * 110;
+				boolean stretch = time > o.flapAt;
 				float want = air ? 0.68F : stretch ? 0.52F : run ? 0.30F : 0.13F + move * 0.08F;
-				power += (want - power) * (1 - (float) Math.exp(-0.25F * dt));
-				beat += dt * wings.pace.f() * (air ? 0.46F : stretch ? 0.38F : run ? 0.30F : 0.10F);
-				open += ((air || stretch ? 1 : Math.max(0.05F, wings.spread.f() / 100 - move * 0.2F)) - open) * (1 - (float) Math.exp(-0.2F * dt));
-				Parts.WingPose at = new Parts.WingPose(open, beat, power, time);
+				o.power += (want - o.power) * (1 - (float) Math.exp(-0.25F * dt));
+				o.beat += dt * wings.pace.f() * (air ? 0.46F : stretch ? 0.38F : run ? 0.30F : 0.10F);
+				o.open += ((air || stretch ? 1 : Math.max(0.05F, wings.spread.f() / 100 - move * 0.2F)) - o.open) * (1 - (float) Math.exp(-0.2F * dt));
+				Parts.WingPose at = new Parts.WingPose(o.open, o.beat, o.power, time);
 				pose.pushPose();
 				getParentModel().root().translateAndRotate(pose);
 				if (person) Person.back(getParentModel(), s, pose);
@@ -185,7 +191,7 @@ public final class Cosmetics {
 				}
 				pose.popPose();
 			}
-			if (head.enabled()) {
+			if (o.wears(head)) {
 				pose.pushPose();
 				getParentModel().root().translateAndRotate(pose);
 				if (person) Person.head(getParentModel(), s, pose);
@@ -202,7 +208,7 @@ public final class Cosmetics {
 				}
 				pose.popPose();
 			}
-			if (tail.enabled()) {
+			if (o.wears(tail)) {
 				float step = s.walkAnimationPos * 0.6662F, sway = tail.sway.f();
 				pose.pushPose();
 				getParentModel().root().translateAndRotate(pose);
@@ -216,7 +222,28 @@ public final class Cosmetics {
 	}
 
 	/** The chosen walk, or -1. */
-	static int walkStyle() {
-		return walk != null && walk.enabled() ? walk.style.index : -1;
+	static int walkStyle(int id) {
+		Outfit o = Outfit.of(id);
+		return o != null && o.wears(o.walk) ? o.walk.style.index : -1;
+	}
+
+	/** Your own cosmetics in words for {@link dev.halcyon.misc.Social}; empty when you wear nothing. */
+	public static String worn() {
+		return Outfit.write();
+	}
+
+	/** The settings of an effect in words, and an effect of its own from such words, or null. */
+	public static com.google.gson.JsonObject words(Module part) {
+		return Outfit.words(part, true);
+	}
+
+	public static <T extends Module> T hear(com.google.gson.JsonObject all, String name, java.util.function.Supplier<T> fresh) {
+		return Outfit.part(all, name, fresh, true);
+	}
+
+	/** Whether somebody else is wearing anything, for the tests. */
+	public static boolean wears(net.minecraft.world.entity.Entity e) {
+		Outfit o = Outfit.of(e);
+		return o != null && (o.wears(o.wings) || o.wears(o.head) || o.wears(o.tail) || o.wears(o.walk) || o.wears(o.halo) || o.wears(o.aura) || o.wears(o.cape));
 	}
 }

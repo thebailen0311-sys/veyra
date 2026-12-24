@@ -1,0 +1,20 @@
+"""What the trailer says and shows, in order: name, clip, start in the clip, caption tag, caption, spoken line, bars of music alone afterwards."""
+SHOTS = [
+    ("title", "card", 0, "", "Veyra|A whole new client", "", 3),
+    ("intro", "wall", 0, "", "Combat.|Visuals.|Yours.", "[excited] Hi! This is Veyra. A brand new client for Minecraft PvP.", 1),
+    ("panel", "panel", 0, "Menu", "Everything in one panel", "[happy] Everything lives in one panel. Right click a module, and its settings pop open right next to it.", 2),
+    ("delays", "delays", 0.4, "Menu", "Never the same twice", "See the two dots? [playful] Every delay picks something in between, so it's never the same twice.", 1),
+    ("pages", "panel", 10.4, "Menu", "Every colour", "Every effect gets its own colours. Pick whatever you like!", 1),
+    ("search", "search", 0.6, "Menu", "Just type it", "Can't find something? [playful] Just type it.", 1),
+    ("themes", "themes", 2.6, "Menu", "One theme, everywhere", "[excited] Pick a theme, and the whole client follows!", 2),
+    ("dropdown", "dropdown", 0.2, "Menu", "Or go classic", "More of a classic person? Switch to the dropdown, and drag it wherever you want.", 1),
+    ("overlays", "overlays", 0.6, "Overlays", "Clean overlays", "The overlays are clean, light, and stay out of your way.", 1),
+    ("anchor", "anchor", 0.2, "Combat", "Safe Anchor", "[excited] Safe Anchor puts glowstone in front of you, right before the blast!", 1),
+    ("totem", "totem", 0.3, "Combat", "Inventory Totem", "And if you pop? [whispering] The next totem is already on its way.", 1),
+    ("drop", "crystals", 0, "Combat", "Auto Crystal", "", 5),
+    ("worlds", "worlds", 0, "Visuals", "World Look", "[excited] Now change the whole world! Neon rain, frozen, golden hour, and more.", 2),
+    ("hands", "hands", 0, "Visuals", "Hand Shader", "Give your weapon a shader.", 1),
+    ("emotes", "emotes", 0, "Extras", "Emotes", "[laughing] And dance when you win!", 1),
+    ("walks", "walks", 2, "Extras", "Walk Style", "Or just change the way you walk.", 1),
+    ("end", "card", 0, "", "Veyra|1.21.11  ·  26.1.2  ·  26.2  ·  26.3", "[happy] Veyra. A whole new client.", 2),
+]

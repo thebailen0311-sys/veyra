@@ -81,7 +81,7 @@ public final class MaceModules {
 				returnTo = -1;
 			}
 			if (rest > 0) rest--;
-			if (!enabled() || mc.screen != null || self.isUsingItem() || self.isSpectator()) {
+			if (!enabled() || mc.gui.screen() != null || self.isUsingItem() || self.isSpectator()) {
 				slam = null;
 				return;
 			}
@@ -242,7 +242,7 @@ public final class MaceModules {
 		}
 
 		void tick(LocalPlayer self) {
-			if (!enabled() || mc.screen != null || self.isUsingItem() || Combat.acted()) return;
+			if (!enabled() || mc.gui.screen() != null || self.isUsingItem() || Combat.acted()) return;
 			int spear = HitSwap.slot(s -> s.has(DataComponents.PIERCING_WEAPON));
 			if (spear < 0) {
 				stop("no spear in your hotbar");
