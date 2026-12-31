@@ -1,0 +1,561 @@
+{
+ "updated": "2026-12-31T17:41:49Z",
+ "entries": [
+  {
+   "version": "3.2.5",
+   "title": "Downloads from kovari.win",
+   "summary": "The launcher, Inject and the mod now download and update from kovari.win. The source is private.",
+   "changes": [
+    "Changed: the launcher, Inject, the mod updater and the Mac and Linux app get files and updates from kovari.win now.",
+    "Changed: downloads and updates work the same as before.",
+    "Heads up: launchers, Inject and the mod from before 3.2.5 still use the old address, so they do not see this update. Download 3.2.5 from kovari.win once; later updates reach you again.",
+    "Heads up: the 26.x versions compile but have not been checked in a game."
+   ],
+   "date": "2026-12-31",
+   "commit_url": "https://kovari.win/changelog.html#v3.2.5",
+   "sha256": "c48978bf53bac39578fda792dbd9e4003f4059ba318b121d714fb0caebf10774",
+   "file_size": 61974016,
+   "is_latest": true,
+   "download_url": "https://kovari.win/dl/v3.2.5/KovariLauncher.exe"
+  },
+  {
+   "version": "3.2.4",
+   "title": "Our letters only in our own screens",
+   "summary": "Our font now shows only in the menus the client restyles, not on the hotbar or chat. Legit and Inject keep the game's letters everywhere.",
+   "changes": [
+    "Changed: our font shows only in the custom screens (Video Settings, Key Binds, the pause menu and the other menus we dress). The hotbar, chat and inventories keep the game's letters.",
+    "Changed: Legit uses the game's letters in every screen.",
+    "Changed: Inject does not use our font in the game's screens.",
+    "Heads up: checked in a test game on 1.21.11. The 26.x versions compile but have not been checked in a game."
+   ],
+   "date": "2026-12-31",
+   "commit_url": "https://kovari.win/changelog.html#v3.2.4",
+   "sha256": "885c5d0c4eab74534f0b044a86f109fda5a82098e9efafb301887976571eb24d",
+   "file_size": 61974016,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v3.2.4/KovariLauncher.exe"
+  },
+  {
+   "version": "3.2.3",
+   "title": "Spear mace keeps its yellow hearts",
+   "summary": "The spear mace bot tops up on golden apples when there is room to eat.",
+   "changes": [
+    "Improved: Spear Mace Bot eats a golden apple whenever the opponent is far enough and its yellow hearts are gone, a habit seen in top players' fights.",
+    "Tested on 1.21.11 against the older bots in test games, where it won more. Not played against real players; the 26.x versions have not been played yet."
+   ],
+   "date": "2026-12-31",
+   "commit_url": "https://kovari.win/changelog.html#v3.2.3",
+   "sha256": "5e8d661bc6f75a8137398ee8ee08e7d97367ab51816e4d390f9b12392878bda8",
+   "file_size": 61968896,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v3.2.3/KovariLauncher.exe"
+  },
+  {
+   "version": "3.2.2",
+   "title": "Bots that miss less",
+   "summary": "The mace, spear mace, axe and crystal bots aim quicker and miss less.",
+   "changes": [
+    "Improved: Mace, Spear Mace, Axe and Crystal Bot aim as quickly as before 3.1.0, so fewer hits miss.",
+    "Improved: new default aim for the bots: faster turning, no reaction delay, much less aim error. Settings you saved are kept, so pick the Terminator preset to get it.",
+    "Changed: Silent speed and Silent smoothness are gone for these bots.",
+    "Tested on 1.21.11 against the older bots in test games, not against real players. The 26.x versions have not been played yet."
+   ],
+   "date": "2026-12-31",
+   "commit_url": "https://kovari.win/changelog.html#v3.2.2",
+   "sha256": "1fb858cc0565eeff2ca55c8f5c6dfeb977d6fbb4379885911ab75bb64a37ec23",
+   "file_size": 61967360,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v3.2.2/KovariLauncher.exe"
+  },
+  {
+   "version": "3.2.1",
+   "title": "Rocket mace and sword bot fixes",
+   "summary": "The rocket mace bot lands its smashes again and the sword bot goes for crits.",
+   "changes": [
+    "Fixed: Auto Rocket Mace aims as it did before 3.1.0, also with Silent aim.",
+    "Fixed: Auto Rocket Mace aims straight at its target in the last moment of a dive, climbs higher before turning down and takes off again after a long miss.",
+    "Fixed: Sword Bot goes for crits far more often and aims as quickly as before 3.1.0.",
+    "Changed: Silent speed and Silent smoothness are gone for these two bots.",
+    "Heads up: the rocket bot was tested on 1.21.11 in test games. The sword change and the 26.x versions have not been played yet. 'Go back to the version before' in the launcher undoes the update."
+   ],
+   "date": "2026-12-31",
+   "commit_url": "https://kovari.win/changelog.html#v3.2.1",
+   "sha256": "1bc701415d8a9e995caded6927405d2ab5efb773bcbf2a6369f1a1d566fd0ac1",
+   "file_size": 61966336,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v3.2.1/KovariLauncher.exe"
+  },
+  {
+   "version": "3.2.0",
+   "title": "Bots that fight everyone",
+   "summary": "Bots no longer stand around on FFA servers, they pick a target and stay on it, and the friends system is gone. Plus a crash fix for leaving worlds.\n\n**Why the bots stood still:** they skipped anyone on your scoreboard team, and FFA servers often put everybody on one. That filter is removed.",
+   "changes": [
+    "Fixed: bots attack on FFA and practice servers. Team membership (the friendly-fire check) no longer hides targets from any combat module.",
+    "New: Sticky target, on by default. A bot keeps its opponent until they die or get out of reach, instead of re-picking every half second.",
+    "Improved: bots look further. Default 'Find targets within' goes from 32 m to 64 m (max 128 m), Auto Rocket Mace starts at 128 m. Saved values are kept, so raise yours if you had one.",
+    "Changed: Spear Mace Bot checks whether its attribute swaps actually hurt. After 3 swaps in a row with no damage (servers with swap blockers) it uses plain sword hits against that opponent.",
+    "Fixed: a crash when leaving a world or server. A frame could draw the world after your player was already gone, which broke mods such as Distant Horizons. That frame now skips the world.",
+    "Removed: the friends system. No friends screen, no Friends buttons, no friend chat or requests, no middle-click friend, no Spare Friends, no same-team option.",
+    "Changed: the old Friends module is now 'Others with Kovari' and only handles icons, emotes and cosmetics.",
+    "Note: the Tide MC server is moving. Add kovari.win to your server list, and set Server Resource Packs to Enabled on that entry.",
+    "Heads up: this one went out without an in-game test run. If something breaks, use 'Go back to the version before' in the launcher and tell us."
+   ],
+   "date": "2026-12-31",
+   "commit_url": "https://kovari.win/changelog.html#v3.2.0",
+   "sha256": "6c7c972e19a93196682df888915373aff713d1011ed160b59794f204e5828a00",
+   "file_size": 61962752,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v3.2.0/KovariLauncher.exe"
+  },
+  {
+   "version": "3.1.0",
+   "title": "Home is a village",
+   "summary": "The title screen is a real Minecraft village now, and it moves with your mouse. New screens everywhere, all themes redone, and bots that aim like people.",
+   "changes": [
+    "New: a title screen in four real villages with sunset, moon and torch light, plus six skies. Your mouse moves the view.",
+    "New: pick up the bots on the title screen, carry them around and drop them.",
+    "New: our own worlds, servers, options and pause screens. Video settings, key binds and the other game screens match them.",
+    "New: a Bots page with a big stage. Drag the bot to turn it.",
+    "New: all themes redone, each with its own colours and its own air.",
+    "New: the wide font from 1.7 is back on the title and the big screens.",
+    "New: click GUI in dark frosted columns, in the mod and in Inject.",
+    "New: overlays redone. One bar for name, FPS and ping, a keybind list, a target card and bigger keystrokes that light up.",
+    "New: our font in every Minecraft screen. Switch it off under Resource Packs if you like the old letters.",
+    "New: silent rotations for every bot, in the mod and in Inject. The bot turns smoothly, your camera stays yours.",
+    "Improved: bots turn like a hand on a mouse. Far fewer snaps.",
+    "Improved: Inject has the villages, the new screens and all themes too.",
+    "Fixed: the bright line above overlays and panels is gone.",
+    "Fixed: with VulkanMod our skies and lights did not load, and the game dropped all resource packs.",
+    "Fixed: with VulkanMod the picture behind menus was upside down.",
+    "Fixed: the game could crash on the title screen when Inject met other mods there."
+   ],
+   "date": "2026-12-31",
+   "commit_url": "https://kovari.win/changelog.html#v3.1.0",
+   "sha256": "ee1c017801ed305aa3dfc0c419324e732e4fac33fd08963c46376fd46aa5d76a",
+   "file_size": 62034944,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v3.1.0/KovariLauncher.exe"
+  },
+  {
+   "version": "3.0.7",
+   "title": "Polish, bots and more places to play",
+   "summary": "The menus you know, smoother and with a new font. A page for the bots, a Spear Mace D-Tap, and Inject in more clients. Kovari now has a setup for Mac and Linux.",
+   "changes": [
+    "New: Spear Mace D-Tap. Spear first, then the mace out of the same fall. Two ordinary hits, two totems.",
+    "New: a Bots page. Every bot is a little player with its main items.",
+    "New: modules sorted by gamemode, each with its icon.",
+    "New: a font of our own, frosted cards behind menus and overlays, and a tick, cross or i on notifications.",
+    "New: Sword bots sometimes open with a crit, and answer sprint hits with one of their own to get room.",
+    "New: Sparring matches. First to 3, 5 or 10, and a short report at the end: hits, longest combo, who hit first.",
+    "New: Inject works in 26.3 without Fabric. OneClient, Dawn Client and Feather are recognised. Lunar Client on 26.3 is experimental.",
+    "New: Kovari for Mac and Linux, an early version. It sets up the mod in the Minecraft launcher and has Inject built in.",
+    "Improved: launcher and Inject have a reflection, softer light and depth.",
+    "Improved: Smart Detail leaves out more work nobody sees.",
+    "Fixed: spear modules clicked a moment before the server saw you looking at the target, so some stabs missed."
+   ],
+   "date": "2026-12-31",
+   "commit_url": "https://kovari.win/changelog.html#v3.0.7",
+   "sha256": "8325d2af9dedcc2d5e8bc4df05a1e2140f34aaa6ec504cc9e99cc6323c4e8736",
+   "file_size": 47838720,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v3.0.7/KovariLauncher.exe"
+  },
+  {
+   "version": "3.0.6",
+   "title": "Cart order",
+   "summary": "Crossbow carts go rail, cart, flint and steel, then the shot.",
+   "changes": [
+    "Changed: Crossbow Cart and the cart bot place the rail and the cart first, then light the fire and shoot."
+   ],
+   "date": "2026-12-30",
+   "commit_url": "https://kovari.win/changelog.html#v3.0.6",
+   "sha256": "b4eae22fe3fba0dc4cfeec8a38be74b6325628fad19d98016cf8ff41a678c604",
+   "file_size": 48419328,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v3.0.6/KovariLauncher.exe"
+  },
+  {
+   "version": "3.0.5",
+   "title": "Inject works again",
+   "summary": "Inject no longer says the game is still starting when it is loaded.",
+   "changes": [
+    "Fixed: Kovari Inject refused every game since 3.0.1 with \"The game is still starting\"."
+   ],
+   "date": "2026-12-30",
+   "commit_url": "https://kovari.win/changelog.html#v3.0.5",
+   "sha256": "3c40a728f42bd1a5b443e7b705fa0b3aab4f66a61d11d3cdc06872314e28b004",
+   "file_size": 48419328,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v3.0.5/KovariLauncher.exe"
+  },
+  {
+   "version": "3.0.4",
+   "title": "Everyone counts",
+   "summary": "Opening the launcher counts you as installed, and it shows all-time downloads.",
+   "changes": [
+    "New: the home page of the launcher shows all-time downloads.",
+    "Fixed: people with the launcher are counted as installed without having to start the game."
+   ],
+   "date": "2026-12-30",
+   "commit_url": "https://kovari.win/changelog.html#v3.0.4",
+   "sha256": "5dcaa569879aead355ae450ad7781abde20bd74d0237632f50228ba1e363e334",
+   "file_size": 48418816,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v3.0.4/KovariLauncher.exe"
+  },
+  {
+   "version": "3.0.3",
+   "title": "Who is playing",
+   "summary": "The launcher shows how many have Kovari and how many are playing with it right now.",
+   "changes": [
+    "New: the home page of the launcher counts installs and players, Inject included.",
+    "Kovari sends a random number for your computer and whether it is the client or Inject, nothing else. -Dkovari.nocount=true switches it off."
+   ],
+   "date": "2026-12-30",
+   "commit_url": "https://kovari.win/changelog.html#v3.0.3",
+   "sha256": "6cab26ed505697409c231c9ca96fcd6b0dfbf8c61e2f6e1fe99a0c15214c6ee8",
+   "file_size": 48416256,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v3.0.3/KovariLauncher.exe"
+  },
+  {
+   "version": "3.0.2",
+   "title": "Better aim",
+   "summary": "Auto Mace and Aim Assist stay on your opponent, and Aim Assist has new settings.",
+   "changes": [
+    "Fixed: Silent aim in Auto Mace and Spear Aim turns smoothly instead of snapping your head around.",
+    "Fixed: Auto Mace and Aim Assist no longer flick between two targets that are close together, and pick players before mobs.",
+    "New: Aim Assist can aim at the head, chest, legs or a random part.",
+    "New: Aim Assist has Turn speed, Ease in and Speed variation."
+   ],
+   "date": "2026-12-30",
+   "commit_url": "https://kovari.win/changelog.html#v3.0.2",
+   "sha256": "39937c8db970066c8ac351ecda761e332b2068372ae14f6edd04895cebc5a4d4",
+   "file_size": 48397312,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v3.0.2/KovariLauncher.exe"
+  },
+  {
+   "version": "3.0.1",
+   "title": "Client Spoofer",
+   "summary": "Servers can be told that you play on Lunar Client, OneClient or plain Minecraft.",
+   "changes": [
+    "New: Client Spoofer, in the client and in Lite. Servers are told Lunar Client, OneClient (which looks like plain Fabric) or Vanilla. Join again after changing it. While it is on, other mod messages are held back, so voice chat and Kovari's shared icons and cosmetics do not work on servers. It does not hide bots or macros from an anti-cheat."
+   ],
+   "date": "2026-12-30",
+   "commit_url": "https://kovari.win/changelog.html#v3.0.1",
+   "sha256": "cab01594c6732b1dbbb1a011e5284675f8d6097d889518a5be8dfd5ba92be182",
+   "file_size": 48387584,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v3.0.1/KovariLauncher.exe"
+  },
+  {
+   "version": "3.0.0",
+   "title": "Smarter bots, and a way back",
+   "summary": "New bots for every kit, a second menu for Lite, and one click back to the version before.",
+   "changes": [
+    "New: a bot for every kit that plays your own character. Sword, Axe, Crystal, Cart, Pot, Mace and Spear Mace each have a module of their own, in the client and in Lite. Crystal and Cart are still the weakest of them.",
+    "New: Go back. The launcher keeps the version before an update. Open Settings of an instance and click it, and every instance plays that version until the next update.",
+    "New: Lite has a second menu, one window with the settings beside the list. Choose it under Settings, Menu Style, Layout. The columns are still there.",
+    "New: a guide for Linux with the mod jar in Prism Launcher.",
+    "A mod jar that updates itself now keeps the jar from before beside your mods folder."
+   ],
+   "date": "2026-12-30",
+   "commit_url": "https://kovari.win/changelog.html#v3.0.0",
+   "sha256": "c96d4e4e03c8ed272d0a5e3e13d5effcb9e237fa0fea016e43b19165525b5b65",
+   "file_size": 48373248,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v3.0.0/KovariLauncher.exe"
+  },
+  {
+   "version": "2.1.1",
+   "title": "The mod updates itself",
+   "summary": "A jar put into a mods folder by hand now fetches new versions on its own.",
+   "changes": [
+    "The mod jar looks for a new version when the game starts, checks the download against the release's checksum and puts it in place when you close the game. The launcher's own copies are still looked after by the launcher. Start Java with -Dkovari.noupdate=true to switch this off."
+   ],
+   "date": "2026-12-29",
+   "commit_url": "https://kovari.win/changelog.html#v2.1.1",
+   "sha256": "d44aa97921a9fc9036aae5749eb26d51057dfb184b94aff7d94e52a875069e5b",
+   "file_size": 46432768,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v2.1.1/KovariLauncher.exe"
+  },
+  {
+   "version": "2.1.0",
+   "title": "Kovari Inject",
+   "summary": "Load Kovari Lite into a Minecraft 1.21.11 that is already running. One window, one button, no restart.",
+   "changes": [
+    "New: Kovari Inject. It lists every Minecraft you have open, with version, loader and launcher, and says which ones it supports. That is 1.21.11 with Fabric; other versions, Lunar, Badlion and Bedrock are listed as not supported.",
+    "New: Kovari Lite, the small client that Inject loads. It has the PvP modules, the macros, the bots, two kinds of ESP and simple overlays. Its menu has one column for every page, and a module drops its settings down inside its column; type to search.",
+    "Right Shift opens the Lite menu anywhere: in a world, on the title screen, in the pause menu and while loading.",
+    "Self Destruct takes Lite out of the running game. It has its own button at the bottom left of the menu, and you can inject again whenever you like.",
+    "The game does less work for the same picture: blurred glass is only made while something with glass is on screen, and Sky Lyrics only draws the part of the sky it stands in.",
+    "The launcher starts Minecraft with the Java settings Mojang recommends, tuned for short pauses. Before, it ignored them.",
+    "The launcher has a new first page: a lamp in the smoke behind the version you picked. It follows the mouse, sweeps in when you change versions, and flies into the light when you press Play.",
+    "Inject moves too: the K slides together, the camera leans after the mouse and goes through the K once Lite is in the game. Turn on calm mode if you want it still.",
+    "Inject updates itself and has this changelog built in. Get it by itself from the release, or open it from the launcher under Settings.",
+    "Fixed: with no key set for swapping hands, Mace Bot and Auto Rocket Mace set off every other action without a key too, such as voice chat menus, the mod menu or smooth camera. That also stopped the bot in the middle of a fight.",
+    "Aim Assist is new. It adds to your own mouse movement, lets go when you turn away or get teleported, and never pulls your view back.",
+    "Auto Mace, Attribute Swap and Shield Breaker only hit when the item they swap to really reaches, and work with a spear in hand.",
+    "Mace smashes that the server did not count are noticed, so the next hit can still smash. If you have Mace Optimizer, its own guess is switched off while ours runs.",
+    "Trigger Bot: the charge can be a range, so every hit waits for a slightly different one.",
+    "Practice bots open their elytra the way a player does: they let go of jump and press it again in the air."
+   ],
+   "date": "2026-12-29",
+   "commit_url": "https://kovari.win/changelog.html#v2.1.0",
+   "sha256": "98fc494900cdcdae8f314a1829c7548897abad4bb5196f0460872d89c1c42b3f",
+   "file_size": 46403072,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v2.1.0/KovariLauncher.exe"
+  },
+  {
+   "version": "2.0.0",
+   "title": "Glasune is now Kovari",
+   "summary": "A new name and logo, a new launcher, song covers in the music player and the lyrics, every Minecraft cape and a skin changer.",
+   "changes": [
+    "The client, the launcher and the server plugin are called Kovari now, with a K of three blades as the logo. Accounts, instances, worlds, settings and friends stay where they are, and older launchers update to it by themselves.",
+    "Song covers show up. The cover or video thumbnail of what you listen to was lost on its way into the game; now it is there for Spotify, browsers and other players, and black bars around videos are cut off.",
+    "Lyrics show the cover with title and artist above the words, also when a song has none. Sky Lyrics hangs the cover in the sky above the line. Both can be switched off.",
+    "New HUD editor: resize every piece, pick several at once, undo, grid, presets, and an × that hides whatever you do not want, like the bar at the top or the list at the top right",
+    "A new launcher: matte black, pages along the top, and you in the middle in front of your version. The classic one with the island is under Style.",
+    "Capes page in the launcher. The capes of your Minecraft account can be switched there, and everyone sees those on every server.",
+    "All 55 capes Minecraft ever gave out, the four of Kovari, or any picture of your own. These are free, and other players with Kovari see them on servers with the Kovari plugin.",
+    "Skin Changer: type a player's name and wear their skin. Only you see it.",
+    "Capes picked in the launcher change in the running game at once, and the other way round.",
+    "Kovari icons show for players who have them on any server. Show me on every server, in the Friends module, makes you visible too and links you up on other servers that have our plugin. It is off by default, because an anti-cheat could spot it.",
+    "Server owners: KovariServer 2.0.0 replaces GlasuneFriends. It carries the capes and has /kovari, which lists who plays with the client. Friends and messages come along; delete the old jar.",
+    "Lighter: the launcher at rest takes about a tenth of the processor time it did and draws nothing while minimized. In the game, glass blurs at most 70 times a second instead of every frame, and lines of Sky Lyrics are painted beside the game, so they no longer make it stutter.",
+    "Made for wide and fast screens: menus and overlays keep up with high refresh rates, sky and glow are no longer worked out at more detail than anyone sees on 1440 lines, and Smart Detail follows what your screen can show.",
+    "Auto Hunter is gone."
+   ],
+   "date": "2026-12-29",
+   "commit_url": "https://kovari.win/changelog.html#v2.0.0",
+   "sha256": "20d3c4d6f4011914f5b465a1d3d3a364ce5e57c0aa63b5c1352a32e62154bfe4",
+   "file_size": 44126720,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v2.0.0/KovariLauncher.exe"
+  },
+  {
+   "version": "1.7.1",
+   "title": "Liquid glass",
+   "summary": "Two new menus made of liquid glass, a typeface drawn just for Glasune, your music on screen, lyrics in the sky and smarter bots.",
+   "changes": [
+    "Updates arrive again: the launcher really changes to the new version, goes on where a download broke off, and puts the new client into every instance.",
+    "New menus: a click GUI window and a dropdown, both in liquid glass. The old one is still there as the OG menu.",
+    "Our own typeface, Glasune Sans, drawn from scratch and used in the client and the launcher.",
+    "Colour themes fade into each other, and the whole client follows.",
+    "Music player: cover, progress and controls for what plays on your computer.",
+    "Lyrics: the words light up as they are sung, in any language. Sky Lyrics writes them into the sky.",
+    "The HUD takes about a third of the time it did.",
+    "Vulkan is on by default in Minecraft 26.2 and 26.3.",
+    "Custom Sky has six new skies: a ringed planet, synthwave, a meteor shower, a thunderstorm, candy clouds and a wormhole.",
+    "Mace Bot swaps through the steak or a wind charge, never the sword. It walks around hazards, moves more, launches and catches pearls more often and aims only when it needs to.",
+    "Auto Rocket Mace brings its kit from the inventory, puts on the elytra, jumps, flies and lets go. It also takes off when you switch it on in mid-air.",
+    "Through a totem: with a spear in the hotbar the rocket mace pops the totem and lands the smash three ticks later.",
+    "Instant Cart no longer loses the race against its own arrow. Smooth used to miss almost every time.",
+    "Main Menu: a start screen of our own. Classic menu brings the old one back.",
+    "Smooth Camera lets the camera float behind you in third person. First person stays as it is.",
+    "Blatant tab: the modules that get you banned on most servers sit together, with a warning.",
+    "Donut SMP tab with its own modules. Many servers forbid them, so read the rules first."
+   ],
+   "date": "2026-12-29",
+   "commit_url": "https://kovari.win/changelog.html#v1.7.1",
+   "sha256": "9073817b36fbf00393bea5d986b09853e7d8256a10378b72324450454eee047d",
+   "file_size": 43758080,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v1.7.1/GlasuneLauncher.exe"
+  },
+  {
+   "version": "1.6.0",
+   "title": "Veyra is now Glasune",
+   "summary": "A new name, a new logo, and a launcher made of liquid glass.",
+   "changes": [
+    "The client, the launcher and the server plugin are called Glasune now, with a glass moon that holds a drop as the logo.",
+    "Your accounts, instances, worlds, settings, profiles and friends come along by themselves.",
+    "The sky, the island and the fireworks shine through every panel, blurred and live.",
+    "The edge of the glass bends what is behind it, and its light follows the mouse.",
+    "Buttons give way like a drop when you press them, and the light in the hotbar flows from slot to slot.",
+    "Round corners everywhere, the window included, and smooth headlines."
+   ],
+   "date": "2026-12-24",
+   "commit_url": "https://kovari.win/commit/92969c0",
+   "sha256": "4ebb958c97433dab14114450412501677858a1f6afc7531d24bc37e57b9f3331",
+   "file_size": 41252864,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v1.6.0/GlasuneLauncher.exe"
+  },
+  {
+   "version": "1.5.9",
+   "title": "Welcome to 2027",
+   "summary": "A completely new launcher: every instance is an island in the sky, you stand on it yourself, and the new year is coming.",
+   "changes": [
+    "Accounts are kept. The launcher saved them but did not read them back when it started.",
+    "Every instance is its own floating island. Drag, scroll or use the arrow keys to jump to the next one.",
+    "You stand on the island in your own skin. W, A, S and D walk, Space jumps, and a click gets a wave, a spin or a dance.",
+    "2027 in blocks of gold, with a countdown to midnight. Hit the figures in the right order.",
+    "Fireworks: click anywhere in the sky to send one up.",
+    "Light the TNT and switch the music at the jukebox.",
+    "Hit the lanterns that rise through the sky. Several in a row count as a streak.",
+    "Mods, texture packs and shaders lie in slots like in a chest: click to switch one on or off. Your account page shows your figure in 3D.",
+    "The menu is a hotbar at the bottom. Keys 1 to 6 or the mouse wheel change the page.",
+    "Ctrl K searches everything: instances, pages and styles.",
+    "The Christmas look is still there under Style.",
+    "Finishers in the game now also play on servers that never let players die, such as Tide MC.",
+    "The launcher no longer fills up memory while it is open. It reached 2 GB before."
+   ],
+   "date": "2026-12-24",
+   "commit_url": "https://kovari.win/commit/91d87f5",
+   "sha256": "0002c2c53b2c15f5b46520e2db517f58e8440314157770a145eab5f825e91515",
+   "file_size": 41088512,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v1.5.9/VeyraLauncher.exe"
+  },
+  {
+   "version": "1.5.8",
+   "title": "Characters, finishers and shared effects",
+   "summary": "Become Tung Tung Tung Sahur, the Big Guy or the Fat Guy, finish people with them, and see the models and effects of everyone else on Veyra.",
+   "changes": [
+    "My Model: three characters come built in for everyone. Tung Tung Tung Sahur with his bat, the Big Guy and the Fat Guy.",
+    "Finisher: three new styles. Tung Tung Tung swings the bat three times, Ground Pound lands and flexes, Belly Flop bounces. Lightning is still there.",
+    "Players with Veyra on Tide MC see each other's characters, jump rings, trails, flames, hits and finishers. Each part can be switched off in Friends.",
+    "Your own model stays on your computer unless you switch on Others see it in My Model.",
+    "The first person arm and hand of a character are its own, bat included.",
+    "Bad Dog: crossed arms, hands by the face, a long stare, a big swing and a plea, all in time with the talking.",
+    "Bad Dog: the mouth follows the sound instead of just flapping, and the built-in sound has the same timing.",
+    "Bad Dog: the dog is black and wears a hoodie.",
+    "Server owners: VeyraFriends 1.2.1 shows players without Veyra a figure of blocks in the character's colours, and has the new dog."
+   ],
+   "date": "2026-12-23",
+   "commit_url": "https://kovari.win/commit/3df6cc3",
+   "sha256": "055a4fde1f794f3af366f785a30a816c384bdc17876d54cc742e3cc1f3e563f5",
+   "file_size": 41000960,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v1.5.8/VeyraLauncher.exe"
+  },
+  {
+   "version": "1.5.7",
+   "title": "Toilet, GG EZ and a new launcher",
+   "summary": "Three new emotes, emotes that everyone on the server can see, and a launcher with a living world behind it.",
+   "changes": [
+    "New emote: Toilet. Sit down, flush, regret it. The mess flies, sticks to the ground and stains whoever stands too close.",
+    "New emote: GG EZ, with pink cheeks, cat paws, hearts and pastel letters.",
+    "New emote: Bad Dog, with a talking dog head.",
+    "Players without Veyra see the emotes too, as a copy made of blocks. The server needs the VeyraFriends plugin 1.2.0.",
+    "The launcher flies over a small world of blocks that takes the colours of your style, with a new side bar.",
+    "Updates have their own screen with real progress, and this page shows what every version brought.",
+    "Twerk with several sounds never plays the same one twice in a row."
+   ],
+   "date": "2026-12-23",
+   "commit_url": "https://kovari.win/commit/4b68d04",
+   "sha256": "c871e0dd7bde7b83152d91a28e71a4f3af622f90f90512048d64d2b379fe0c3d",
+   "file_size": 30688256,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v1.5.7/VeyraLauncher.exe"
+  },
+  {
+   "version": "1.5.5",
+   "title": "6 7 emote and everyone's cosmetics",
+   "summary": "Veyra 1.5.5 adds the 6 7 emote with golden 3D numbers and shows the cosmetics and walk styles of others with Veyra on Tide MC.",
+   "changes": [
+    "New emote: 6 7, with a golden 6 and 7 over the hands.",
+    "See the wings, headwear, tail, halo, aura, cape and walk style of others with Veyra. Needs the VeyraFriends plugin 1.1.0 on the server.",
+    "Your own emote sounds: add twerk_2 to twerk_4 (or any other emote) and one is drawn each time; others hear the same one.",
+    "Friends module: switches for sharing your cosmetics and for seeing those of others.",
+    "These features are new and not yet tested in game. Please report problems."
+   ],
+   "date": "2026-12-23",
+   "commit_url": "https://kovari.win/commit/7fa2d1b",
+   "sha256": "c3ea0f87130c43997bb9c90288c42796dd6a9a2c09346be453241873090ee87b",
+   "file_size": 28680192,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v1.5.5/VeyraLauncher.exe"
+  },
+  {
+   "version": "1.5.4",
+   "title": "See who is on Veyra around you",
+   "summary": "Veyra 1.5.4 lists everyone with Veyra on Tide MC in the Friends screen, with the emote they are doing.",
+   "changes": [
+    "Friends (O): new list, On Veyra here, with an Add button for each player. Needs the VeyraFriends plugin on the server.",
+    "Friends also show the emote they are doing.",
+    "The friends features are new and not yet tested in game. Please report problems."
+   ],
+   "date": "2026-12-23",
+   "commit_url": "https://kovari.win/commit/94484c1",
+   "sha256": "7fc9f69b7d3d97b484d5c07aaeeb2a8a24eaf820903c7e90a635eb550867b753",
+   "file_size": 28001792,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v1.5.4/VeyraLauncher.exe"
+  },
+  {
+   "version": "1.5.3",
+   "title": "Friends, icons and shared emotes on Tide MC",
+   "summary": "Veyra 1.5.3 lets players with Veyra find each other on Tide MC: an icon in the player list and on nametags, and each other's emotes.",
+   "changes": [
+    "Tide MC: the Veyra icon shows in the player list and over the head of others with Veyra 1.5.3.",
+    "Tide MC: see and hear each other's emotes. The Emotes on Tide MC switch in the Friends module turns the signal off.",
+    "Friends (O): add people, see who is on, write to them and share your own emote sounds. Needs the VeyraFriends plugin on the server.",
+    "Launcher: skin pictures share their memory, meant to lower memory use.",
+    "The friends features are new and not yet tested in game. Please report problems."
+   ],
+   "date": "2026-12-23",
+   "commit_url": "https://kovari.win/commit/f4e3b87",
+   "sha256": "abece366e011e5d1ba67e5237a1d55c9c1f19c10dafd7e2c9bc284b9bbc06860",
+   "file_size": 27997696,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v1.5.3/VeyraLauncher.exe"
+  },
+  {
+   "version": "1.5.2",
+   "title": "Christmas launcher, reach guards and spear reach",
+   "summary": "Veyra 1.5.2 adds a festive launcher that updates itself, with snow, lights and a daily present. Combat gets reach guards and a new Spear reach option, and the modules are cleaned up.",
+   "changes": [
+    "Launcher: festive theme with snow, lights, sounds and a daily present.",
+    "Launcher: auto-update says when a new version is out, shows what changed and restarts into it.",
+    "Combat: reach guards on mace hits and the lunge macro drop hits that are out of reach.",
+    "AutoMace: new Spear reach option swaps to the spear during a smash fall.",
+    "Modules: combat scan and rewrites for cleaner packets and rotations.",
+    "Rebuilt jars and launcher for Minecraft 1.21.11, 26.1.2, 26.2 and 26.3."
+   ],
+   "date": "2026-12-23",
+   "commit_url": "https://kovari.win/commit/1d1401f",
+   "sha256": "ef782f62d649093c4558e1336b7f5bcfe0c79a82f0dfa21583da9d030bf75860",
+   "file_size": 27801600,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v1.5.2/VeyraLauncher.exe"
+  },
+  {
+   "version": "1.5.1",
+   "title": "Launcher auto-update and public source",
+   "summary": "The Veyra launcher now updates itself: it says when a new update is out, shows what changed, downloads it and restarts into it. The changelog updates itself.",
+   "changes": [
+    "Added auto-update: a new release downloads, swaps in and restarts the launcher.",
+    "Added a What's new card after the launcher updates.",
+    "Published the full source with changelog.json for the website.",
+    "Added the Veyra Publisher app: live changes, one Push button, release build and Discord post.",
+    "Kept the launcher sign-in id out of the public source."
+   ],
+   "date": "2026-12-23",
+   "commit_url": "https://kovari.win/commit/038f239",
+   "download_url": "https://kovari.win/dl/v1.5.1/VeyraLauncher.exe",
+   "sha256": "2cea89e46866872fccb4c551670848d30fb6222849edde0c16f6b330842e2cb9",
+   "file_size": 24732160,
+   "is_latest": false
+  },
+  {
+   "version": "1.5.0",
+   "title": "Hit Fix, Simple Mode, calmer Storm and Neon rain",
+   "summary": "Veyra 1.5.0 adds the Hit Fix combat module, a Simple Mode for the menu and overlays, and a rain option for the Storm and Neon rain looks. Overlays and the menu draw faster now.",
+   "changes": [
+    "Added Hit Fix: empty clicks are held back until a hit is possible.",
+    "Added Simple Mode: sharp black boxes with no blur and no motion.",
+    "Added the Falling rain option for Storm and Neon rain looks, puddles stay.",
+    "Made overlays, text, icons and the menu faster with batched drawing.",
+    "Added Auto Trap, Auto Drain and the one-window click menu."
+   ],
+   "date": "2026-12-23",
+   "commit_url": "https://kovari.win/commit/750c49a",
+   "is_latest": false
+  }
+ ]
+}
