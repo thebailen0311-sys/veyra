@@ -4,11 +4,11 @@
   {
    "version": "3.2.5",
    "title": "Downloads from kovari.win",
-   "summary": "The launcher, Inject and the mod now download and update from kovari.win. The source is private.",
+   "summary": "The launcher, Inject and the mod now download and update from kovari.win. This update moves old versions to the new system by itself. The source is private.",
    "changes": [
     "Changed: the launcher, Inject, the mod updater and the Mac and Linux app get files and updates from kovari.win now.",
     "Changed: downloads and updates work the same as before.",
-    "Heads up: launchers, Inject and the mod from before 3.2.5 still use the old address, so they do not see this update. Download 3.2.5 from kovari.win once; later updates reach you again.",
+    "Changed: this update moves everyone to the new system by itself. Older launchers, Inject and the mod find 3.2.5 when you open them and install it. After that, updates come from kovari.win.",
     "Heads up: the 26.x versions compile but have not been checked in a game."
    ],
    "date": "2026-12-31",
