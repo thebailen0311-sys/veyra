@@ -1,22 +1,40 @@
 {
- "updated": "2026-12-31T17:41:49Z",
+ "updated": "2027-01-02T16:30:00Z",
  "entries": [
   {
-   "version": "3.2.5",
-   "title": "Downloads from kovari.win",
-   "summary": "The launcher, Inject and the mod now download and update from kovari.win. This update moves old versions to the new system by itself. The source is private.",
+   "version": "5.0.1",
+   "title": "Fabricated mod id and name",
+   "summary": "Kovari now uses the mod id and name 'fabricated' on 1.21.11, 26.1.2, 26.2 and 26.3, so it no longer clashes with Sodium Extra.",
    "changes": [
-    "Changed: the launcher, Inject, the mod updater and the Mac and Linux app get files and updates from kovari.win now.",
-    "Changed: downloads and updates work the same as before.",
-    "Changed: this update moves everyone to the new system by itself. Older launchers, Inject and the mod find 3.2.5 when you open them and install it. After that, updates come from kovari.win.",
-    "Heads up: the 26.x versions compile but have not been checked in a game."
+    "Changed: the mod id and mod name are 'fabricated' on Minecraft 1.21.11, 26.1.2, 26.2 and 26.3.",
+    "Fixed: Kovari starts together with the real Sodium Extra mod again.",
+    "Changed: the launcher, the standalone jars, Inject and the updater all use the fabricated id, also for new instances.",
+    "Changed: updates only install a jar with the fabricated id and name."
    ],
-   "date": "2026-12-31",
-   "commit_url": "https://kovari.win/changelog.html#v3.2.5",
-   "sha256": "c48978bf53bac39578fda792dbd9e4003f4059ba318b121d714fb0caebf10774",
-   "file_size": 61974016,
+   "date": "2027-01-02",
+   "commit_url": "https://kovari.win/changelog.html#v5.0.1",
+   "sha256": "ae9b54cf489673afbb1233713d9853cc2f111b22549930d56c91af75566f1b20",
+   "file_size": 61969408,
    "is_latest": true,
-   "download_url": "https://kovari.win/dl/v3.2.5/KovariLauncher.exe"
+   "download_url": "https://kovari.win/dl/v5.0.1/KovariLauncher.exe"
+  },
+  {
+   "version": "5.0",
+   "title": "5.0: full revert to 3.2.5 due to bugs",
+   "summary": "We had to fully revert Kovari back to version 3.2.5 because the 4.5.x changes caused bugs. Modules flagged anticheat checks, hitboxes were wrong, and silent aim and Auto Mace stopped working correctly. Version 5.0 contains the complete 3.2.5 code: every module, bot and silent rotation is exactly as it was before those changes. Nothing from 4.5.0 to 4.5.2 is included.",
+   "changes": [
+    "Reverted: every combat module, bot, silent aim and rotation is back to the version 3.2.5 code, before the 4.5.x changes.",
+    "Reverted: Auto Mace is fully back to its 3.2.5 code.",
+    "Reverted: Trigger Bot, Hit Swap, Spear Mace Tap, Safe Anchor and all bots are back to their 3.2.5 code.",
+    "Removed: every 4.5.0, 4.5.1 and 4.5.2 change is removed.",
+    "Changed: version is 5.0 across all four game versions, the inject build and the launcher."
+   ],
+   "date": "2027-01-02",
+   "commit_url": "https://kovari.win/changelog.html#v5.0",
+   "sha256": "778c5e1797a90fbdf4a8021c4ea0700487f16bff0e2992406e6b33e3de13eb18",
+   "file_size": 61975552,
+   "is_latest": false,
+   "download_url": "https://kovari.win/dl/v5.0/KovariLauncher.exe"
   },
   {
    "version": "3.2.4",
@@ -527,11 +545,11 @@
   {
    "version": "1.5.1",
    "title": "Launcher auto-update and public source",
-   "summary": "The Veyra launcher now updates itself: it says when a new update is out, shows what changed, downloads it and restarts into it. The changelog updates itself.",
+   "summary": "The Veyra launcher now updates itself: it says when a new update is out, shows what changed, downloads it and restarts into it. The source is now public on GitHub and the changelog updates itself.",
    "changes": [
     "Added auto-update: a new release downloads, swaps in and restarts the launcher.",
     "Added a What's new card after the launcher updates.",
-    "Published the full source with changelog.json for the website.",
+    "Published the full source on GitHub with changelog.json for the website.",
     "Added the Veyra Publisher app: live changes, one Push button, release build and Discord post.",
     "Kept the launcher sign-in id out of the public source."
    ],
